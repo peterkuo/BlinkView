@@ -1,6 +1,7 @@
 .gitattributes
 .github/ISSUE_TEMPLATE/bug_report.md
 .github/ISSUE_TEMPLATE/config.yml
+.github/workflows/readme-download.yml
 .github/workflows/release.yml
 .gitignore
 BlinkView/AdaptiveReading.cs
@@ -388,6 +389,8 @@ BlinkView/WebpDirectionWriter.cs
 BlinkView/WindowPeer.cs
 BlinkView/WindowsIntegration.cs
 BlinkView/ZipVolumeReader.cs
+docs/download-en.svg
+docs/download-zh-TW.svg
 docs/PLUGIN-DEVELOPMENT-AI.md
 docs/PLUGIN-DEVELOPMENT.md
 docs/measurements/adaptive-1375-steps.csv
@@ -447,6 +450,8 @@ tools/reuse_shortcut.ps1
 tools/test_beta_desktop.ps1
 tools/test_desktop_release.ps1
 tools/test_language_layout.ps1
+tools/test_readme_download.py
+tools/update_readme_download.py
 tools/validate_lang.ps1
 tools/VerifiedTestCopy.cs
 tools/verify_beta.ps1

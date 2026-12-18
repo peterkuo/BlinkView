@@ -1,14 +1,24 @@
 # BlinkView · 閃視
 
+<!-- portable:start -->
+
+[![Download BlinkView for Windows x64 (Portable ZIP)](docs/download-en.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1448/BlinkView-v0.99.1448-win64-public-portable.zip)
+
+**[v0.99.1448 Public Beta][release]** · Windows x64 · ZIP · 22.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1448/SHA256SUMS.txt)
+
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1448
+
+<!-- portable:end -->
+
+Extract the entire ZIP to a writable folder and run `BlinkView\BlinkView.exe`. No installation required. All six official plug-ins are included.
+
 **You paid for the hardware. Use it.**
 
 BlinkView is a portable Windows image viewer. Compare up to **36 photos** at a time, inspect a RAW file at full resolution, or scroll through a comic or PDF. While you look at one image, BlinkView gets the next ones ready.
 
-**[Download guide · Windows x64](docs/RELEASE-NOTES-1448.md)** · [繁體中文](README.zh-TW.md) · [Plug-ins](BlinkView/PLUGINS.md) · [Build your own](#build-your-own)
+[繁體中文](README.zh-TW.md) · [Download guide][release] · [Plug-ins](BlinkView/PLUGINS.md) · [Build your own](#build-your-own)
 
-0.99.1448 Public Beta · 18 languages · Free and open source · Made in Taiwan
-
-In **Releases → 0.99.1448 → Assets**, choose **`BlinkView-v0.99.1448-win64-public-portable.zip`**. [Verify the ZIP](docs/RELEASE-NOTES-1448.md), extract it to a writable folder and run `BlinkView\BlinkView.exe`. All six official plug-ins are included.
+18 languages · Free and open source · Made in Taiwan
 
 ![Four Taiwan landscapes in a grid. The photo in the upper left has focus and is marked as a pick.](docs/preview.jpg)
 
@@ -56,7 +66,7 @@ Open ZIP, CBZ, CBR, CB7, CBT, CBC, multipage TIFF and image-based EPUB or KEPUB.
 
 ## Before you start
 
-Requires Windows x64 and .NET Framework 4.8. This beta is unsigned. Check the [download and checksum instructions](docs/RELEASE-NOTES-1448.md) and try file operations on copies first.
+Requires Windows x64 and .NET Framework 4.8. This beta is unsigned. Check the [download and checksum instructions][release] and try file operations on copies first.
 
 - **GPU acceleration.** Portable includes NVIDIA acceleration for supported JPEG and RAW files. CPU decoding is available on other systems.
 - **Optional components.** Some HEIC and AVIF photos need extra codecs. WebP requires a Windows WebP decoder or FFmpeg. Portable excludes FFmpeg and the Visual C++ installer. OpenCC Chinese conversion and some RAW development paths use Microsoft Visual C++ x64. If BlinkView confirms it is missing, you can keep the original PDF text or RAW preview and [get the runtime from Microsoft](https://aka.ms/vc14/vc_redist.x64.exe). Restart BlinkView after installing it.
@@ -64,7 +74,7 @@ Requires Windows x64 and .NET Framework 4.8. This beta is unsigned. Check the [d
 
 ## Build your own
 
-From the [source package](docs/RELEASE-NOTES-1448.md), open a Command Prompt in the `BlinkView` folder. The viewer and plug-ins use the .NET Framework compiler. No Visual Studio or NuGet restore is required.
+From the [source package][release], open a Command Prompt in the `BlinkView` folder. The viewer and plug-ins use the .NET Framework compiler. No Visual Studio or NuGet restore is required.
 
 ```bat
 Build.cmd

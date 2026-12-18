@@ -1,14 +1,24 @@
 # 閃視 BlinkView
 
+<!-- portable:start -->
+
+[![下載閃視 Windows 64 位元免安裝版 ZIP](docs/download-zh-TW.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1448/BlinkView-v0.99.1448-win64-public-portable.zip)
+
+**[v0.99.1448 公開測試版][release]** · Windows x64 · ZIP · 22.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1448/SHA256SUMS.txt)
+
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1448
+
+<!-- portable:end -->
+
+將整個 ZIP 解壓縮到可寫入的資料夾，執行 `BlinkView\BlinkView.exe` 即可。內含六個官方外掛。
+
 **硬體都花錢買了，就讓它發揮實力。**
 
 閃視是 Windows 免安裝看圖軟體。一次最多比較 **36 張照片**，能用 RAW 原尺寸判焦，也能連續捲動讀漫畫和 PDF。你在看這張時，閃視就先準備後面幾張。
 
-**[下載指南 · Windows x64](docs/RELEASE-NOTES-1448.md)** · [English](README.md) · [快捷鍵](docs/SHORTCUTS.md) · [官方外掛](BlinkView/PLUGINS.md)
+[English](README.md) · [下載指南][release] · [快捷鍵](docs/SHORTCUTS.md) · [官方外掛](BlinkView/PLUGINS.md)
 
-0.99.1448 公開測試版 · 18 種語言 · 免費開源 · 臺灣製作
-
-到 **Releases → 0.99.1448 → Assets** 下載 **`BlinkView-v0.99.1448-win64-public-portable.zip`**。[核對檔案](docs/RELEASE-NOTES-1448.md)後完整解壓到可寫入的資料夾，執行 `BlinkView\BlinkView.exe`。六個官方外掛已包含在內。
+18 種語言 · 免費開源 · 臺灣製作
 
 ![四張臺灣風景照並排比較，左上角的照片有焦點框及勾選標記。](docs/preview.jpg)
 
@@ -58,7 +68,7 @@ CPU、顯示卡、記憶體、高速 SSD，該買的都買了。結果我按下�
 
 ## 開始使用前
 
-需要 Windows x64 與 .NET Framework 4.8。測試版未簽章，請先查看[下載與雜湊核對方式](docs/RELEASE-NOTES-1448.md)。初次試用檔案操作時，請先用副本。
+需要 Windows x64 與 .NET Framework 4.8。測試版未簽章，請先查看[下載與雜湊核對方式][release]。初次試用檔案操作時，請先用副本。
 
 - **顯示卡加速**　Portable 已附 NVIDIA 加速元件，可用於支援的 JPEG 和 RAW。其他電腦仍可用 CPU 解碼。
 - **選用元件**　部分 HEIC、AVIF 照片需要額外解碼器。WebP 需要 Windows WebP 解碼器或 FFmpeg。Portable 未附 FFmpeg 或 Visual C++ 安裝程式。OpenCC 簡繁轉換與部分 RAW 顯影會用到 Microsoft Visual C++ x64。確認缺件時，閃視會保留 PDF 原文或 RAW 預覽並提供[微軟官方下載](https://aka.ms/vc14/vc_redist.x64.exe)。安裝後請重開閃視。
@@ -66,7 +76,7 @@ CPU、顯示卡、記憶體、高速 SSD，該買的都買了。結果我按下�
 
 ## 自己動手改
 
-下載[原始碼](docs/RELEASE-NOTES-1448.md)，在 `BlinkView` 資料夾開啟命令提示字元。主程式與外掛使用 .NET Framework 編譯器，免裝 Visual Studio，也不用還原 NuGet 套件。
+下載[原始碼][release]，在 `BlinkView` 資料夾開啟命令提示字元。主程式與外掛使用 .NET Framework 編譯器，免裝 Visual Studio，也不用還原 NuGet 套件。
 
 ```bat
 Build.cmd
