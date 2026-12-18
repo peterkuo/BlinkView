@@ -6,11 +6,12 @@ param(
     [string]$Tree = 'HEAD',
     [string]$Python = 'python',
     [Parameter(Mandatory)][string]$Toolchain,
-    [switch]$TestWebpWithFFmpeg
+    [string]$WebpTestArchive
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $Toolchain = (Resolve-Path -LiteralPath $Toolchain).Path
+if ($WebpTestArchive) { $WebpTestArchive = (Resolve-Path -LiteralPath $WebpTestArchive).Path }
 $assembly = git -C $root show "${Tree}:BlinkView/AssemblyInfo.cs"
 if ($LASTEXITCODE -or ($assembly -join "`n") -notmatch 'Display\s*=\s*"(0\.99\.\d{4})"') { throw 'Cannot read version from the selected Git tree' }
 $version = $Matches[1]
@@ -70,15 +71,13 @@ try {
     # Windows Server may lack a WIC WebP decoder. Add the optional runtime
     # only to this self-test installation, after packaging. Subsequent desktop
     # probes extract the original Portable ZIP independently.
-    if ($TestWebpWithFFmpeg) {
+    if ($WebpTestArchive) {
         $package = 'ffmpeg-N-129410-g7deb6639f9-win64-lgpl-shared'
-        $archive = Join-Path $run 'webp-test.zip'
-        Invoke-WebRequest "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/$package.zip" -OutFile $archive
-        if ((Get-FileHash -LiteralPath $archive).Hash -ne 'DAC96D65FE5FD1DA67489BF0502AC1CD5507D39898603E54EE51EE5FCBD9BE9C') {
+        if ((Get-FileHash -LiteralPath $WebpTestArchive).Hash -ne 'DAC96D65FE5FD1DA67489BF0502AC1CD5507D39898603E54EE51EE5FCBD9BE9C') {
             throw 'WebP test dependency hash mismatch'
         }
         $codecDir = (New-Item -ItemType Directory -Path "$app/native/ffmpeg").FullName
-        $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+        $zip = [IO.Compression.ZipFile]::OpenRead($WebpTestArchive)
         try {
             foreach ($file in 'ffmpeg.exe','ffprobe.exe','avcodec-63.dll','avdevice-63.dll','avfilter-12.dll','avformat-63.dll','avutil-61.dll','swresample-7.dll','swscale-10.dll') {
                 $entry = $zip.GetEntry("$package/bin/$file")
