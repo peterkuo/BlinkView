@@ -1,0 +1,14 @@
+{
+  "api": 1,
+  "id": "pdf-colors",
+  "name": "PDF 閱讀配色",
+  "version": "1",
+  "description": "配色",
+  "entries": [
+    {
+      "type": "BlinkViewPlugins.PdfPalette",
+      "kind": "palette",
+      "key": "palette"
+    }
+  ]
+}

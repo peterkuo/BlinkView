@@ -1,0 +1,14 @@
+{
+  "api": 1,
+  "id": "detail-view",
+  "name": "細節檢視",
+  "version": "1",
+  "description": "細節檢視",
+  "entries": [
+    {
+      "type": "BlinkViewPlugins.DetailView",
+      "kind": "image",
+      "key": "detail"
+    }
+  ]
+}

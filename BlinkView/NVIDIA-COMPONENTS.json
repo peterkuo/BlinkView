@@ -1,0 +1,35 @@
+{
+  "manifest_url": "https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.9.1.json",
+  "license_file": "licenses/NVIDIA-CUDA-12.9.1.txt",
+  "license_sha256": "213f2f1cc4bfecd53eb1579edc89d6e3a024ddd2f77413b69b40e2bf3c114d84",
+  "bundled": [
+    {
+      "package": "libnvjpeg",
+      "version": "12.4.0.76",
+      "filename": "libnvjpeg-windows-x86_64-12.4.0.76-archive.zip",
+      "url": "https://developer.download.nvidia.com/compute/cuda/redist/libnvjpeg/windows-x86_64/libnvjpeg-windows-x86_64-12.4.0.76-archive.zip",
+      "sha256": "b253241fc88bf30947b8ee068101aca8930960f113d8ee4a9583de021a79ffa1",
+      "size": 4667529,
+      "bundled_file": "native/nvjpeg64_12.dll",
+      "dll_sha256": "26559f5319f6b947912daded08680ab248d5af7867529402af050b38b53193ff"
+    },
+    {
+      "package": "cuda_cudart",
+      "version": "12.9.79",
+      "filename": "cuda_cudart-windows-x86_64-12.9.79-archive.zip",
+      "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.9.79-archive.zip",
+      "sha256": "179e9c43b0735ffe67207b3da556eb5a0c50f3047961882b7657d3b822d34ef8",
+      "size": 3521238,
+      "bundled_file": "native/cudart64_12.dll",
+      "dll_sha256": "760c38928bbe5759f7b31ed6692599eb7ec83cedd5702e84c2b72028a89837e1"
+    }
+  ],
+  "build_only_nvrtc": {
+    "package": "nvidia-cuda-nvrtc-cu12",
+    "version": "12.9.86",
+    "filename": "nvidia_cuda_nvrtc_cu12-12.9.86-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+    "url": "https://files.pythonhosted.org/packages/b8/85/e4af82cc9202023862090bfca4ea827d533329e925c758f0cde964cb54b7/nvidia_cuda_nvrtc_cu12-12.9.86-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+    "sha256": "210cf05005a447e29214e9ce50851e83fc5f4358df8b453155d5e1918094dcb4",
+    "size": 89568129
+  }
+}

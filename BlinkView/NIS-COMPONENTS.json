@@ -1,0 +1,21 @@
+{
+  "nis_source": "https://github.com/NVIDIAGameWorks/NVIDIAImageScaling",
+  "nis_version": "1.0.3",
+  "sharpdx_version": "4.2.0",
+  "sha256": {
+    "native/nis/NIS_Main.hlsl": "46402103801007b402aeeb8481d60b1bda37799bf68b543b32daea65f255f301",
+    "native/nis/coef_scale.bin": "41eacebad1aaeb02cc944c5da98e3c053a27096f40e29956db1e8418fdfe9271",
+    "native/nis/NIS_Scaler.h": "2d3bd5b45d6a0c4169fe36dfe349e7ff5a099dff6fb6876f8a3286489f74d3bf",
+    "native/nis/config-reference.bin": "d6193f49ce0e51dd3f72052f6b276cec39217b14791ef4314035e80957220945",
+    "native/nis/coef_usm.bin": "5914d3993cb00b1d442239df99af3c2170cfba4a7677354129b3a093ed30782c",
+    "native/nis/config-reference.cpp": "e5b3aa9faf431eee4f85e37534b843497fea4121742801a34cb76a36cca32f54",
+    "native/nis/Present.hlsl": "ffc314d7e5af75a80aa1815b1360b0f9cdde66b5725f4d294324da7f4f6e9c1a",
+    "native/nis/NIS_Config.h": "f33c5dd82bb63f3c1cc7cefd86690053de0bd3fe0e730463a5e63e90e7778754",
+    "SharpDX.Direct3D9.dll": "6a5ccd1a4ef6b026a8adbc9f36394287af49097152d57c036dd7697c06be549b",
+    "SharpDX.D3DCompiler.dll": "268b44a78354f7a225e5b1567223179c7b73453c0a27eb4bf18bb57d7a8e08d9",
+    "SharpDX.Direct3D11.dll": "56f525e33494f4cd2a560a71cdf237303a3fb54a8fa44e1693eba35c9245c60a",
+    "SharpDX.DXGI.dll": "bc0243134c93c55ea105d0e9c2a43b6030e973290d0a061cf3a61986a2268a88",
+    "SharpDX.dll": "a0af255ea4b09a8cdb995b8c6fd1075e46f098e23c2351c974e6ded9b8b620cf",
+    "SharpDX.Mathematics.dll": "4c9615496970ea84320e2a6e99f8fb828e3c7790384df5585d93fc368885d94e"
+  }
+}

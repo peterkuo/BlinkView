@@ -1,0 +1,71 @@
+{
+  "rebuild": "REBUILD.md",
+  "archives": {
+    "lr.zip": "EA2F0DF6FF1CE7FD4D9A21780385A8BA4B195C95173FCEBE7E543D5AD7C0DB5E",
+    "rs.zip": "01D8EF617E447DE359C67F6BCD41BCEA5BBE862AB5A432A832C45AAAA4BB864E",
+    "pugixml.zip": "0DD4DC16E38BBC1C889D3A59660072450127BAC7D19415F3CF5D5D6B25C58B35",
+    "tool.zip": "2D96A4B758F7F8DEAEC5065833FE025AA53CFC5F704D0524002510984DA0CCF4"
+  },
+  "files": [
+    {
+      "file": "licenses/libraw/bayer/LLVM-LICENSE.txt",
+      "sha256": "8D85C1057D742E597985C7D4E6320B015A9139385CFF4CBAE06FFC0EBE89AFEE"
+    },
+    {
+      "file": "licenses/libraw/bayer/LLVM-RUNTIME.txt",
+      "sha256": "A363C3C97D496D521488EDA177E30A170CFD0225437D5AC775925DFE87482C28"
+    },
+    {
+      "file": "licenses/libraw/bayer/MinGW-runtime.txt",
+      "sha256": "1DB8DA07B436C68833C0673FFEE3D9FCB2526047F3820B81661865DFEDC79A1F"
+    },
+    {
+      "file": "licenses/libraw/bayer/MinGW-winpthreads.txt",
+      "sha256": "63263614CDD29F2F93CBA85E992F041B31F9FC7B4033692F31269489A8A1B177"
+    },
+    {
+      "file": "licenses/libraw/bayer/pugixml-LICENSE.md",
+      "sha256": "0D0B3772AF2FA45628A548A3B34583707EBCC68BB6F83EC48CA273AAB4A510F1"
+    },
+    {
+      "file": "licenses/libraw/bayer/RawSpeed-CREDITS.txt",
+      "sha256": "7A768AC51BB9B96022FDA25EB6051D18934A322683A498F81F30129181CC5D55"
+    },
+    {
+      "file": "licenses/libraw/bayer/RawSpeed-LICENSE.txt",
+      "sha256": "592987E8510228D546540B84A22444BDE98E48D03078D3B2EEFCD889BEC5CE8C"
+    },
+    {
+      "file": "licenses/libraw/bayer/REBUILD.md",
+      "sha256": "ED429A6A5E260C7650994CF2995DA961D3453A300B8A3E0E5E18034DE8035B2F"
+    },
+    {
+      "file": "licenses/libraw/bayer/sources.zip",
+      "sha256": "5DEEB5D008CAE9D753A5B7E088A59930A22A21D531515064000CB1F4BA862A55"
+    },
+    {
+      "file": "native/bayer/ahd.ptx",
+      "sha256": "B0A6226399895F7C7939951F79029F03BF07F1356D0269243D4BA9F72F855597"
+    },
+    {
+      "file": "native/bayer/bvraw.dll",
+      "sha256": "33D7F3B2E76AB93EB750F31BF357628C2E8F10FAE923492A7141D36085317A7E"
+    },
+    {
+      "file": "native/bayer/libomp.dll",
+      "sha256": "6E358BC2939E2CC2481D84DAEC836BA03D7EBFBD660BC1D0908F7AB917E671F9"
+    },
+    {
+      "file": "native/bayer/libraw.dll",
+      "sha256": "29914D8E43959FAB77EBC09F8421CB63D9D9BE55B2F09CAF279224C266AEAC9E"
+    },
+    {
+      "file": "native/bayer/RawSpeed3.dll",
+      "sha256": "18E4FB5E0E66048B01A68D816B992F57A575710D08AC5243A0CE3A06C52D479B"
+    },
+    {
+      "file": "native/bayer/xtrans.ptx",
+      "sha256": "E08C2265BC0313BCE8E1C6B249481BC389372DA3D2A2242B03CD669AB6FEE23E"
+    }
+  ]
+}

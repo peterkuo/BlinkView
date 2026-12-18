@@ -1,0 +1,92 @@
+#requires -Version 7.0
+# Run from a Git checkout. Only the reviewed snapshot enters the build.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Destination,
+    [string]$Tree = 'HEAD',
+    [string]$Python = 'python',
+    [Parameter(Mandatory)][string]$Toolchain
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$Toolchain = (Resolve-Path -LiteralPath $Toolchain).Path
+$assembly = git -C $root show "${Tree}:BlinkView/AssemblyInfo.cs"
+if ($LASTEXITCODE -or ($assembly -join "`n") -notmatch 'Display\s*=\s*"(0\.99\.\d{4})"') { throw 'Cannot read version from the selected Git tree' }
+$version = $Matches[1]
+$prefix = "BlinkView-v$version"
+$dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
+if (Test-Path -LiteralPath $dest) { throw "Use a new destination: $dest" }
+$run = (New-Item -ItemType Directory -Path (Join-Path $root ('tmp/beta-' + [guid]::NewGuid().ToString('N').Substring(0,8)))).FullName
+$work = Join-Path $run 'src'
+$stage = (New-Item -ItemType Directory -Path (Join-Path $run 'assets')).FullName
+Write-Host "Validation workspace: $run"
+function Assert-NativeSuccess([string]$Step) {
+    if ($LASTEXITCODE -ne 0) { throw "$Step failed with exit code $LASTEXITCODE" }
+}
+Push-Location $root
+try {
+    $source = Join-Path $stage "$prefix-source.zip"
+    & $Python -B tools/export_source.py $source --tree $Tree
+    Assert-NativeSuccess 'Public source export'
+    (Get-FileHash -LiteralPath $source).Hash | Set-Content -LiteralPath "$run/source.sha256" -Encoding ascii
+    Expand-Archive -LiteralPath $source -DestinationPath $work
+    Set-Location -LiteralPath $work
+    & .\BlinkView\Build.cmd
+    Assert-NativeSuccess 'Application build'
+    & .\BlinkView\BuildPlugins.cmd
+    Assert-NativeSuccess 'Plug-in build'
+    & .\tools\Raw\BayerPackage.ps1
+    $sensor = & .\tools\Culling1447\SensorBuild.ps1 -Toolchain $Toolchain
+    $helper = Join-Path $sensor 'BlinkView/plugins/photo-info/BlinkViewSensor.exe'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\validate_lang.ps1
+    Assert-NativeSuccess 'Language validation'
+    & .\BlinkView\TestReview64.cmd --pdfium
+    Assert-NativeSuccess 'Core checks'
+    & .\BlinkView\TestReview64.exe --adaptive
+    Assert-NativeSuccess 'Adaptive replay'
+
+    # The SDK tests need a host with no providers installed. Keep it out of the release.
+    $fixture = Join-Path $run 'sdk-fixture'
+    & .\tools\package_release.ps1 -LiteOnly -ExpectedVersion "v$version" -OutputDirectory $fixture
+    # RAW packaging intentionally requires a fresh directory. Publish only the
+    # checked universal build, never the SDK fixture or the private trial.
+    $raw = Join-Path $run 'raw'
+    & .\tools\package_release.ps1 -PublicPortableOnly -RawPublicCandidate -SensorExecutable $helper -ExpectedVersion "v$version" -OutputDirectory $raw
+    & .\tools\package_plugin_sdk.ps1 -OutputDirectory $stage
+    $portable = Join-Path $stage "$prefix-win64-public-portable.zip"
+    Copy-Item -LiteralPath "$raw/$prefix-win64-public-raw-rc.zip" -Destination $portable
+    $sdk = Join-Path $stage 'BlinkView-plugin-sdk-v1.zip'
+    $unpack = Join-Path $run 'portable'
+    Expand-Archive -LiteralPath $portable -DestinationPath $unpack
+    $app = Join-Path $unpack 'BlinkView'
+    if ((Get-FileHash "$app/BlinkView.exe").Hash -ne (Get-FileHash .\BlinkView\BlinkView.exe).Hash) { throw 'Portable executable mismatch' }
+    $cc = "$app/plugins/pdf-text/opencc"
+    [IO.File]::WriteAllText("$run/input.txt",([string][char]0x6c49 + [char]0x8bed))
+    & "$cc/bin/opencc.exe" -c "$cc/share/opencc/s2tw.json" -i "$run/input.txt" -o "$run/result.txt"
+    Assert-NativeSuccess 'Bundled OpenCC'
+    if ([IO.File]::ReadAllText("$run/result.txt").Trim() -cne ([string][char]0x6f22 + [char]0x8a9e)) { throw 'OpenCC output mismatch' }
+    Write-Host 'PASS bundled OpenCC s2tw'
+    if (!('ReaderDesktop' -as [type])) { Add-Type -Path .\tools\ReaderDesktop.cs }
+    $code = [ReaderDesktop]::Run("$app\BlinkView.exe",('"{0}\BlinkView.exe" --self-test' -f $app))
+    if ($code) { throw "Portable self-test failed ($code)" }
+    Get-Content "$app/self-test-result.txt" -TotalCount 2
+    & .\tools\test_beta_desktop.ps1 -Portable $portable -Lite "$fixture/$prefix-win64-public-lite.zip" -Sdk $sdk
+    & .\tools\test_language_layout.ps1 -CandidateZip $portable
+
+    $names = @("$prefix-win64-public-portable.zip","$prefix-source.zip",'BlinkView-plugin-sdk-v1.zip')
+    $notes = Get-Content -LiteralPath ".\docs\RELEASE-NOTES-$($version.Split('.')[-1]).md" -Encoding UTF8 -Raw
+    $documented = [regex]::Matches($notes,'BlinkView-[\w.-]+\.zip').Value | Sort-Object -Unique
+    if (Compare-Object $names $documented -CaseSensitive) { throw 'Unexpected download list' }
+    $paths = @($names | ForEach-Object { Join-Path $stage $_ })
+    & $Python -B .\tools\audit_release.py @paths
+    Assert-NativeSuccess 'Archive audit'
+    $hashes = foreach ($name in $names) { (Get-FileHash -LiteralPath (Join-Path $stage $name)).Hash + '  ' + $name }
+    Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Value $hashes -Encoding ASCII
+    & .\tools\verify_beta.ps1 -Directory $stage -ExpectedVersion $version
+    $null = New-Item -ItemType Directory -Path $dest
+    foreach ($name in $names + 'SHA256SUMS.txt') { Copy-Item -LiteralPath (Join-Path $stage $name) -Destination $dest }
+    & .\tools\verify_beta.ps1 -Directory $dest -ExpectedVersion $version
+    Write-Host "Private candidate ready for review: $dest"
+} finally {
+    Pop-Location
+}

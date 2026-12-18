@@ -1,0 +1,68 @@
+{
+  "recipe": "https://github.com/conda-forge/libraw-feedstock/tree/712e56bea8aa8d74d160fe290190b6f75d4b5e32/recipe",
+  "files": [
+    {
+      "file": "native/raf/libraw.dll",
+      "sha256": "8095D7472A08FB0E28E16F010CBC139F49EA7D6A91C7DB5B03BF2E3825E9453D",
+      "package": "https://conda.anaconda.org/conda-forge/win-64/libraw-0.22.3-h345c428_0.conda",
+      "package_sha256": "714FE0773E45283575B3D3CCEE67A0D3A3E792950E78DA22503A84A3E9FB76AA",
+      "member": "Library/bin/raw_r.dll"
+    },
+    {
+      "file": "native/raf/jpeg8.dll",
+      "sha256": "C8AE4649B8BCF41EC8BFD359BD6239FF7622E2041554CEE3E99F740698DB848F",
+      "package": "https://conda.anaconda.org/conda-forge/win-64/libjpeg-turbo-3.2.0-hfd05255_1.conda",
+      "package_sha256": "DF78AB4C0EECB3DD9331898F96BAEED8E5CA1C363346332517ABEB0B614B9A53",
+      "member": "Library/bin/jpeg8.dll"
+    },
+    {
+      "file": "native/raf/lcms2.dll",
+      "sha256": "D183DC2474A957DBFB455192A64049D6B273577539955DDC8F7AB8ED3E138D95",
+      "package": "https://conda.anaconda.org/conda-forge/win-64/lcms2-2.19.1-hf2c6c5f_3.conda",
+      "package_sha256": "7C5F96B473B721A4279708B448591DC3D89ED274280FF480DEA1B4F9B13E1FCD",
+      "member": "Library/bin/lcms2.dll"
+    },
+    {
+      "file": "native/raf/zlib.dll",
+      "sha256": "F4F26EA6300C8449DAAD4650915E01AC80AAFC6CA8B73A50BE450F1FB66CDD63",
+      "package": "https://conda.anaconda.org/conda-forge/win-64/libzlib-1.3.2-hfd05255_3.conda",
+      "package_sha256": "0629C2CC0404D3BB29D6BAA7B4BA62DA80797015E86DE050DB81EA5A07050527",
+      "member": "Library/bin/zlib.dll"
+    },
+    {
+      "file": "licenses/libraw/raf/LibRaw-0.22.3-git.tar.gz",
+      "sha256": "7EDF96C5B70CFF88980A02AB0FC8AF125CB6A4A377985573C654439D9D02355C",
+      "url": "https://github.com/LibRaw/LibRaw/archive/0.22.3.tar.gz"
+    },
+    {
+      "file": "licenses/libraw/raf/LibRaw-cmake-eb98e432.tar.gz",
+      "sha256": "3CD218BF6D1254DE86E27269541277FBFC5BAE57A9002CE0B46FBE2A97088B43",
+      "url": "https://github.com/LibRaw/LibRaw-cmake/archive/eb98e4325aef2ce85d2eb031c2ff18640ca616d3.tar.gz"
+    },
+    {
+      "file": "licenses/libraw/raf/conda-recipe.tar.gz",
+      "sha256": "6C43964CD344784F052F84AAC3DD3EDAEF8B4F089E04458AF00849B1DC6F7FC9",
+      "source": "libraw-0.22.3-h345c428_0.conda info/recipe/ repacked with unchanged file contents"
+    },
+    {
+      "file": "licenses/libraw/raf/LICENSE.LGPL",
+      "sha256": "EEA173A556ABAC0370461E57E12AAB266894EA6BE3874C2BE05FD87871F75449",
+      "source": "libraw-0.22.3-h345c428_0.conda info/licenses/libraw/LICENSE.LGPL"
+    },
+    {
+      "file": "licenses/libraw/raf/COPYING.GPLv2",
+      "sha256": "EDAEF632CBB643E4E7A221717A6C441A4C1A7C918E6E4D56DEBC3D8739B233F6",
+      "url": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"
+    },
+    {
+      "file": "licenses/libraw/raf/lcms2-LICENSE.txt",
+      "sha256": "6DBD60437F8EF91D8DE1F08AD75882547FD4931BFCC3566A0735F28DB1484D31",
+      "source": "lcms2-2.19.1-hf2c6c5f_3.conda info/licenses/LICENSE"
+    },
+    {
+      "file": "licenses/libraw/raf/zlib-LICENSE.txt",
+      "sha256": "E32FF4E00D9D94930537635291DA39E7E612703334BF6FDE8C7F1686FE8A45A2",
+      "source": "libzlib-1.3.2-hfd05255_3.conda info/licenses/LICENSE"
+    }
+  ]
+}

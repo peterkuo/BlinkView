@@ -1,0 +1,14 @@
+{
+  "api": 1,
+  "id": "pdf-fonts",
+  "name": "PDF 閱讀字體",
+  "version": "1",
+  "description": "字體",
+  "entries": [
+    {
+      "type": "BlinkViewPlugins.FontPicker",
+      "kind": "font",
+      "key": "families"
+    }
+  ]
+}

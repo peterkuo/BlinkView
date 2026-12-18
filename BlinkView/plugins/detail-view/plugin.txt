@@ -1,0 +1,3 @@
+BlinkView plugin 1
+detail-view
+Stackable tone, color and sharpening controls with directional motion deblurring for still images.

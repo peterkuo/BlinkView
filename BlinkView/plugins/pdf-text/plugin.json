@@ -1,0 +1,14 @@
+{
+  "api": 1,
+  "id": "pdf-text",
+  "name": "PDF 文字處理",
+  "version": "1",
+  "description": "文字轉換",
+  "entries": [
+    {
+      "type": "BlinkViewPlugins.Text",
+      "kind": "text",
+      "key": "rules"
+    }
+  ]
+}

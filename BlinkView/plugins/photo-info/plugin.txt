@@ -1,0 +1,4 @@
+BlinkView plugin 1
+photo-info
+Photo information, focus peaking, exposure warnings and optional on-demand sensor histogram.
+Open I and expand Photo information for shooting metadata. Press Read RAW histogram for supported Bayer and X-Trans files with the sensor worker installed. The 16 logarithmic bars summarize unprocessed sensor samples between black and white levels. Unsupported layouts return no histogram. Display options in single-image view offer two independent overlays computed from the display image. These are not sensor clipping, autofocus points or an automatic quality judgment. Close the overlay to return to your original. Saving a copy includes the overlay.

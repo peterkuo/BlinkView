@@ -1,0 +1,16 @@
+{
+  "api": 1,
+  "id": "sample-spelling",
+  "name": "Spelling example",
+  "description": "Alpha to Bravo",
+  "entries": [
+    {
+      "kind": "text",
+      "key": "main",
+      "type": "Samples.spelling",
+      "label": "Alpha to Bravo"
+    },
+    { "key":"night", "kind":"palette", "label":"Night paper", "ink":"#DDDDDD", "paper":"#111111" },
+    { "key":"fonts", "kind":"font", "families":["Arial","Georgia"] }
+  ]
+}

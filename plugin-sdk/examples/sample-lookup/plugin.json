@@ -1,0 +1,15 @@
+{
+  "api": 1,
+  "id": "sample-lookup",
+  "name": "Dictionary lookup",
+  "description": "Look up selection",
+  "entries": [
+    {
+      "kind": "selection",
+      "key": "main",
+      "type": "Samples.lookup",
+      "label": "Look up selection",
+      "target": "en;fr"
+    }
+  ]
+}

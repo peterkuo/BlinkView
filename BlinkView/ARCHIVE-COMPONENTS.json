@@ -1,0 +1,66 @@
+[
+  {
+    "package": "sharpcompress",
+    "version": "0.50.7",
+    "file": "SharpCompress.dll",
+    "sha256": "72eccfd777f6ce59739dd1a01252e62e4971218c54b96d631340df92d89d7c2f",
+    "source": "https://www.nuget.org/packages/sharpcompress/0.50.7",
+    "license": "MIT"
+  },
+  {
+    "package": "microsoft.bcl.asyncinterfaces",
+    "version": "8.0.0",
+    "file": "Microsoft.Bcl.AsyncInterfaces.dll",
+    "sha256": "80678203bd0203a6594f4e330b22543c0de5059382bb1c9334b7868b8f31b1bc",
+    "source": "https://www.nuget.org/packages/microsoft.bcl.asyncinterfaces/8.0.0",
+    "license": "MIT"
+  },
+  {
+    "package": "system.text.encoding.codepages",
+    "version": "8.0.0",
+    "file": "System.Text.Encoding.CodePages.dll",
+    "sha256": "b77ee852824a6e8098fbade000beb42ce9df32fa4189a00d5e7f472f6c6a5030",
+    "source": "https://www.nuget.org/packages/system.text.encoding.codepages/8.0.0",
+    "license": "MIT"
+  },
+  {
+    "package": "system.threading.tasks.extensions",
+    "version": "4.5.4",
+    "file": "System.Threading.Tasks.Extensions.dll",
+    "sha256": "4f81ffd0dc7204db75afc35ea4291769b07c440592f28894260eea76626a23c6",
+    "source": "https://www.nuget.org/packages/system.threading.tasks.extensions/4.5.4",
+    "license": "MIT"
+  },
+  {
+    "package": "system.memory",
+    "version": "4.6.3",
+    "file": "System.Memory.dll",
+    "sha256": "d5e8e4866f9cfa66f7765660f84b210198893e55335487afe5ebda342c0e913d",
+    "source": "https://www.nuget.org/packages/system.memory/4.6.3",
+    "license": "MIT"
+  },
+  {
+    "package": "system.buffers",
+    "version": "4.6.1",
+    "file": "System.Buffers.dll",
+    "sha256": "2d78d770c9cb997199154ae8c018b9f1d1efbc86729f7264dde6dbad2a12cac3",
+    "source": "https://www.nuget.org/packages/system.buffers/4.6.1",
+    "license": "MIT"
+  },
+  {
+    "package": "system.runtime.compilerservices.unsafe",
+    "version": "6.1.2",
+    "file": "System.Runtime.CompilerServices.Unsafe.dll",
+    "sha256": "08cbd7278b66f1e68425a82d4b97181a4130d93e3dd91831407aba7212ccdacf",
+    "source": "https://www.nuget.org/packages/system.runtime.compilerservices.unsafe/6.1.2",
+    "license": "MIT"
+  },
+  {
+    "package": "system.numerics.vectors",
+    "version": "4.6.1",
+    "file": "System.Numerics.Vectors.dll",
+    "sha256": "20c2fa81b8c70d651099d762954f285fd4f942e63b2d7217c145dab8d4b2f4c9",
+    "source": "https://www.nuget.org/packages/system.numerics.vectors/4.6.1",
+    "license": "MIT"
+  }
+]

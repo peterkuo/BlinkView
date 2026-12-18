@@ -1,0 +1,53 @@
+name: Verify BlinkView beta (private staging)
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build and verify the reviewed snapshot with the pinned sensor compiler
+        shell: pwsh
+        run: |
+          $tool = 'llvm-mingw-20251216-ucrt-x86_64'
+          $archive = Join-Path $env:RUNNER_TEMP "$tool.zip"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/20251216/$tool.zip" -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne '2D96A4B758F7F8DEAEC5065833FE025AA53CFC5F704D0524002510984DA0CCF4') { throw 'Compiler hash mismatch' }
+          tar.exe -xf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Compiler extraction failed' }
+          ./tools/prepare_beta.ps1 -Destination release -Toolchain (Join-Path $env:RUNNER_TEMP $tool)
+      - name: Save Portable, source, SDK and checksums for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: blinkview-beta-candidate
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  verify-download:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: blinkview-beta-candidate
+          path: received
+      - name: Check downloaded inventory and each SHA-256
+        shell: pwsh
+        run: ./tools/verify_beta.ps1 -Directory received

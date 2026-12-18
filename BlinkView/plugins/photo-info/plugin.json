@@ -1,0 +1,35 @@
+{
+  "api": 1,
+  "id": "photo-info",
+  "name": "相片資訊",
+  "version": "2",
+  "description": "相片資訊",
+  "entries": [
+    {
+      "type": "BlinkViewPlugins.PhotoInfo",
+      "kind": "info",
+      "key": "exposure"
+    },
+    {
+      "type": "BlinkViewPlugins.SensorHistogram",
+      "kind": "info",
+      "key": "sensor-histogram",
+      "target": "raw-manual",
+      "label": "讀取 RAW 直方圖"
+    },
+    {
+      "type": "BlinkViewPlugins.FocusPeaking",
+      "kind": "image",
+      "key": "display-peaking",
+      "label": "對焦峰值（顯示影像）",
+      "sliders": ["綠色峰值靈敏度"]
+    },
+    {
+      "type": "BlinkViewPlugins.ClippingWarning",
+      "kind": "image",
+      "key": "display-clipping",
+      "label": "曝光警示（顯示影像）",
+      "sliders": ["紅標距白點", "藍標距黑點"]
+    }
+  ]
+}

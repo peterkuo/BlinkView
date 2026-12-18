@@ -1,0 +1,55 @@
+MIT License
+
+Copyright (c) 2026 TaiOne (Made in Taiwan)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Trademark and branding notice
+
+The MIT License above applies to BlinkView's first-party source code and build
+scripts. Third-party components and any separately licensed files are governed
+by their own notices. In particular, the CUDA Runtime and nvJPEG DLLs are
+proprietary NVIDIA components. Their use and redistribution are governed by
+the NVIDIA CUDA Toolkit license (licenses/NVIDIA-CUDA-12.9.1.txt in the app).
+No MIT rights are granted over those DLLs. The separate NVIDIA Image
+Scaling SDK retains its own MIT notice.
+
+TaiOne reserves all rights in the BlinkView and 閃視 names as branding and in
+the original BlinkView logo and application icon. The original artwork kept in
+BlinkView/Assets/Branding, including copies embedded in executables, is
+proprietary. All rights reserved. To distribute a modified build or a
+repackaged third-party edition using those names, that artwork, or a confusingly
+similar name or visual identity as its own branding, obtain TaiOne's prior
+written permission. Otherwise use a distinct name and independent artwork.
+Reuse of the reserved artwork in another distributed product also requires
+prior written permission.
+
+You may build and test BlinkView locally with its original icon. Subject to third-party terms, you may share
+unmodified official distributions with their notices intact and truthfully
+refer or link to the official BlinkView project without implying endorsement.
+This notice preserves uses permitted by applicable law and licenses already
+granted for earlier copies.
+
+商標與品牌素材聲明
+
+上述 MIT License 適用於 BlinkView 的自有程式碼與建置腳本。第三方元件及另有授權標示的檔案依各自條款處理。CUDA Runtime 和 nvJPEG 的 DLL 為 NVIDIA 專有元件，依程式目錄下 licenses/NVIDIA-CUDA-12.9.1.txt 的條款使用與再散布，不適用本專案的 MIT 授權。NVIDIA Image Scaling SDK 則另有自己的 MIT 授權。
+
+TaiOne 保留「BlinkView」、「閃視」作為品牌名稱的權利，以及原始 Logo 與應用程式圖示的權利。BlinkView/Assets/Branding 下的原始品牌圖稿及其內嵌於執行檔的版本採專有授權，保留所有權利。散布衍生版本或第三方重新打包的版本時，若要以這些名稱、圖稿，或易使人誤認為官方版本的名稱與視覺識別作為自己的品牌，須事先取得 TaiOne 書面許可。其餘衍生發行版本請使用可清楚區別的名稱與獨立圖稿。在其他發行品中重用原始圖稿，也須事先取得書面許可。
+
+可在本機使用原圖示建置與測試，也可在符合第三方條款且保留聲明的情況下完整分享未修改的官方版本，並如實註明來源或連結到官方專案，避免暗示獲得背書。本聲明保留適用法律允許的使用，以及先前授權已授予的權利。

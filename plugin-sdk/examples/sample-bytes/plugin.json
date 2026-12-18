@@ -1,0 +1,15 @@
+{
+  "api": 1,
+  "id": "sample-bytes",
+  "name": "Photo file stats",
+  "description": "Encoded size",
+  "entries": [
+    {
+      "kind": "info",
+      "key": "main",
+      "type": "Samples.bytes",
+      "label": "Encoded size"
+    },
+    { "key":"red-channel", "kind":"image", "type":"Samples.bytes", "label":"Inspect red channel", "sliders":["Brightness"] }
+  ]
+}

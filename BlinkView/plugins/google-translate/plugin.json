@@ -1,0 +1,14 @@
+{
+  "api": 1,
+  "id": "google-translate",
+  "name": "Google 翻譯",
+  "version": "1",
+  "description": "翻譯",
+  "entries": [
+    {
+      "type": "BlinkViewPlugins.Google",
+      "kind": "selection",
+      "key": "translate"
+    }
+  ]
+}

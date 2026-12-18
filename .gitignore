@@ -1,0 +1,38 @@
+# User settings & runtime state
+BlinkView/BlinkView.ini
+BlinkView/BlinkView.plugins.ini
+BlinkView/plugins/**/*.ini
+BlinkView/BlinkView-v*.exe*
+BlinkView/*.TMP
+BlinkView/self-test-result.txt
+BlinkView/*.bak
+BlinkView/*.dmp
+BlinkView/TestReview64.exe
+BlinkView/TestReview64.exe.config
+
+# Build outputs (built cleanly by GitHub Actions / Build.cmd)
+BlinkView/BlinkView.exe
+BlinkView/ExplorerShortcut.exe
+
+# Release archives
+*.zip
+!BlinkView/licenses/libraw/bayer/sources.zip
+SHA256SUMS.txt
+!/SHA256SUMS.txt
+
+# Local build stages, extracted candidates and downloaded QA samples
+/tmp/
+/testData/
+/output/
+/BlinkView-current/
+/.blinkview-update/
+/release/
+/BlinkView/.build-*/
+/BlinkView/native/nvjpeg64_12.dll
+/BlinkView/native/cudart64_12.dll
+NVIDIA Corporation/
+/BlinkView/plugins/*/*.dll
+archive-passwords.dat*
+
+# Optional third-party FFmpeg binaries (downloaded separately by users)
+BlinkView/native/ffmpeg/

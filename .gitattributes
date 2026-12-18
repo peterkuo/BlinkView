@@ -1,0 +1,26 @@
+* text=auto
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.dll binary
+*.exe binary
+*.bin binary
+*.ocd2 binary
+*.ico binary
+*.jpg binary
+*.png binary
+BlinkView/licenses/NVIDIA-CUDA-12.9.1.txt -text -whitespace
+BlinkView/native/bayer/ahd.ptx binary
+BlinkView/native/bayer/xtrans.ptx binary
+BlinkView/licenses/libraw/bayer/sources.zip binary
+# The NIS inventory verifies the upstream files byte for byte.
+BlinkView/native/nis/** -text
+
+BlinkView/licenses/dotnet-maintenance-LICENSE.txt -text
+BlinkView/licenses/libjpeg-turbo/** -text
+# Keep the upstream LibRaw notices and source archive byte-for-byte.
+BlinkView/licenses/libraw/** -text
+BlinkView/licenses/libraw/COPYRIGHT -whitespace
+BlinkView/licenses/libraw/bayer/*.txt -whitespace
+BlinkView/licenses/libraw/LICENSE.CDDL -whitespace
+BlinkView/licenses/libraw/raf/LICENSE.LGPL -whitespace
+BlinkView/licenses/libraw/raf/lcms2-LICENSE.txt -whitespace

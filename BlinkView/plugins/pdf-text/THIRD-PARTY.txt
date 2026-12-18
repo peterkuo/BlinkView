@@ -1,0 +1,14 @@
+Japanese dictionary: OpenCC JPShinjitaiCharacters.txt, Apache License 2.0.
+https://github.com/BYVoid/OpenCC/blob/f850085cf06f08a0a952336b60eccd9d182ab082/data/dictionary/JPShinjitaiCharacters.txt
+BlinkView derived a one-character reverse map, kept the upstream preferred mappings, and omitted identity and supplementary-plane entries.
+OpenCC license: opencc/LICENSE.txt.
+OpenCC 1.4.2 portable CLI and configuration/dictionary files:
+https://github.com/BYVoid/OpenCC/releases/tag/ver.1.4.2
+OpenCC-1.4.2-windows-x64-portable.zip SHA-256: DAB0142FF6401219A5E556CEE215323753EEAC38752DDE4CFDDF8035746605F1
+BlinkView bundles the resources required by the s2tw, s2twp and tw2s configurations.
+
+Portuguese dictionary: desacordo_ortografico, Apache License 2.0.
+https://github.com/TigreGotico/desacordo_ortografico/tree/07215a2b6abc92602397f8c253c7d6b990f27de4/desacordo_ortografico/data
+Derived from spelling.json and differential_accents.json, limited to one-word and hyphenated European Portuguese pre-AO1990 changes.
+The upstream word list includes TugaLex data sourced from Portal da Língua Portuguesa.
+Portuguese license: Portuguese-LICENSE.txt.
