@@ -26,7 +26,7 @@ jobs:
           if ((Get-FileHash $archive).Hash -ne '2D96A4B758F7F8DEAEC5065833FE025AA53CFC5F704D0524002510984DA0CCF4') { throw 'Compiler hash mismatch' }
           tar.exe -xf $archive -C $env:RUNNER_TEMP
           if ($LASTEXITCODE) { throw 'Compiler extraction failed' }
-          ./tools/prepare_beta.ps1 -Destination release -Toolchain (Join-Path $env:RUNNER_TEMP $tool)
+          ./tools/prepare_beta.ps1 -Destination release -Toolchain (Join-Path $env:RUNNER_TEMP $tool) -TestWebpWithFFmpeg
       - name: Save Portable, source, SDK and checksums for review
         uses: actions/upload-artifact@v4
         with:

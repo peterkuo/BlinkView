@@ -42,8 +42,8 @@ Extract the entire ZIP to a new writable folder and run `BlinkView\BlinkView.exe
 
 - **Preferences → Plug-ins** manages PDF reading colors, text conversion, fonts, Google Translate, Detail View and Photo Information. Restart after enabling or disabling a plug-in. PDF text selection and search require a text layer. There is no built-in OCR. Choosing Google Translate sends the selection to Google in a browser URL.
 - **偏好設定 → 外掛**可管理 PDF 閱讀配色、PDF 文字處理、PDF 閱讀字體、Google 翻譯、細節檢視及相片資訊。啟停外掛後請重開閃視。PDF 搜尋及選字需要文字層，沒有內建 OCR。點選 Google 翻譯指令會透過瀏覽器網址將所選文字送到 Google。
-- GPU acceleration depends on the file and hardware. CPU decoding remains available. Some RAW files only show a camera preview. RAW histograms require supported Bayer or X-Trans files with reliable black and white levels. Some HEIC and AVIF files need other codecs. Portable excludes FFmpeg.
-- GPU 加速依檔案及硬體而定，仍可用 CPU 解碼。部分 RAW 只能看相機預覽。RAW 直方圖限能確認黑白位的支援機型與 Bayer、X-Trans 檔案。部分 HEIC 和 AVIF 需要額外解碼器。Portable 未附 FFmpeg。
+- GPU acceleration depends on the file and hardware. CPU decoding remains available. Some RAW files only show a camera preview. RAW histograms require supported Bayer or X-Trans files with reliable black and white levels. Some HEIC and AVIF files need other codecs. WebP requires a Windows WebP decoder or FFmpeg. Portable excludes FFmpeg.
+- GPU 加速依檔案及硬體而定，仍可用 CPU 解碼。部分 RAW 只能看相機預覽。RAW 直方圖限能確認黑白位的支援機型與 Bayer、X-Trans 檔案。部分 HEIC 和 AVIF 需要額外解碼器。WebP 需要 Windows WebP 解碼器或 FFmpeg。Portable 未附 FFmpeg。
 
 ### Microsoft Visual C++ x64
 

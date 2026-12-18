@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Destination,
     [string]$Tree = 'HEAD',
     [string]$Python = 'python',
-    [Parameter(Mandatory)][string]$Toolchain
+    [Parameter(Mandatory)][string]$Toolchain,
+    [switch]$TestWebpWithFFmpeg
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -66,6 +67,27 @@ try {
     Assert-NativeSuccess 'Bundled OpenCC'
     if ([IO.File]::ReadAllText("$run/result.txt").Trim() -cne ([string][char]0x6f22 + [char]0x8a9e)) { throw 'OpenCC output mismatch' }
     Write-Host 'PASS bundled OpenCC s2tw'
+    # Windows Server may lack a WIC WebP decoder. Add the optional runtime
+    # only to this self-test installation, after packaging. Subsequent desktop
+    # probes extract the original Portable ZIP independently.
+    if ($TestWebpWithFFmpeg) {
+        $package = 'ffmpeg-N-129410-g7deb6639f9-win64-lgpl-shared'
+        $archive = Join-Path $run 'webp-test.zip'
+        Invoke-WebRequest "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/$package.zip" -OutFile $archive
+        if ((Get-FileHash -LiteralPath $archive).Hash -ne 'DAC96D65FE5FD1DA67489BF0502AC1CD5507D39898603E54EE51EE5FCBD9BE9C') {
+            throw 'WebP test dependency hash mismatch'
+        }
+        $codecDir = (New-Item -ItemType Directory -Path "$app/native/ffmpeg").FullName
+        $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+        try {
+            foreach ($file in 'ffmpeg.exe','ffprobe.exe','avcodec-63.dll','avdevice-63.dll','avfilter-12.dll','avformat-63.dll','avutil-61.dll','swresample-7.dll','swscale-10.dll') {
+                $entry = $zip.GetEntry("$package/bin/$file")
+                if (!$entry) { throw "Missing WebP test dependency $file" }
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $codecDir $file))
+            }
+        } finally { $zip.Dispose() }
+        Write-Host 'WebP self-test with optional FFmpeg in the extracted test copy only'
+    }
     if (!('ReaderDesktop' -as [type])) { Add-Type -Path .\tools\ReaderDesktop.cs }
     $code = [ReaderDesktop]::Run("$app\BlinkView.exe",('"{0}\BlinkView.exe" --self-test' -f $app))
     $result = Join-Path $app 'self-test-result.txt'

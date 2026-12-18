@@ -61,7 +61,7 @@ CPU、顯示卡、記憶體、高速 SSD，該買的都買了。結果我按下�
 需要 Windows x64 與 .NET Framework 4.8。測試版未簽章，請先查看[下載與雜湊核對方式](docs/RELEASE-NOTES-1448.md)。初次試用檔案操作時，請先用副本。
 
 - **顯示卡加速**　Portable 已附 NVIDIA 加速元件，可用於支援的 JPEG 和 RAW。其他電腦仍可用 CPU 解碼。
-- **選用元件**　部分 HEIC、AVIF 照片需要額外解碼器。Portable 未附 FFmpeg 或 Visual C++ 安裝程式。OpenCC 簡繁轉換與部分 RAW 顯影會用到 Microsoft Visual C++ x64。確認缺件時，閃視會保留 PDF 原文或 RAW 預覽並提供[微軟官方下載](https://aka.ms/vc14/vc_redist.x64.exe)。安裝後請重開閃視。
+- **選用元件**　部分 HEIC、AVIF 照片需要額外解碼器。WebP 需要 Windows WebP 解碼器或 FFmpeg。Portable 未附 FFmpeg 或 Visual C++ 安裝程式。OpenCC 簡繁轉換與部分 RAW 顯影會用到 Microsoft Visual C++ x64。確認缺件時，閃視會保留 PDF 原文或 RAW 預覽並提供[微軟官方下載](https://aka.ms/vc14/vc_redist.x64.exe)。安裝後請重開閃視。
 - **外掛**　到「偏好設定 → 外掛」管理[六個內附外掛](BlinkView/PLUGINS.md)。點選 Google 翻譯指令時，選取的文字會放進瀏覽器網址，請避免傳送私密內容。掃描頁沒有內建 OCR。
 
 ## 自己動手改

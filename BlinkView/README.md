@@ -38,9 +38,9 @@ Get-FileHash .\BlinkView-*.zip -Algorithm SHA256
 
 Run BlinkView.exe for normal viewing. OpenCC and some RAW decoders require Visual C++ x64. RAW previews can still work when full development fails. If BlinkView confirms the runtime is missing, it keeps the current view and offers the [Microsoft download](https://aka.ms/vc14/vc_redist.x64.exe). Restart BlinkView after installation.
 
-GitHub Portable 已附六個官方外掛，不附執行階段安裝程式或 FFmpeg。部分 HEIC、AVIF 照片需另備解碼器。可在偏好設定查看 FFmpeg 說明。PDF 選字和搜尋需要文字層，影像掃描頁沒有 OCR。測試檔案操作時請用副本。
+GitHub Portable 已附六個官方外掛，不附執行階段安裝程式或 FFmpeg。部分 HEIC、AVIF 照片需另備解碼器。WebP 需要 Windows WebP 解碼器或 FFmpeg。可在偏好設定查看 FFmpeg 說明。PDF 選字和搜尋需要文字層，影像掃描頁沒有 OCR。測試檔案操作時請用副本。
 
-GitHub Portable includes all six official plug-ins and excludes the runtime installer and FFmpeg. Some HEIC and AVIF files need an additional decoder. See FFmpeg in Preferences. PDF selection and search need a text layer. Scanned images have no OCR. Test file operations on copies.
+GitHub Portable includes all six official plug-ins and excludes the runtime installer and FFmpeg. Some HEIC and AVIF files need an additional decoder. WebP requires a Windows WebP decoder or FFmpeg. See FFmpeg in Preferences. PDF selection and search need a text layer. Scanned images have no OCR. Test file operations on copies.
 
 若手邊的套件另有 `prerequisites/VC_redist.x64.exe`，可用它離線安裝。If your package includes `prerequisites/VC_redist.x64.exe`, you can use it to install the runtime offline.
 

@@ -59,7 +59,7 @@ Open ZIP, CBZ, CBR, CB7, CBT, CBC, multipage TIFF and image-based EPUB or KEPUB.
 Requires Windows x64 and .NET Framework 4.8. This beta is unsigned. Check the [download and checksum instructions](docs/RELEASE-NOTES-1448.md) and try file operations on copies first.
 
 - **GPU acceleration.** Portable includes NVIDIA acceleration for supported JPEG and RAW files. CPU decoding is available on other systems.
-- **Optional components.** Some HEIC and AVIF photos need extra codecs. Portable excludes FFmpeg and the Visual C++ installer. OpenCC Chinese conversion and some RAW development paths use Microsoft Visual C++ x64. If BlinkView confirms it is missing, you can keep the original PDF text or RAW preview and [get the runtime from Microsoft](https://aka.ms/vc14/vc_redist.x64.exe). Restart BlinkView after installing it.
+- **Optional components.** Some HEIC and AVIF photos need extra codecs. WebP requires a Windows WebP decoder or FFmpeg. Portable excludes FFmpeg and the Visual C++ installer. OpenCC Chinese conversion and some RAW development paths use Microsoft Visual C++ x64. If BlinkView confirms it is missing, you can keep the original PDF text or RAW preview and [get the runtime from Microsoft](https://aka.ms/vc14/vc_redist.x64.exe). Restart BlinkView after installing it.
 - **Plug-ins.** Manage the [six included plug-ins](BlinkView/PLUGINS.md) under **Preferences → Plug-ins**. The Google Translate command puts the selection in a browser URL. Avoid sending private text. Scans without a text layer have no built-in OCR.
 
 ## Build your own
