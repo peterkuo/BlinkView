@@ -68,8 +68,11 @@ try {
     Write-Host 'PASS bundled OpenCC s2tw'
     if (!('ReaderDesktop' -as [type])) { Add-Type -Path .\tools\ReaderDesktop.cs }
     $code = [ReaderDesktop]::Run("$app\BlinkView.exe",('"{0}\BlinkView.exe" --self-test' -f $app))
-    if ($code) { throw "Portable self-test failed ($code)" }
-    Get-Content "$app/self-test-result.txt" -TotalCount 2
+    $result = Join-Path $app 'self-test-result.txt'
+    if (!(Test-Path -LiteralPath $result -PathType Leaf)) { throw "No Portable self-test report (exit $code)" }
+    $lines = @(Get-Content -LiteralPath $result -Encoding utf8 -TotalCount 16)
+    $lines | ForEach-Object { Write-Host "Self-test: $_" }
+    if ($code -or !$lines.Count -or $lines[0] -cnotlike 'PASS:*') { throw "Portable self-test failed ($code)" }
     & .\tools\test_beta_desktop.ps1 -Portable $portable -Lite "$fixture/$prefix-win64-public-lite.zip" -Sdk $sdk
     & .\tools\test_language_layout.ps1 -CandidateZip $portable
 
