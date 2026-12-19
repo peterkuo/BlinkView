@@ -398,6 +398,8 @@ docs/preview.jpg
 docs/RAW-PUBLIC-BUILD.md
 docs/RELEASE-NOTES-1448.md
 docs/SHORTCUTS.md
+docs/STORY.md
+docs/STORY.zh-TW.md
 LICENSE
 plugin-sdk/Build-Plugin.ps1
 plugin-sdk/examples/sample-bytes/plugin.json

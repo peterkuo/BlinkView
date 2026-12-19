@@ -67,13 +67,13 @@ Press `Ctrl+L` to filter filenames or full paths. Try `(*.NEF OR *.CR3) AND NOT 
 
 ## 🌏 Made in Taiwan / 關於這份作品
 
-就當我課金玩了三個月的「開公司當老闆」模擬遊戲。睡前交代 AI「給你這週 20% 的 Token 預算，RAW 連翻再快一點。自己想辦法，中間不要來煩我。」常常忙了一整晚做白工。也常常一覺醒來，嘿，真的變快了。
+三個月沒看過一行程式碼，最燒 Token 的幾個字倒是我親自打的。**「還能不能再快一點？」** [讀完整開發故事](https://github.com/peterkuo/BlinkView/blob/main/docs/STORY.zh-TW.md)
 
-Think of it as three months of in-app purchases in *Run Your Own Software Company*. Before bed I’d tell AI, “You’ve got 20% of this week’s token budget. Make flipping through RAW photos faster. Figure it out. Don’t bother me until morning.” Some nights it got nowhere. Other mornings I’d wake up and, damn, it really was faster.
+Three months without reading a line of code. The most expensive thing I typed? **“Can you make it any faster?”** [Read the full story](https://github.com/peterkuo/BlinkView/blob/main/docs/STORY.md)
 
-**我一個人龜毛，大家一起省時間。** 閃視永久免費、開放原始碼，不收贊助。喜歡就幫忙分享。如果因此多喜歡臺灣一點，我就很開心了。
+閃視永久免費、開放原始碼，不收贊助。喜歡就幫忙分享。
 
-**I get to nitpick. We all get some time back.** BlinkView is free and open source. I don’t take donations. Tell a friend if you like it. If you end up a little fonder of Taiwan, even better.
+BlinkView is free and open source. I don’t take donations. Tell a friend if you like it.
 
 [專案首頁與原始碼 / Project and source](https://github.com/peterkuo/BlinkView) · [我的其他專案 / More projects](https://github.com/peterkuo?tab=repositories)
 

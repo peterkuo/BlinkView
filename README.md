@@ -12,7 +12,7 @@
 
 Extract the entire ZIP to a writable folder and run `BlinkView\BlinkView.exe`. No installation required. All six official plug-ins are included.
 
-[繁體中文](README.zh-TW.md) · [Download guide][release] · [Shortcuts (中文)](docs/SHORTCUTS.md) · [Plug-ins](BlinkView/PLUGINS.md) · [Build your own](#build-your-own)
+[繁體中文](README.zh-TW.md) · [Download guide][release] · [Shortcuts (中文)](docs/SHORTCUTS.md) · [Plug-ins](BlinkView/PLUGINS.md) · [Build your own](#build-your-own) · [The story](docs/STORY.md)
 
 ## I paid good money for this PC. Why the hell am I waiting for a photo?
 
@@ -60,21 +60,13 @@ BlinkView uses photo and display ICC profiles, including Display P3 on a profile
 
 ## I get to nitpick. We all get some time back.
 
-I just wanted to see how well AI could code. I got hooked and kept upgrading my subscription. Let’s call it three months of in-app purchases in a game called *Run Your Own Software Company*.
+I spent three months building BlinkView without reading a line of code. The most expensive part was a sentence I typed myself.
 
-I never read a line of code. AI even runs the GitHub repo. As the boss, I’d issue orders at bedtime.
+**“Can you make it any faster?”**
 
-> You’ve got 20% of this week’s token budget. Make flipping through RAW photos faster. Figure it out. Don’t bother me until morning.
+[Read the full story → How did I write an image viewer without reading a single line of my own code?](docs/STORY.md)
 
-“Make it faster” was the most expensive thing I could say. Some nights AI tried everything and got nowhere. Other mornings I’d wake up and, damn, it really was faster.
-
-If 10,000 people save a minute a day for 240 days, that’s 40,000 hours a year. Now imagine the whole world using it. That’s what kept me buying tokens to build something I’d give away for free.
-
-AI kept cheering me on. I was about to ship the very thing the whole world was waiting for! **Hang on. I’m the boss. How did my only employee talk me into giving it a raise?** 😂
-
-I’ve used so much free software other people shared. My turn. **I can’t afford to feed this thing anymore, so I’m putting it up for adoption.**
-
-BlinkView is free and I don’t take donations. If you like it, tell a friend, leave a star or try [my other AI-assisted projects](https://github.com/peterkuo?tab=repositories). If you end up a little fonder of Taiwan, even better.
+BlinkView is free and I don’t take donations. If you like it, tell a friend, leave a star or try [my other projects](https://github.com/peterkuo?tab=repositories).
 
 — **TaiOne**
 
