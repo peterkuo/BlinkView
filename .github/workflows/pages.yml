@@ -1,0 +1,57 @@
+name: Publish BlinkView website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+      - "README.md"
+      - "README.zh-TW.md"
+      - "docs/measurements/adaptive-1375-steps.csv"
+      - "BlinkView/Assets/Branding/BlinkView.ico"
+  # The release bot's README push uses GITHUB_TOKEN and cannot trigger push workflows.
+  workflow_run:
+    workflows: ["Update Portable download buttons"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blinkview-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'peterkuo/BlinkView' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Build and check bilingual pages
+        run: |
+          python3 -B site/build.py "$RUNNER_TEMP/public"
+          python3 -B site/check.py "$RUNNER_TEMP/public"
+          node --check site/assets/viewer.js
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

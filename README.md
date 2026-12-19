@@ -1,4 +1,8 @@
-# BlinkView · 閃視
+# BlinkView · Fast Windows image viewer & RAW photo culling
+
+Open a folder and compare up to **36 photos** side by side. Inspect RAW focus, rate a burst and jump back to the same spot in the grid. Free, open source and portable. No catalog import or subscription.
+
+**[Try the photo demo](https://peterkuo.github.io/BlinkView/)** · [Culling guide](https://peterkuo.github.io/BlinkView/photo-culling/) · [Checking RAW focus](https://peterkuo.github.io/BlinkView/raw/) · [繁體中文](README.zh-TW.md)
 
 <!-- portable:start -->
 
@@ -12,21 +16,15 @@
 
 Extract the entire ZIP to a writable folder and run `BlinkView\BlinkView.exe`. No installation required. All six official plug-ins are included.
 
-[繁體中文](README.zh-TW.md) · [Download guide][release] · [Shortcuts (中文)](docs/SHORTCUTS.md) · [Plug-ins](BlinkView/PLUGINS.md) · [Build your own](#build-your-own) · [The story](docs/STORY.md)
+[Download guide][release] · [Shortcuts (中文)](docs/SHORTCUTS.md) · [Plug-ins](BlinkView/PLUGINS.md) · [Build your own](#build-your-own) · [The story](docs/STORY.md)
 
-## I used AI to build an image viewer that doesn’t need it
-
-BlinkView is a portable Windows image viewer. Compare up to **36 photos** at once, check RAW focus or read comics and PDFs. 18 languages. Free and open source. Made in Taiwan.
-
-Hold `→` to flip through photos. No AI account or subscription needed. **I already burned through the tokens for you.**
-
-**Let the computer wait for me.** My goals are the same speed with fewer resources and less waiting on the same hardware.
+**You paid for the hardware. Why wait for the next photo?** Hold `→` to browse. BlinkView uses your pace, direction and available memory to prepare upcoming shots and keep recent ones handy. [How we measure waiting time](https://peterkuo.github.io/BlinkView/benchmarks/)
 
 ![Four Taiwan landscapes in a grid. The photo in the upper left has focus and is marked as a pick.](docs/preview.jpg)
 
 ## Pick your best shot without touching the mouse
 
-1. Open one shot and browse its folder with `←` and `→`. Press `X` to cycle through grid layouts.
+1. Open one shot and browse its folder with `←` and `→`. Use `X` to cycle through layouts. From single view, `Shift+X` jumps straight to 36 shots by default.
 2. Press `Z` to inspect the focused shot, `1` for actual size and `A` to fit. Another `Z` takes you back to the same spot and zoom in the grid.
 3. Rate with `Shift+1` through `Shift+5`, pick with `Space` and review your picks with `B`. Ratings and picks are independent. Forgot a key? Press `F1`.
 
@@ -58,7 +56,11 @@ BlinkView uses photo and display ICC profiles, including Display P3 on a profile
 
 </details>
 
-## I get to nitpick. We all get some time back.
+## I used AI to build an image viewer that doesn’t need it
+
+No AI account needed. **I already burned through the tokens for you.** Made in Taiwan, with 18 interface languages.
+
+**Let the computer wait for me.** My goals are the same speed with fewer resources and less waiting on the same hardware.
 
 Three months in, I hadn’t read a line of code. The most expensive thing I typed? **“Can you make it any faster?”** [Read the full story](docs/STORY.md)
 

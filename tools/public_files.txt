@@ -1,6 +1,7 @@
 .gitattributes
 .github/ISSUE_TEMPLATE/bug_report.md
 .github/ISSUE_TEMPLATE/config.yml
+.github/workflows/pages.yml
 .github/workflows/readme-download.yml
 .github/workflows/release.yml
 .gitignore
@@ -410,6 +411,16 @@ plugin-sdk/examples/sample-spelling/plugin.json
 plugin-sdk/examples/sample-spelling/Provider.cs
 README.md
 README.zh-TW.md
+site/assets/bird-1.jpg
+site/assets/bird-2.jpg
+site/assets/bird-3.jpg
+site/assets/bird-4.jpg
+site/assets/style.css
+site/assets/viewer.js
+site/build.py
+site/check.py
+site/guides.py
+site/README.md
 tools/audit_release.py
 tools/Culling1447/Sensor.cpp
 tools/Culling1447/SensorBuild.ps1

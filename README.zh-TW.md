@@ -1,4 +1,8 @@
-# 閃視 BlinkView
+# 閃視 BlinkView · Windows 高速看圖與 RAW 挑片
+
+直接開資料夾，最多 **36 張照片**並排比較。放大檢查 RAW 對焦、評星，再回到多圖，剛才的位置和倍率都還在。免費開源、免安裝，免建圖庫、免訂閱。
+
+**[試試看，這四張你會留哪張？](https://peterkuo.github.io/BlinkView/zh-TW/)** · [連拍挑片](https://peterkuo.github.io/BlinkView/zh-TW/photo-culling/) · [RAW 判焦](https://peterkuo.github.io/BlinkView/zh-TW/raw/) · [English](README.md)
 
 <!-- portable:start -->
 
@@ -12,21 +16,15 @@
 
 解壓縮整個 ZIP 到可寫入的資料夾，執行 `BlinkView\BlinkView.exe`。免安裝，內含六個官方外掛。
 
-[English](README.md) · [下載指南][release] · [快捷鍵](docs/SHORTCUTS.md) · [官方外掛](BlinkView/PLUGINS.md) · [自己動手改](#自己動手改) · [開發故事](docs/STORY.zh-TW.md)
+[下載指南][release] · [快捷鍵](docs/SHORTCUTS.md) · [官方外掛](BlinkView/PLUGINS.md) · [自己動手改](#自己動手改) · [開發故事](docs/STORY.zh-TW.md)
 
-## 用 AI 寫了一套沒用到 AI 的軟體
-
-閃視是 Windows 免安裝看圖軟體。一次最多比較 **36 張照片**，能看 RAW、讀漫畫和 PDF。18 種語言，免費開源，臺灣製作。
-
-按住 `→` 翻照片就好，不用 AI 帳號，也不用訂閱。**該燒的 Token，我替大家燒過了。**
-
-**我想讓機器等我。** 同樣的速度，少用點資源。同樣的硬體，讓我少等一點。
+**都花錢買硬體了，看張照片還要等？** 按住 `→` 試試。你在看第 20 張，電腦就先準備第 21 張，順便留著剛才那張，免得你突然想回頭看。[翻圖的等待時間怎麼量？](https://peterkuo.github.io/BlinkView/zh-TW/benchmarks/)
 
 ![四張臺灣風景照並排比較，左上角的照片有焦點框及勾選標記。](docs/preview.jpg)
 
 ## 鍵盤派，拿一組連拍試試
 
-1. 開一張照片，按 `←` `→` 翻同資料夾的照片，`X` 切換多圖排列。
+1. 開一張照片，按 `←` `→` 翻同資料夾的照片，`X` 切換多圖排列。預設從單張按 `Shift+X` 就能直達 36 格。
 2. 按 `Z` 單看焦點照片，`1` 看原尺寸，`A` 看全圖。再按 `Z` 回多圖，剛才的位置和倍率都還在。
 3. `Shift+1`～`Shift+5` 評星，`Space` 勾選，`B` 集中看勾選的照片。星等和勾選分開。忘了按哪個就按 `F1`。
 
@@ -58,7 +56,11 @@
 
 </details>
 
-## 我一個人龜毛，大家一起省時間
+## 用 AI 寫了一套沒用到 AI 的軟體
+
+看圖不用 AI 帳號。**該燒的 Token，我替大家燒過了。** 臺灣製作，支援 18 種介面語言。
+
+**我想讓機器等我。** 同樣的速度，少用點資源。同樣的硬體，讓我少等一點。
 
 三個月來，我一行程式碼都沒看過。最燒 Token 的一句話倒是我親自打的。**「還能不能再快一點？」** [讀完整開發故事](docs/STORY.zh-TW.md)
 
