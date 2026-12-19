@@ -82,7 +82,21 @@ I took a moment to admire that magnificent figure.
 
 This time SumatraPDF saved me the trouble of researching how to get rich writing software.
 
-## If AI’s so clever, why can’t I tell from the software I use every day?
+## I used AI to build an image viewer that doesn’t need it
+
+Everyone’s talking about AI. If you’ve never used it, you might be thinking, “So what? How come I can’t tell the difference in the software I use every day?”
+
+Open a folder packed with photos in BlinkView. Hold down the right arrow for a few dozen shots. Then hit the left arrow twice.
+
+If you catch yourself thinking, “Hey, that was quick,” you’ve just felt the difference AI made.
+
+While you’re looking at number 20, BlinkView gets 21 ready on your PC and tries to keep 19 handy. AI and I went through quite a few versions just so you could change your mind and go back without waiting.
+
+You don’t need an AI account, a subscription or the faintest idea what a prompt is. **By the time you start flipping through photos, AI has already clocked out.**
+
+The tokens? I already burned through those for you. 😂
+
+## One minute times 10,000 people
 
 I’m impressed that AI can solve hard math problems. The problem I run into more often is figuring out where the hell I was in my comic.
 

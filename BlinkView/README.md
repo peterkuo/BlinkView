@@ -67,9 +67,9 @@ Press `Ctrl+L` to filter filenames or full paths. Try `(*.NEF OR *.CR3) AND NOT 
 
 ## 🌏 Made in Taiwan / 關於這份作品
 
-三個月沒看過一行程式碼，最燒 Token 的幾個字倒是我親自打的。**「還能不能再快一點？」** [讀完整開發故事](https://github.com/peterkuo/BlinkView/blob/main/docs/STORY.zh-TW.md)
+**用 AI 寫了一套沒用到 AI 的軟體。** 你開始翻照片的時候，AI 早就下班了。[讀完整開發故事](https://github.com/peterkuo/BlinkView/blob/main/docs/STORY.zh-TW.md)
 
-Three months without reading a line of code. The most expensive thing I typed? **“Can you make it any faster?”** [Read the full story](https://github.com/peterkuo/BlinkView/blob/main/docs/STORY.md)
+**I used AI to build an image viewer that doesn’t need it.** By the time you start flipping through photos, AI has already clocked out. [Read the full story](https://github.com/peterkuo/BlinkView/blob/main/docs/STORY.md)
 
 閃視永久免費、開放原始碼，不收贊助。喜歡就幫忙分享。
 

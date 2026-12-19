@@ -14,13 +14,13 @@ Extract the entire ZIP to a writable folder and run `BlinkView\BlinkView.exe`. N
 
 [繁體中文](README.zh-TW.md) · [Download guide][release] · [Shortcuts (中文)](docs/SHORTCUTS.md) · [Plug-ins](BlinkView/PLUGINS.md) · [Build your own](#build-your-own) · [The story](docs/STORY.md)
 
-## I paid good money for this PC. Why the hell am I waiting for a photo?
-
-If I’ve flipped through 20 shots in a row, is it too much to ask for number 21 to be ready? And hang on to 19. I go back a lot. 😄
-
-**Let the computer wait for me.** My goals are the same speed with fewer resources and less waiting on the same hardware.
+## I used AI to build an image viewer that doesn’t need it
 
 BlinkView is a portable Windows image viewer. Compare up to **36 photos** at once, check RAW focus or read comics and PDFs. 18 languages. Free and open source. Made in Taiwan.
+
+Hold `→` to flip through photos. No AI account or subscription needed. **I already burned through the tokens for you.**
+
+**Let the computer wait for me.** My goals are the same speed with fewer resources and less waiting on the same hardware.
 
 ![Four Taiwan landscapes in a grid. The photo in the upper left has focus and is marked as a pick.](docs/preview.jpg)
 
@@ -60,11 +60,7 @@ BlinkView uses photo and display ICC profiles, including Display P3 on a profile
 
 ## I get to nitpick. We all get some time back.
 
-I spent three months building BlinkView without reading a line of code. The most expensive part was a sentence I typed myself.
-
-**“Can you make it any faster?”**
-
-[Read the full story → How did I write an image viewer without reading a single line of my own code?](docs/STORY.md)
+Three months in, I hadn’t read a line of code. The most expensive thing I typed? **“Can you make it any faster?”** [Read the full story](docs/STORY.md)
 
 BlinkView is free and I don’t take donations. If you like it, tell a friend, leave a star or try [my other projects](https://github.com/peterkuo?tab=repositories).
 
