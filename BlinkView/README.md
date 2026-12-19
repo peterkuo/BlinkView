@@ -1,8 +1,10 @@
 # 閃視 BlinkView · Windows x64
 
-**You paid for the hardware. Use it.**
+**讓機器等我。 / Let the computer wait for me.**
 
-**硬體都花錢買了，就讓它發揮實力。**
+同樣的速度，少用點資源。同樣的硬體，讓我少等一點。
+
+My goal is the same speed with fewer resources and less waiting on the same hardware.
 
 Windows x64 · .NET Framework 4.8 · 18 languages · Made in Taiwan by TaiOne
 
@@ -46,6 +48,10 @@ GitHub Portable includes all six official plug-ins and excludes the runtime inst
 
 ## 常用操作 / Controls
 
+`Ctrl+L` 可篩選檔名或完整路徑。試試 `(*.NEF OR *.CR3) AND NOT test`，只看這兩種 RAW，排除名稱含「test」的檔案。壓縮檔和 PDF 可在「偏好設定 → 檔案密碼管理」共用常用密碼。
+
+Press `Ctrl+L` to filter filenames or full paths. Try `(*.NEF OR *.CR3) AND NOT test` to see those two RAW formats and skip names containing “test”. Save common passwords for archives and PDFs under **Preferences → File Password Manager**.
+
 | 按鍵 / Key | 用途 / Action |
 | --- | --- |
 | `←` `→` | 上一張、下一張 / Browse |
@@ -61,13 +67,15 @@ GitHub Portable includes all six official plug-ins and excludes the runtime inst
 
 ## 🌏 Made in Taiwan / 關於這份作品
 
-BlinkView is made in Taiwan — **100% free, open source, and accepts no donations**.
-If BlinkView helps you out, I simply hope it makes you like Taiwan just a little bit more.
-This is my small gift to the world. If you truly love it and still want to pay something back — hold onto kindness, and do a little something in your own way to make the world a better place.
+就當我課金玩了三個月的「開公司當老闆」模擬遊戲。睡前交代 AI「給你這週 20% 的 Token 預算，RAW 連翻再快一點。自己想辦法，中間不要來煩我。」常常忙了一整晚做白工。也常常一覺醒來，嘿，真的變快了。
 
-Made in Taiwan，**永久免費且不收贊助**。
-如果 閃視 BlinkView 幫上了你的忙，希望你能因此喜歡臺灣多那麼一點。
-這是我送給世界的一份小小禮物。如果你真的很喜歡它、就是想付點什麼——那就心存善念，隨心順手讓這個世界更美好吧。
+Think of it as three months of in-app purchases in *Run Your Own Software Company*. Before bed I’d tell AI, “You’ve got 20% of this week’s token budget. Make flipping through RAW photos faster. Figure it out. Don’t bother me until morning.” Some nights it got nowhere. Other mornings I’d wake up and, damn, it really was faster.
+
+**我一個人龜毛，大家一起省時間。** 閃視永久免費、開放原始碼，不收贊助。喜歡就幫忙分享。如果因此多喜歡臺灣一點，我就很開心了。
+
+**I get to nitpick. We all get some time back.** BlinkView is free and open source. I don’t take donations. Tell a friend if you like it. If you end up a little fonder of Taiwan, even better.
+
+[專案首頁與原始碼 / Project and source](https://github.com/peterkuo/BlinkView) · [我的其他專案 / More projects](https://github.com/peterkuo?tab=repositories)
 
 — **TaiOne**
 
