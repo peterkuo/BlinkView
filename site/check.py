@@ -1,11 +1,12 @@
 """Offline checks for site/build.py output. Run with python3 -B site/check.py OUT."""
 from html.parser import HTMLParser
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 from urllib.parse import urljoin, urldefrag
 import xml.etree.ElementTree as ET
-from build import ASSETS, LABELS, LANGS, SITE, TRACE, portable, route
+from build import ASSETS, LABELS, LANGS, SITE, TRACE, VERIFICATION, portable, route
 
 
 class Page(HTMLParser):
@@ -28,6 +29,8 @@ def check(folder):
     expected = assets | {path + "index.html" for path in routes}
     actual = {file.relative_to(folder).as_posix() for file in folder.rglob("*") if file.is_file()}
     assert expected == actual, expected ^ actual
+    for name, digest in VERIFICATION.items():
+        assert sha256((folder / name).read_bytes()).hexdigest() == digest, name
     sitemap = ET.parse(folder / "sitemap.xml")
     assert [n.text for n in sitemap.findall(".//{*}loc")] == [SITE + p for p in routes]
     tag, size, zip_url, sums, beta = portable()

@@ -19,6 +19,8 @@ Open [the English page](http://127.0.0.1:8000/BlinkView/) or [the Traditional Ch
 
 ## Publishing
 
+Google Search Console and Bing Webmaster Tools verify the `/BlinkView/` URL prefix using two public files. Only builds with `GITHUB_REPOSITORY=peterkuo/BlinkView` include them. Keep those files unchanged across releases. The checker verifies their SHA-256 hashes. Local previews and forks omit them by default. If you publish a fork, use your own verification files and update the hashes and repository check in `site/build.py`.
+
 The public repository uses GitHub Actions as its Pages source. The Pages workflow checks out public main, builds a fresh directory and deploys only the checked output. The release workflow verifies the Portable before changing the README download blocks. Successful completion of the README update triggers a fresh site build, including when the bot itself committed the new links. A failed build leaves the existing deployment in place. Run the Pages workflow manually on main to retry. Neither job creates releases.
 
 Use `site/guides.py` for bilingual instructions and `site/build.py` for shared layout, metadata, language links, sitemap and calculations. The historical table is explicitly for version 0.99.1375. Keep this separate from current release metadata. New performance claims require matching hardware, files, settings, timing endpoints and a reproducible trace.

@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import os
 import re
 import shutil
 from decimal import Decimal, ROUND_HALF_UP
@@ -18,6 +19,12 @@ REPO = "https://github.com/peterkuo/BlinkView"
 DOCS = REPO + "/blob/main/docs/"
 TRACE = "adaptive-1375-steps.csv"
 ASSETS = ["style.css", "viewer.js", "bird-1.jpg", "bird-2.jpg", "bird-3.jpg", "bird-4.jpg"]
+# Only the original Pages deployment should prove ownership for these accounts.
+VERIFICATION = {
+    "google09c9fb975b26190f.html": "0ab8e66642ca3e415f164c7aaa2cb8983b4a9f512651eb3a312ace3f7e975e72",
+    "BingSiteAuth.xml": "db09637647ec679b528c1682460be3ceab3f9f36bd4d3ff638f97c966302f2be",
+} if os.environ.get("GITHUB_REPOSITORY") == "peterkuo/BlinkView" else {}
+ASSETS.extend(VERIFICATION)
 PHOTOS = [
     ("LubosHouska", "Alcedo_Atthis_881594.jpg", "Kingfisher looking up", "仰頭的翠鳥"),
     ("Purple Athena", "Common_Kingfisher_SD.jpg", "Kingfisher looking down", "低頭的翠鳥"),
