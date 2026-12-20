@@ -1,4 +1,5 @@
 {
+  "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "Enviar o texto selecionado do PDF e o idioma de destino a {0} pelo navegador para usar o serviço web do plug-in? O URL pode ficar no histórico.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "Enviar as coordenadas GPS desta foto ao Google Maps pelo navegador para ver onde foi tirada? O URL pode ficar no histórico.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "Permitir que o plug-in {0} use o texto selecionado do PDF e o idioma de destino para criar um URL? Ele pode enviar esses dados pela internet.",
   "選文過長。要複製到剪貼簿並用瀏覽器開啟 {0} 嗎？網址可包含目標語言，請自行貼上選文。": "A seleção é muito longa. Copiar para a área de transferência e abrir {0} no navegador? O URL pode incluir o idioma de destino. Cole o texto manualmente.",

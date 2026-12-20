@@ -344,10 +344,11 @@ namespace BlinkView {
             if(packaged) {
                 if(!valid)return;
                 if(google&&(address.Scheme!="https"||address.IdnHost!="translate.google.com"||!address.IsDefaultPort||address.UserInfo.Length!=0))return;
-                string recipient=google?"Google Translate":address.IdnHost;
+                string recipient=google?"Google Translate":address.Scheme+"://"+address.IdnHost+(address.IsDefaultPort?"":":"+address.Port);
                 string message=longText
                     ?I18n.F("選文過長。要複製到剪貼簿並用瀏覽器開啟 {0} 嗎？網址可包含目標語言，請自行貼上選文。",recipient)
-                    :I18n.F("要透過瀏覽器將 PDF 選取文字和目標語言傳給 {0} 進行翻譯嗎？網址可能留在瀏覽紀錄中。",recipient);
+                    :google?I18n.F("要透過瀏覽器將 PDF 選取文字和目標語言傳給 {0} 進行翻譯嗎？網址可能留在瀏覽紀錄中。",recipient)
+                    :I18n.F("要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。",recipient);
                 if(!Confirm(message))return;
                 if(longText&&!await copy(text))return;
             }

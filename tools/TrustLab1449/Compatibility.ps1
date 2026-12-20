@@ -10,12 +10,13 @@ foreach ($dll in $nv.bundled) {
 if (Test-Path "$env:windir\System32\nvcuda.dll") {throw 'Expected a driverless VM for the fallback test'}
 $jpeg = [Reflection.Assembly]::LoadFrom("$mounted\BlinkView.exe").GetType('BlinkView.GpuJpeg',$true)
 $failed = $false
-try { $null = $jpeg.GetMethod('Initialize','Static,NonPublic').Invoke($null, [object[]]@($null)) }
+$flags = [Reflection.BindingFlags]'Static,NonPublic'
+try { $null = $jpeg.GetMethod('Initialize',$flags).Invoke($null, [object[]]@($null)) }
 catch {
     if ($_.Exception.GetBaseException() -isnot [DllNotFoundException]) {throw}
     $failed = $true
 }
-if (!$failed -or !$jpeg.GetProperty('Unavailable','Static,NonPublic').GetValue($null,$null) -or
+if (!$failed -or !$jpeg.GetProperty('Unavailable',$flags).GetValue($null,$null) -or
     @([Diagnostics.Process]::GetCurrentProcess().Modules | Where-Object { $_.ModuleName -in 'nvjpeg64_12.dll','cudart64_12.dll' }).Count) {
     throw 'CUDA device check failed to stop before runtime initialization'
 }

@@ -1,4 +1,5 @@
 {
+  "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "Eklentinin web hizmetini kullanmak için seçili PDF metni ve hedef dil tarayıcı üzerinden {0} hizmetine gönderilsin mi? URL tarayıcı geçmişinde kalabilir.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "Çekim yerini görmek için fotoğrafın GPS koordinatları tarayıcı üzerinden Google Maps’e gönderilsin mi? URL tarayıcı geçmişinde kalabilir.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "{0} eklentisi URL oluşturmak için seçili PDF metnini ve hedef dili kullanabilsin mi? Eklenti bu verileri internet üzerinden gönderebilir.",
   "選文過長。要複製到剪貼簿並用瀏覽器開啟 {0} 嗎？網址可包含目標語言，請自行貼上選文。": "Seçim çok uzun. Panoya kopyalanıp tarayıcıda {0} açılsın mı? URL hedef dili içerebilir. Metni kendiniz yapıştırın.",
