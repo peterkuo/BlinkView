@@ -32,7 +32,7 @@ function Test-Installed([string]$build) {
         $line = Get-Content -LiteralPath $result -Raw
         Write-Host $line
         if ($line -notlike "PASS context $phase *") { throw "Package diagnostic $phase" }
-        if (($line -split 'raw=')[-1] -cne ((Get-Content "$work\portable.result" -Raw) -split 'raw=')[-1]) { throw 'RAW bytes differ' }
+        if ($line -notmatch 'raw=[0-9A-F]{64}$' -or ($line -split 'raw=')[-1] -cne ((Get-Content "$work\portable.result" -Raw) -split 'raw=')[-1]) { throw 'RAW bytes differ' }
     }
 }
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=BlinkView Local Preflight' -KeyUsage DigitalSignature -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}') -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddHours(3)
