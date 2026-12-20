@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urljoin, urldefrag
 import xml.etree.ElementTree as ET
-from build import ASSETS, LABELS, LANGS, SITE, TRACE, VERIFICATION, portable, route
+from build import ASSETS, CLIPS, LABELS, LANGS, ROOT, SITE, TRACE, VERIFICATION, portable, route
 
 
 class Page(HTMLParser):
@@ -21,6 +21,26 @@ class Page(HTMLParser):
 
     def attrs(self, name):
         return self.tags.get(name, [])
+
+
+def check_recordings(doc, lang, url, folder):
+    # No source or preload hint until a visitor chooses one of the six links.
+    video, = doc.attrs("video")
+    assert "src" not in video and "autoplay" not in video and not doc.attrs("source")
+    assert "controls" in video and video["preload"] == "none"
+    assert not any(".mp4" in link["href"] for link in doc.attrs("link"))
+    links = [a["href"] for a in doc.attrs("a") if a.get("class") == "clip"]
+    images = [img for img in doc.attrs("img") if img["src"].endswith(".webp")]
+    assert len(links) == len(images) == len(CLIPS) == 6
+    readme = (ROOT / ("README.md" if lang == "en" else "README.zh-TW.md")).read_text(encoding="utf-8")
+    assert url + "#videos" in readme
+    for (key, *_), href, img in zip(CLIPS, links, images):
+        clip = f"demos/{key}.mp4"
+        still = f"demos/{key}.webp"
+        assert urljoin(url, href) == SITE + clip and urljoin(url, img["src"]) == SITE + still
+        assert img["loading"] == "lazy" and img["fetchpriority"] == "low"
+        assert (folder / clip).stat().st_size and (folder / still).stat().st_size
+        assert f"](site/assets/{still})]({SITE}{clip})" in readme, key
 
 
 def check(folder):
@@ -57,6 +77,7 @@ def check(folder):
         assert tag in text and size in text and sums in text
         assert [a["href"] for a in doc.attrs("a") if a.get("class")=="cta"] == [zip_url]*(1 if slug else 2)
         if not slug:
+            check_recordings(doc, lang, url, folder)
             schema = json.loads(text.split('<script type="application/ld+json">')[1].split('</script>')[0])
             assert schema["downloadUrl"] == zip_url and schema["url"] == url
             assert len([b for b in doc.attrs("button") if "data-shot" in b]) == 4

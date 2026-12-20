@@ -10,6 +10,8 @@ site/assets/google09c9fb975b26190f.html -text
 *.ico binary
 *.jpg binary
 *.png binary
+*.webp binary
+*.mp4 binary
 BlinkView/licenses/NVIDIA-CUDA-12.9.1.txt -text -whitespace
 BlinkView/native/bayer/ahd.ptx binary
 BlinkView/native/bayer/xtrans.ptx binary

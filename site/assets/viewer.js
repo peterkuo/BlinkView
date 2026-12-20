@@ -53,3 +53,36 @@
   draw();
   demo.classList.add('live');
 })();
+
+// The links also work without JS. Attach only the chosen MP4, on user input.
+(() => {
+  const player = document.getElementById('player');
+  if (!player || !player.showModal) return;
+  const video = player.querySelector('video');
+  const direct = player.querySelector('.open-file');
+  const title = document.getElementById('clip-title');
+  for (const clip of document.querySelectorAll('#videos .clip')) {
+    clip.setAttribute('aria-haspopup', 'dialog');
+    clip.addEventListener('click', event => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      title.textContent = clip.querySelector('h3').textContent;
+      direct.href = clip.href;
+      video.poster = clip.querySelector('img').src;
+      player.showModal();
+      video.src = clip.href;
+      // Native controls and the file link remain available if playback is blocked.
+      video.play().catch(() => {});
+    });
+  }
+  player.querySelector('button').addEventListener('click', () => player.close());
+  player.addEventListener('click', event => {
+    if (event.target === player) player.close();
+  });
+  player.addEventListener('close', () => {
+    if (player.open) return;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  });
+})();

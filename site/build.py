@@ -19,6 +19,21 @@ REPO = "https://github.com/peterkuo/BlinkView"
 DOCS = REPO + "/blob/main/docs/"
 TRACE = "adaptive-1375-steps.csv"
 ASSETS = ["style.css", "viewer.js", "bird-1.jpg", "bird-2.jpg", "bird-3.jpg", "bird-4.jpg"]
+CLIPS = [
+    ("01-flight", "0:16", ("Fast browsing", "高速連翻"),
+     ("Go back three shots to catch two birds in flight.", "翻過頭了？倒回三張，找出兩隻鳥一起飛的瞬間。")),
+    ("02-owl", "0:16", ("From 36 shots to one", "從 36 格看單張"),
+     ("Check the owl’s eye at 100%, then return to the same spot.", "放大到原尺寸檢查眼神，再回到剛才那一格。")),
+    ("03-compare", "0:20", ("Side-by-side comparison", "固定照片比較"),
+     ("Keep one photo on the left while you browse on the right.", "左邊留著最喜歡的照片，右邊繼續挑。")),
+    ("04-comic", "0:26", ("Continuous scrolling", "漫畫連續捲動"),
+     ("Fit a comic to the window width and scroll across pages.", "按 A 適合頁寬，捲過頁尾就接著看下一頁。")),
+    ("05-pdf", "0:21", ("PDF text search", "PDF 原文搜尋"),
+     ("Find “Kingfisher” and jump between highlighted pages.", "找出 Kingfisher，收起搜尋框後用 F3 繼續找。")),
+    ("06-everything", "0:21", ("Open from Everything", "從 Everything 開圖"),
+     ("Use your Ctrl+Q shortcut, then browse nearby photos.", "設好快捷鍵後，按 Ctrl+Q 開圖，左右翻同資料夾的照片。")),
+]
+ASSETS.extend(f"demos/{key}.{ext}" for key, *_ in CLIPS for ext in ("mp4", "webp"))
 # Only the original Pages deployment should prove ownership for these accounts.
 VERIFICATION = {
     "google09c9fb975b26190f.html": "0ab8e66642ca3e415f164c7aaa2cb8983b4a9f512651eb3a312ace3f7e975e72",
@@ -84,6 +99,30 @@ def figures():
         yield len(group), sum(int(r["ready"]) for r in group), ms(median(times)), ms(max(times))
 
 
+def recordings(base, t):
+    cards = []
+    for key, length, title, summary in CLIPS:
+        src = f"{base}demos/{key}"
+        cards.append(f"""<a class="clip" href="{src}.mp4">
+          <span class="still"><img src="{src}.webp" alt="" width="544" height="306" loading="lazy" decoding="async" fetchpriority="low">
+          <span class="runtime">{length}</span></span>
+          <h3>{t(*title)}</h3><p>{t(*summary)}</p></a>""")
+    return f"""<section class="wrap films" id="videos" aria-labelledby="videos-heading">
+      <h2 id="videos-heading">{t("See BlinkView in action", "閃視操作實錄")}</h2>
+      <p>{t("Six real-time demos, each under 30 seconds. English and Chinese captions, no audio.",
+            "六支實速短片，每支不到 30 秒。繁中與英文雙語字幕，無聲播放。")}</p>
+      <div class="clips">{''.join(cards)}</div>
+      <p class="film-notes">{t("Recorded in BlinkView 0.99.1449", "錄製版本 0.99.1449")} ·
+      <a href="{REPO}/blob/main/site/README.md#video-credits">{t("Footage and credits", "錄影說明與素材來源")}</a></p>
+      <dialog id="player" aria-labelledby="clip-title">
+        <div class="player-bar"><strong id="clip-title"></strong>
+        <a class="open-file" target="_blank" rel="noopener" aria-label="{t("Open MP4 in a new tab","另開分頁播放 MP4")}">MP4 ↗</a>
+        <button type="button" aria-label="{t("Close video","關閉影片")}" autofocus>×</button></div>
+        <div class="screen"><video controls playsinline muted preload="none" aria-labelledby="clip-title"></video></div>
+      </dialog>
+    </section>"""
+
+
 def page(lang, slug, info):
     zh = lang == "zh-TW"
     def t(en, tw):
@@ -146,7 +185,8 @@ def page(lang, slug, info):
           <p class="lead">{t("Browse right from your folders. Compare up to <strong>36 photos</strong> side by side, check RAW focus and mark your picks without leaving the keyboard.", "打開資料夾，按住方向鍵就能連翻。最多 <strong>36 張照片</strong>並排比較，放大看 RAW 對焦，再按空白鍵留下喜歡的那張。")}</p>
           {download}
           <p class="terms">{t("Free &amp; open source · Portable · 18 languages", "免費開源 · 免安裝 · 支援 18 種語言")}</p>
-          <a class="safe" href="#download">{t("Setup &amp; checksum", "啟動方式與檔案驗證")} ↓</a>
+          <div class="shortcuts"><a class="safe" href="#download">{t("Setup &amp; checksum", "啟動方式與檔案驗證")} ↓</a>
+          <a class="safe" href="#videos">▶ {t("Watch 6 demos", "看 6 支操作短片")}</a></div>
           </div><figure id="demo" aria-label="{t("Picking demonstration", "挑片示意")}">
           <div class="viewer"><div class="bar"><span>BLINKVIEW &nbsp; / &nbsp; {t("PICKING DEMO", "挑片示意")}</span><span id="index" aria-live="polite">01 / 04</span></div>
           <div class="stage"><button type="button" id="zoom" aria-label="{t("Inspect detail", "放大看細節")}" aria-pressed="false"><img width="1280" height="720" id="main-photo" fetchpriority="high" src="{base}bird-1.jpg" alt="{t(*PHOTOS[0][2:])}"><span class="loupe" aria-hidden="true">＋</span></button>
@@ -154,6 +194,7 @@ def page(lang, slug, info):
           <div class="strip">{shots}</div></div>
           <figcaption>{t("Select a thumbnail, click the photo to zoom, or tick a favorite.", "點縮圖換照片，點大圖看細節，打勾選出你喜歡的那張。")}</figcaption>
           </figure></div>
+          {recordings(base, t)}
           <div class="paper"><section class="wrap quick"><h2>{t("One burst. Three decisions.", "從一整排連拍，挑到最後一張。")}</h2>
           <div class="columns">{guides}</div></section>
           <div class="wrap extra"><a href="{href("comics")}">{t("Reading a comic or PDF? Pick up where you left off.", "也用電腦讀漫畫、看 PDF？下次從讀到的那一格繼續。")} →</a></div></div>
@@ -225,6 +266,7 @@ def build(out):
     info = portable()
     out.mkdir(parents=True, exist_ok=False)
     for asset in ASSETS:
+        (out / asset).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / "site/assets" / asset, out / asset)
     shutil.copyfile(ROOT / "BlinkView/Assets/Branding/BlinkView.ico", out / "BlinkView.ico")
     shutil.copyfile(ROOT / "docs/measurements" / TRACE, out / TRACE)

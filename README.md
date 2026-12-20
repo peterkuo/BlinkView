@@ -20,7 +20,22 @@ Extract the entire ZIP to a writable folder and run `BlinkView\BlinkView.exe`. N
 
 **You paid for the hardware. Why wait for the next photo?** Hold `→` to browse. BlinkView uses your pace, direction and available memory to prepare upcoming shots and keep recent ones handy. [How we measure waiting time](https://peterkuo.github.io/BlinkView/benchmarks/)
 
+## See BlinkView in action
+
+Click a preview to play. Each demo runs under 30 seconds at real speed, with English and Traditional Chinese captions and no audio.
+
+| [![Red and black birds in flight](site/assets/demos/01-flight.webp)](https://peterkuo.github.io/BlinkView/demos/01-flight.mp4)<br>[▶ Fast browsing · 0:16](https://peterkuo.github.io/BlinkView/demos/01-flight.mp4) | [![An owl at 100% zoom](site/assets/demos/02-owl.webp)](https://peterkuo.github.io/BlinkView/demos/02-owl.mp4)<br>[▶ From 36 shots to one · 0:16](https://peterkuo.github.io/BlinkView/demos/02-owl.mp4) | [![Two kingfishers side by side](site/assets/demos/03-compare.webp)](https://peterkuo.github.io/BlinkView/demos/03-compare.mp4)<br>[▶ Side by side · 0:20](https://peterkuo.github.io/BlinkView/demos/03-compare.mp4) |
+| :---: | :---: | :---: |
+| [![Pepper and Carrot by David Revoy](site/assets/demos/04-comic.webp)](https://peterkuo.github.io/BlinkView/demos/04-comic.mp4)<br>[▶ Comic scrolling · 0:26](https://peterkuo.github.io/BlinkView/demos/04-comic.mp4) | [![Kingfisher highlighted on a PDF page](site/assets/demos/05-pdf.webp)](https://peterkuo.github.io/BlinkView/demos/05-pdf.mp4)<br>[▶ PDF search · 0:21](https://peterkuo.github.io/BlinkView/demos/05-pdf.mp4) | [![Four matches in Everything](site/assets/demos/06-everything.webp)](https://peterkuo.github.io/BlinkView/demos/06-everything.mp4)<br>[▶ Everything · 0:21](https://peterkuo.github.io/BlinkView/demos/06-everything.mp4) |
+
+[Watch all six on the website](https://peterkuo.github.io/BlinkView/#videos) · [Recording notes and credits](site/README.md#video-credits)
+
+<details>
+<summary>View the full four-photo screenshot</summary>
+
 ![Four Taiwan landscapes in a grid. The photo in the upper left has focus and is marked as a pick.](docs/preview.jpg)
+
+</details>
 
 ## Pick your best shot without touching the mouse
 

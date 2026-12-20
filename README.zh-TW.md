@@ -20,7 +20,22 @@
 
 **都花錢買硬體了，看張照片還要等？** 按住 `→` 試試。你在看第 20 張，電腦就先準備第 21 張，順便留著剛才那張，免得你突然想回頭看。[翻圖的等待時間怎麼量？](https://peterkuo.github.io/BlinkView/zh-TW/benchmarks/)
 
+## 閃視操作實錄
+
+點預覽圖播放，每支不到 30 秒。實速錄製，繁中與英文字幕，無聲。
+
+| [![紅鳥與黑鳥一起飛過](site/assets/demos/01-flight.webp)](https://peterkuo.github.io/BlinkView/demos/01-flight.mp4)<br>[▶ 高速連翻 · 0:16](https://peterkuo.github.io/BlinkView/demos/01-flight.mp4) | [![原尺寸查看貓頭鷹的眼睛](site/assets/demos/02-owl.webp)](https://peterkuo.github.io/BlinkView/demos/02-owl.mp4)<br>[▶ 從 36 格看單張 · 0:16](https://peterkuo.github.io/BlinkView/demos/02-owl.mp4) | [![兩張翠鳥照片並排](site/assets/demos/03-compare.webp)](https://peterkuo.github.io/BlinkView/demos/03-compare.mp4)<br>[▶ 固定照片比較 · 0:20](https://peterkuo.github.io/BlinkView/demos/03-compare.mp4) |
+| :---: | :---: | :---: |
+| [![David Revoy 的漫畫《Pepper&Carrot》](site/assets/demos/04-comic.webp)](https://peterkuo.github.io/BlinkView/demos/04-comic.mp4)<br>[▶ 漫畫連續捲動 · 0:26](https://peterkuo.github.io/BlinkView/demos/04-comic.mp4) | [![PDF 中的 Kingfisher 已標黃框](site/assets/demos/05-pdf.webp)](https://peterkuo.github.io/BlinkView/demos/05-pdf.mp4)<br>[▶ PDF 原文搜尋 · 0:21](https://peterkuo.github.io/BlinkView/demos/05-pdf.mp4) | [![Everything 找到四張翠鳥照片](site/assets/demos/06-everything.webp)](https://peterkuo.github.io/BlinkView/demos/06-everything.mp4)<br>[▶ Everything 開圖 · 0:21](https://peterkuo.github.io/BlinkView/demos/06-everything.mp4) |
+
+[在官網看六支短片](https://peterkuo.github.io/BlinkView/zh-TW/#videos) · [錄影說明與素材來源](site/README.md#video-credits)
+
+<details>
+<summary>看四格挑片完整截圖</summary>
+
 ![四張臺灣風景照並排比較，左上角的照片有焦點框及勾選標記。](docs/preview.jpg)
+
+</details>
 
 ## 鍵盤派，拿一組連拍試試
 
