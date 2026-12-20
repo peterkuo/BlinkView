@@ -74,6 +74,10 @@ function Test-Installed([string]$build) {
         $sources = Join-Path $pkg.InstallLocation 'Sources\BlinkView-source.zip'
         if ((Get-FileHash -LiteralPath $sources).Hash -cne [IO.File]::ReadAllText("$work\source.sha256")) { throw 'Installed source mismatch' }
         Write-Host "PASS P5b installed matching source archive bytes=$((Get-Item -LiteralPath $sources).Length)"
+        if ($fresh) {
+            & "$env:ProgramFiles\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Inspect.ps1" -App (Split-Path $bin -Parent)
+            if ($LASTEXITCODE) {throw 'Installed source and manifest inspection'}
+        }
     }
     [IO.File]::WriteAllText("$work\vm-scope.txt", "$env:COMPUTERNAME|$($pkg.PackageFullName)|$bin")
     if ($upgrade) {
