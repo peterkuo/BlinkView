@@ -9,7 +9,8 @@ function Report-LabState([string]$phase) {
     $disabled = Test-Path "$env:LOCALAPPDATA\BlinkView\BlinkView.plugins.ini"
     $active = @(Get-Process -Name ExplorerShortcut -ErrorAction SilentlyContinue).Count
     Write-Host "P3 outside package $phase context=$([bool]$context) registration=$([bool]$reg) ini=$pref pluginIni=$disabled helperCount=$active"
-    if ($phase -eq 'initial' -and ($context -or $reg -or $disabled -or $active)) { throw 'Pre-existing state' }
+    $run = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run','BlinkViewExplorerShortcut','')
+    if ($context -or $reg -or $run -or $disabled -or $active) { throw "Unexpected external state at $phase" }
 }
 Report-LabState 'initial'
 $aliasPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\BlinkViewStore.exe"
@@ -125,7 +126,7 @@ try {
     Write-Host 'PASS lab package and certificate entries absent'
 }
 Report-LabState 'removed'
-if ((Test-Path "$env:LOCALAPPDATA\Packages\$($new.PackageFamilyName)\LocalCache\BlinkView\BlinkView.ini") -or
+if ((Test-Path "$env:LOCALAPPDATA\Packages\$($new.PackageFamilyName)\LocalCache\BlinkView") -or
     (Test-Path "$env:LOCALAPPDATA\BlinkView\BlinkView.plugins.ini")) { throw 'Store data survived removal or escaped into Portable' }
 if ($upgrade) {
     if ((Test-Path $aliasPath) -or (Get-LabHandlerCount $new.PackageFamilyName)) { throw 'Alias or association remains' }

@@ -17,8 +17,7 @@ namespace BlinkView {
     bool wasRunning=running();
     await Task.Run(wasRunning?stop:start);
     for(int i=0;open()&&running()==wasRunning&&i<6;i++)await Task.Delay(25<<i);
-    if(open())refresh();
-   } finally {if(open())button.IsEnabled=true;}
+   } finally {if(open()){button.IsEnabled=true;refresh();}}
   }
   static readonly string[] InfoNames={"像素尺寸","檔案大小","拍攝日期","目錄／完整路徑","排序方式","篩選條件","本頁／掃描與匯入進度","預載狀態","快取用量","解碼方式","處理耗時","實際縮放演算法／暫退原因","放大偏好","拍攝參數（相機／鏡頭／焦段／光圈／快門／ISO）"};
   static Button EverythingWebsiteButton(Window owner) {
@@ -591,7 +590,7 @@ namespace BlinkView {
     refreshDefaults();
    };
    views[8].IsVisibleChanged+=delegate {if(views[8].IsVisible)refreshIntegration();};
-   dialog.Activated+=delegate {if(views[8].IsVisible)refreshDefaults();};
+   dialog.Activated+=delegate {if(views[8].IsVisible)refreshIntegration();};
    staleFixBtn.Click+=delegate {
     try { WindowsIntegration.RefreshRegisteredPaths(); refreshIntegration(); Notice(I18n.T("已將系統整合路徑更新為目前位置。")); }
     catch(Exception ex) { MessageBox.Show(dialog,ex.Message,I18n.T("設定未套用")); }
@@ -619,6 +618,7 @@ namespace BlinkView {
     catch(Exception ex) { ctrlQAutoStart.IsChecked=WindowsIntegration.IsExplorerShortcutAutoStart(); MessageBox.Show(dialog,ex.Message,I18n.T("開機啟動設定失敗")); }
    };
    evCopyBtn.Click+=delegate {
+    if(PackagePaths.IsPackaged&&!File.Exists(WindowsIntegration.EverythingTarget)){refreshIntegration();return;}
     try { Clipboard.SetText(WindowsIntegration.EverythingCommand()); Notice(I18n.T("已複製 Everything 開啟指令。")); }
     catch(Exception ex) { MessageBox.Show(dialog,ex.Message,I18n.T("複製失敗")); }
    };

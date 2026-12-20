@@ -11,6 +11,14 @@ using System.Collections.Generic;
 using System.Reflection;
 
 public sealed class AppCheck : MarshalByRefObject {
+    static string Choices(Type shell) {
+        var result=new StringBuilder();
+        foreach(string ext in (string[])shell.GetField("DefaultFormats",BindingFlags.NonPublic|BindingFlags.Static).GetValue(null)) {
+            var key=@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\"+ext+@"\UserChoice";
+            result.Append(ext).Append(Microsoft.Win32.Registry.GetValue(key,"ProgId","")).Append('|');
+        }
+        return result.ToString();
+    }
     // Single uncompressed 16-bit RGGB strip. No embedded preview, no camera or user data.
     static string Raw(string exe) {
         string path=Path.Combine(Path.GetTempPath(),"lab-"+Guid.NewGuid().ToString("N")+".dng");
@@ -103,6 +111,7 @@ public sealed class AppCheck : MarshalByRefObject {
             entries=(string[])vaultType.GetMethod("EditCommon").Invoke(vault,state);
         }
         if(entries.Length!=1||entries[0]!=expected)throw new Exception("Vault crossed package boundary");
+        string initialChoices=packaged?Choices(shell):null;
         if(packaged && phase=="set") {
             if((bool)shell.GetMethod("IsContextMenuInstalled").Invoke(null,null) ||
                !(bool)shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)) throw new Exception("Wrong initial registration");
@@ -117,7 +126,13 @@ public sealed class AppCheck : MarshalByRefObject {
             var uri=(string)shell.GetProperty("DefaultAppsUri",internalStatic).GetValue(null,null);
             if(Uri.UnescapeDataString(uri)!="ms-settings:defaultapps?registeredAUMID="+family+"!BlinkView")throw new Exception("Wrong default selector "+uri);
             var formats=(string[])shell.GetMethod("GetDefaultFormats").Invoke(null,null);
-            if(formats.Length!=0)throw new Exception("Unexpected defaults on new VM");
+            // On a clean Windows profile the only registered handler can already win.
+            var declared=(string[])shell.GetField("DefaultFormats",internalStatic).GetValue(null);
+            var unique=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var format in formats)
+                if(!unique.Add(format)||Array.IndexOf(declared,"."+format.ToLowerInvariant())<0)
+                    throw new Exception("Invalid association: "+format);
+            if(Choices(shell)!=initialChoices)throw new Exception("UserChoice was edited");
             var viewer=assembly.GetType("BlinkView.Viewer",true);
             string notice=(string)viewer.GetMethod("ReadPackageNotices",internalStatic).Invoke(null,null);
             if(notice!=File.ReadAllText(Path.Combine(root,"THIRD-PARTY.md")))throw new Exception("Notice mismatch");
@@ -140,7 +155,8 @@ public sealed class AppCheck : MarshalByRefObject {
             bool running=(bool)shell.GetMethod("IsExplorerShortcutRunning").Invoke(null,null);
             if(running)shell.GetMethod("StopExplorerShortcut").Invoke(null,null);
             Thread.Sleep(350);
-            integration+=" helper="+running+" helperAfterStop="+shell.GetMethod("IsExplorerShortcutRunning").Invoke(null,null);
+            integration+=" helper="+running+" helperAfterStop="+shell.GetMethod("IsExplorerShortcutRunning").Invoke(null,null)
+                +" userChoice=unchanged defaults="+String.Join(",",formats)+" sourceExport=matched";
         }
         if(phase=="set") {
             var change=new[]{new KeyValuePair<string,bool>("detail-view",false)};
@@ -254,7 +270,7 @@ class Probe {
                     var app=(AppCheck)dom.CreateInstanceFromAndUnwrap(Assembly.GetExecutingAssembly().Location,typeof(AppCheck).FullName);
                     File.WriteAllText(output,app.Inspect(args[1]));
                     return 0;
-                } catch(Exception ex) { File.WriteAllText(output,"FAIL "+ex.GetBaseException().Message);return 1; }
+                } catch(Exception ex) { File.WriteAllText(output,"FAIL "+ex.GetBaseException().ToString());return 1; }
             }
             string kind=args[0];
             string img=TestFile(kind);

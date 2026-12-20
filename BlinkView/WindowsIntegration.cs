@@ -115,6 +115,8 @@ namespace BlinkView {
                 hr = AssocQueryStringW(flags, key, extension, null, path, ref length);
             }
             if (hr == unchecked((int)0x80070483)) return null; // ERROR_NO_ASSOCIATION
+            if (key==AssocAppId && !PackagePaths.IsPackaged &&
+                (hr==unchecked((int)0x80070057) || hr==unchecked((int)0x80070032))) return null;
             if (key==AssocAppId && (hr==unchecked((int)0x80004005)||hr==unchecked((int)0x80070002))) return null;
             Marshal.ThrowExceptionForHR(hr);
             return path.ToString();
