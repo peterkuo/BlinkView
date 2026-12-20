@@ -3,8 +3,8 @@
 param([Parameter(Mandatory)][string]$OutputDir)
 $ErrorActionPreference = 'Stop'
 $locator = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
-$vs = & $locator -latest -version '[17,18)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'VS 2022 with the x64 MSVC toolchain is required.' }
+$vs = & $locator -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'The x64 MSVC toolchain is required.' }
 if (!(Test-Path -LiteralPath $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir | Out-Null }
 $out = (Get-Item -LiteralPath $OutputDir).FullName
 foreach ($name in 'BlinkViewShell.dll','ShellProbe.exe','BlinkViewShell.obj','ShellProbe.obj','BlinkViewShell.lib','BlinkViewShell.exp') {
