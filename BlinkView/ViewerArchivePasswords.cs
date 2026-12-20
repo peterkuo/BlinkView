@@ -13,21 +13,28 @@ namespace BlinkView {
    ArchiveSource.Progress=(archive,text)=>{if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(new Action(()=>{if(IsVisibleArchive(archive)||incomingBusy)Notice(text);}));};
   }
   bool IsVisibleArchive(string archive) {return (gridSide>1?VisiblePage():current==null?new string[0]:new[]{current}).Any(p=>String.Equals(ArchiveSource.Container(p),archive,StringComparison.OrdinalIgnoreCase));}
+  static Border PasswordSafetyNotice(string message) {
+   var row=new DockPanel();
+   row.Children.Add(new TextBlock {Text="⚠",FontFamily=new FontFamily("Segoe UI Symbol"),FontSize=18,
+    Foreground=SystemParameters.HighContrast?SystemColors.WindowTextBrush:Brushes.DarkGoldenrod,Margin=new Thickness(0,0,8,0)});
+   row.Children.Add(new TextBlock {Text=message,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
+   return new Border {Child=row,Background=new SolidColorBrush(Color.FromArgb(24,235,168,0)),CornerRadius=new CornerRadius(4),
+    Padding=new Thickness(10,8,10,8),Margin=new Thickness(0,0,0,12)};
+  }
   PasswordChoice AskArchivePassword(string archive,bool explicitRequest,bool wrong,CancellationToken token) {
    if(Dispatcher.HasShutdownStarted)return new PasswordChoice {Deferred=true};bool timedOut=ArchiveScope.CandidatesTimedOut;passwordDialogs.Wait(token);
    try{return Dispatcher.Invoke(new Func<PasswordChoice>(()=>{
     if(!IsLoaded||(!explicitRequest&&!IsVisibleArchive(archive)))return new PasswordChoice {Deferred=true};lastPasswordArchive=archive;
-    var dialog=new Window {Owner=this,Title=I18n.T("檔案密碼"),FlowDirection=UiFlowDirection,Width=520,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};var panel=new StackPanel {Margin=new Thickness(20)};dialog.Content=panel;
+    var dialog=new Window {Owner=this,Title=I18n.T("檔案密碼"),FlowDirection=UiFlowDirection,Width=520,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-40,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};var panel=new StackPanel {Margin=new Thickness(20)};dialog.Content=new ScrollViewer {Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     panel.Children.Add(new TextBlock {ToolTip=archive,Text=Path.GetFileName(archive)+"\n"+(wrong?I18n.T("密碼無效，或檔案已損壞；可重新輸入或取消。"):timedOut?I18n.T("自動嘗試尚未完成。可輸入密碼或繼續嘗試。"):I18n.T("可用密碼未能解鎖，請輸入密碼。")),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
     var input=new PasswordBox {Background=Brushes.White,Foreground=Brushes.Black,Margin=new Thickness(0,0,0,12)};panel.Children.Add(input);
-    var remember=new CheckBox {Content=I18n.T("記住此檔案的密碼"),Foreground=Foreground,Margin=new Thickness(0,4,0,4)};var common=new CheckBox {Content=I18n.T("加入常用密碼清單（PDF 與壓縮檔共用）"),Foreground=Foreground,Margin=new Thickness(0,4,0,4)};panel.Children.Add(remember);panel.Children.Add(common);
+    var remember=new CheckBox {Content=new TextBlock {Text=I18n.T("記住此檔案的密碼"),TextWrapping=TextWrapping.Wrap},Foreground=Foreground,Margin=new Thickness(0,4,0,4)};var common=new CheckBox {Content=new TextBlock {Text=I18n.T("加入常用密碼清單（PDF 與壓縮檔共用）"),TextWrapping=TextWrapping.Wrap},Foreground=Foreground,Margin=new Thickness(0,4,0,4)};panel.Children.Add(remember);panel.Children.Add(common);
     var commonExtra=new StackPanel {Margin=new Thickness(20,4,0,4),Visibility=Visibility.Collapsed};
     commonExtra.Children.Add(new TextBlock {Text=I18n.T("密碼名稱（選填）"),Margin=new Thickness(0,0,0,4)});
     var noteBox=new TextBox {Background=Brushes.White,Foreground=Brushes.Black,MaxLength=200,Margin=new Thickness(0,0,0,6)};commonExtra.Children.Add(noteBox);
-    var showPlainBox=new CheckBox {Content=new TextBlock{Text=I18n.T("在密碼清單中以明文顯示此密碼"),TextWrapping=TextWrapping.Wrap},Foreground=Foreground,Margin=new Thickness(0,0,0,2)};commonExtra.Children.Add(showPlainBox);
     panel.Children.Add(commonExtra);
     common.Checked+=delegate{commonExtra.Visibility=Visibility.Visible;};common.Unchecked+=delegate{commonExtra.Visibility=Visibility.Collapsed;};
-    panel.Children.Add(new TextBlock {Text=I18n.T("不勾選：僅本次程式使用。保存的密碼由目前 Windows 帳戶加密保護。"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,10)});
+    panel.Children.Add(PasswordSafetyNotice(I18n.T("私人或機密檔案請勿勾選。兩項都不勾選時，輸入的密碼只供本次程式使用。")));
     var row=new WrapPanel {HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(row);var ok=new Button {Content=I18n.T("解鎖"),IsDefault=true,Padding=new Thickness(18,6,18,6)};var cancel=new Button {Content=I18n.T("取消"),IsCancel=true,Margin=new Thickness(10,0,0,0),Padding=new Thickness(18,6,18,6)};row.Children.Add(ok);PasswordChoice result=null;
     if(timedOut) {
      var more=new Button {Content=I18n.T("繼續嘗試常用密碼"),Margin=new Thickness(10,0,0,0),Padding=new Thickness(18,6,18,6)};
@@ -35,7 +42,7 @@ namespace BlinkView {
      row.Children.Add(more);
     }
     row.Children.Add(cancel);
-    ok.Click+=delegate{if(input.Password.Length>1024){MessageBox.Show(dialog,I18n.T("密碼最多 1024 字元。"));return;}result=new PasswordChoice {Password=input.Password,Remember=remember.IsChecked==true,Common=common.IsChecked==true,Note=(noteBox.Text??"").Trim(),ShowPlain=showPlainBox.IsChecked==true};dialog.DialogResult=true;};dialog.Loaded+=delegate{input.Focus();};
+    ok.Click+=delegate{if(input.Password.Length>1024){MessageBox.Show(dialog,I18n.T("密碼最多 1024 字元。"));return;}result=new PasswordChoice {Password=input.Password,Remember=remember.IsChecked==true,Common=common.IsChecked==true,Note=(noteBox.Text??"").Trim()};dialog.DialogResult=true;};dialog.Loaded+=delegate{input.Focus();};
     using(token.Register(()=>{if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(new Action(()=>{if(dialog.IsVisible)dialog.Close();}));})){if(token.IsCancellationRequested)return new PasswordChoice {Deferred=true};dialog.ShowDialog();}input.Clear();if(!token.IsCancellationRequested){failedPasswordArchive=result==null?archive:null;UpdateRetryActions();}return result;
    }));}finally{passwordDialogs.Release();}
   }
@@ -57,18 +64,38 @@ namespace BlinkView {
     if(IsVisibleArchive(path))RetryCurrentPage();else OpenPath(path);
    } catch {Notice(I18n.T("無法重試：檔案不存在或無法存取。"));}
   }
+  static string ImportPasswordFile(string path,List<CommonPasswordEntry> values) {
+   int added=0,skipped=0;
+   var existing=new System.Collections.Generic.HashSet<string>(values.Select(x=>x.Password),StringComparer.Ordinal);
+   foreach(string rawLine in File.ReadAllLines(path)) {
+    if(String.IsNullOrEmpty(rawLine))continue;
+    string line=rawLine.TrimEnd('\r','\n');
+    if(line.Length==0)continue;
+    string pwd=line,note="";
+    int tab=line.IndexOf('\t');
+    if(tab>0){pwd=line.Substring(0,tab);note=line.Substring(tab+1).Trim();}
+    if(pwd.Length==0||pwd.Length>1024||!existing.Add(pwd)){skipped++;continue;}
+    if(values.Count>=PasswordVault.CommonLimit){skipped++;continue;}
+    if(note.Length>200)note=note.Substring(0,200);
+    values.Add(new CommonPasswordEntry{Password=pwd,Note=note});
+    added++;
+   }
+   return I18n.F("已匯入 {0} 筆密碼（略過 {1} 筆重複或超額）。記得按「儲存清單設定」套用。",added,skipped)
+    +"\n\n"+I18n.T("原始文字檔仍含明文密碼，請妥善保管或自行刪除。");
+  }
   void ArchivePasswordSettings() {
    var vault=ArchivePasswords.Vault;if(vault==null)return;bool commonOn;string revision;CommonPasswordEntry[] snapshot;try{snapshot=vault.EditCommonEntries(out commonOn,out revision);}catch(Exception ex){Notice(ex.Message);return;}var values=snapshot.ToList();
-   var dialog=new Window {Owner=this,Title=I18n.T("檔案密碼管理"),FlowDirection=UiFlowDirection,Width=600,Height=620,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};
+   var dialog=new Window {Owner=this,Title=I18n.T("檔案密碼管理"),FlowDirection=UiFlowDirection,Width=600,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-40,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};
    var panel=new StackPanel {Margin=new Thickness(18)};dialog.Content=new ScrollViewer {Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+   panel.Children.Add(PasswordSafetyNotice(I18n.T("請勿儲存私人或機密檔案的密碼。密碼由目前 Windows 帳戶加密保護，但同一帳戶下的其他程式仍可能讀取。")));
    var enabled=new CheckBox {Content=new TextBlock{Text=I18n.T("自動嘗試 PDF 與壓縮檔的常用密碼（最多 200 筆）"),TextWrapping=TextWrapping.Wrap},IsChecked=commonOn,Foreground=Foreground,Margin=new Thickness(0,0,0,6)};panel.Children.Add(enabled);
-   var showPlain=new CheckBox {Content=new TextBlock{Text=I18n.T("清單直接顯示明文密碼"),TextWrapping=TextWrapping.Wrap},IsChecked=false,Foreground=Foreground,Margin=new Thickness(0,0,0,8)};panel.Children.Add(showPlain);
+   var showPlain=new CheckBox {Content=new TextBlock{Text=I18n.T("顯示明文密碼（僅限本次開啟的視窗）"),TextWrapping=TextWrapping.Wrap},IsChecked=false,Foreground=Foreground,Margin=new Thickness(0,0,0,8)};panel.Children.Add(showPlain);
    var list=new ListBox {Height=190,Margin=new Thickness(0,0,0,10)};panel.Children.Add(list);
    Action refresh=()=>{
     int sel=list.SelectedIndex;
     bool plainAll=showPlain.IsChecked==true;
     list.ItemsSource=values.Select((x,i)=>{
-     string pwd=(plainAll||x.ShowPlain)?x.Password:"••••••••";
+     string pwd=plainAll?x.Password:"••••••••";
      string note=String.IsNullOrWhiteSpace(x.Note)?"":"  —  "+x.Note;
      return (i+1)+". "+pwd+note;
     }).ToArray();
@@ -80,20 +107,19 @@ namespace BlinkView {
    var input=new PasswordBox {Background=Brushes.White,Foreground=Brushes.Black,Margin=new Thickness(0,0,0,8)};panel.Children.Add(input);
    panel.Children.Add(new TextBlock {Text=I18n.T("密碼名稱（選填）"),Margin=new Thickness(0,0,0,4)});
    var noteInput=new TextBox {Background=Brushes.White,Foreground=Brushes.Black,MaxLength=200,Margin=new Thickness(0,0,0,6)};panel.Children.Add(noteInput);
-   var entryPlain=new CheckBox {Content=new TextBlock{Text=I18n.T("在密碼清單中以明文顯示此密碼"),TextWrapping=TextWrapping.Wrap},Foreground=Foreground,Margin=new Thickness(0,0,0,8)};panel.Children.Add(entryPlain);
-   list.SelectionChanged+=delegate{if(list.SelectedIndex>=0&&list.SelectedIndex<values.Count){noteInput.Text=values[list.SelectedIndex].Note??"";entryPlain.IsChecked=values[list.SelectedIndex].ShowPlain;}};
+   list.SelectionChanged+=delegate{if(list.SelectedIndex>=0&&list.SelectedIndex<values.Count){noteInput.Text=values[list.SelectedIndex].Note??"";}};
    var row=new WrapPanel {Margin=new Thickness(0,4,0,8)};panel.Children.Add(row);
    Action<string,Action> button=(label,action)=>{var b=new Button {Content=I18n.T(label),Padding=new Thickness(10,5,10,5),Margin=new Thickness(0,0,8,4)};b.Click+=delegate{try{action();}catch(Exception ex){MessageBox.Show(dialog,ex.Message,I18n.T("密碼設定"));}};row.Children.Add(b);};
    button("新增",()=>{
     if(input.Password.Length==0||input.Password.Length>1024)throw new ArgumentException(I18n.T("請輸入 1～1024 字元的密碼。"));
     if(values.Any(x=>x.Password==input.Password))throw new ArgumentException(I18n.T("此密碼已在清單中。"));
     if(values.Count>=PasswordVault.CommonLimit)throw new ArgumentException(I18n.T("常用密碼最多 200 筆，請先刪除一筆。"));
-    values.Add(new CommonPasswordEntry{Password=input.Password,Note=(noteInput.Text??"").Trim(),ShowPlain=entryPlain.IsChecked==true});
-    input.Clear();noteInput.Clear();entryPlain.IsChecked=false;refresh();list.SelectedIndex=values.Count-1;
+    values.Add(new CommonPasswordEntry{Password=input.Password,Note=(noteInput.Text??"").Trim()});
+    input.Clear();noteInput.Clear();refresh();list.SelectedIndex=values.Count-1;
    });
    button("更新選取名稱",()=>{
     int i=list.SelectedIndex;if(i<0||i>=values.Count)return;
-    values[i].Note=(noteInput.Text??"").Trim();values[i].ShowPlain=entryPlain.IsChecked==true;refresh();
+    values[i].Note=(noteInput.Text??"").Trim();refresh();
    });
    button("刪除",()=>{int i=list.SelectedIndex;if(i>=0){values.RemoveAt(i);noteInput.Clear();refresh();}});
    button("上移",()=>{int i=list.SelectedIndex;if(i>0){var v=values[i];values.RemoveAt(i);values.Insert(i-1,v);list.SelectedIndex=i-1;refresh();}});
@@ -101,24 +127,12 @@ namespace BlinkView {
    button("從 TXT 匯入…",()=>{
     var ofd=new Microsoft.Win32.OpenFileDialog {Title=I18n.T("匯入明文常用密碼清單（每行一筆，可用 Tab 加備註）"),Filter=I18n.T("文字檔")+"|*.txt;*.lst;*.csv|*.*|*.*"};
     if(ofd.ShowDialog(dialog)!=true)return;
-    int added=0,skipped=0;
-    var existing=new System.Collections.Generic.HashSet<string>(values.Select(x=>x.Password),StringComparer.Ordinal);
-    foreach(string rawLine in File.ReadAllLines(ofd.FileName)) {
-     if(String.IsNullOrEmpty(rawLine))continue;
-     string line=rawLine.TrimEnd('\r','\n');
-     if(line.Length==0)continue;
-     string pwd=line,note="";
-     int tab=line.IndexOf('\t');
-     if(tab>0){pwd=line.Substring(0,tab);note=line.Substring(tab+1).Trim();}
-     if(pwd.Length==0||pwd.Length>1024||!existing.Add(pwd)){skipped++;continue;}
-     if(values.Count>=PasswordVault.CommonLimit){skipped++;continue;}
-     if(note.Length>200)note=note.Substring(0,200);
-     values.Add(new CommonPasswordEntry{Password=pwd,Note=note,ShowPlain=true});
-     added++;
-    }
-    if(added>0) enabled.IsChecked=true;
-    refresh();
-    MessageBox.Show(dialog,I18n.F("已匯入 {0} 筆密碼（略過 {1} 筆重複或超額）。記得按「儲存清單設定」套用。",added,skipped),I18n.T("密碼設定"));
+    int previousCount=values.Count;
+    var summary=ImportPasswordFile(ofd.FileName,values);
+    if(values.Count>previousCount)enabled.IsChecked=true;
+    // Mask imported passwords even if the list was revealed before choosing the file.
+    if(showPlain.IsChecked==true)showPlain.IsChecked=false;else refresh();
+    MessageBox.Show(dialog,summary,I18n.T("密碼設定"));
    });
    var status=new TextBlock {TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,8),Text=vault.Warning??I18n.F("已記住 {0} 個檔案。",vault.SavedCount)};panel.Children.Add(status);
    var row2=new WrapPanel {Margin=new Thickness(0,0,0,8)};panel.Children.Add(row2);

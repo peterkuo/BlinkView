@@ -14,7 +14,7 @@ namespace BlinkView {
         static readonly HashSet<string> disabledAtStartup;
         static OptionalPlugins() {disabledAtStartup=ReadDisabled();}
 
-        static string PortableSettings {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,SettingsFile);}}
+        static string PortableSettings {get{return Path.Combine(PackagePaths.SettingsRoot,SettingsFile);}}
         static string UserSettings {get{return Path.Combine(AppLog.LogDirectory,SettingsFile);}}
 
         public static HashSet<string> ReadDisabled() {
@@ -42,16 +42,21 @@ namespace BlinkView {
             try {
                 Settings.WriteIniAtomic(PortableSettings,lines);
                 return;
-            } catch(IOException) {if(File.Exists(PortableSettings))throw;}
-            catch(UnauthorizedAccessException) {if(File.Exists(PortableSettings))throw;}
+            } catch(IOException) {if(PackagePaths.IsPackaged||File.Exists(PortableSettings))throw;}
+            catch(UnauthorizedAccessException) {if(PackagePaths.IsPackaged||File.Exists(PortableSettings))throw;}
             Settings.WriteIniAtomic(UserSettings,lines);
         }
 
         public static string DirectoryFor(string id) {
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"plugins",id);
+            if(PackagePaths.IsPackaged&&!PluginCatalog.Official(id)) {
+                var package=PluginCatalog.Find(id);
+                if(package!=null&&package.ExternalDirectory!=null)return package.ExternalDirectory;
+            }
+            return Path.Combine(PluginCatalog.BuiltInRoot,id);
         }
         internal static bool Enabled(string id){return !disabledAtStartup.Contains(id);}
         public static bool Installed(string id) {
+            if(PackagePaths.IsPackaged&&!PluginCatalog.Official(id))return PluginCatalog.Find(id)!=null;
             if(File.Exists(Path.Combine(DirectoryFor(id),"plugin.json")))return PluginCatalog.Find(id)!=null;
             if(!PluginCatalog.Official(id))return false;
             if(!File.Exists(Path.Combine(DirectoryFor(id),id+".dll")))return false;
@@ -76,7 +81,13 @@ namespace BlinkView {
         }
         internal static T LoadMethod<T>(string id,string type,string method) where T:class {
             try {
-                var assembly=Assembly.LoadFrom(Path.Combine(DirectoryFor(id),id+".dll"));
+                var package=PackagePaths.IsPackaged?PluginCatalog.Find(id):null;
+                if(PackagePaths.IsPackaged&&package==null&&!PluginCatalog.Official(id))return null;
+                var assembly=package!=null&&package.ExternalAssembly!=null?package.ExternalAssembly.Value:
+                    Assembly.LoadFrom(Path.Combine(DirectoryFor(id),id+".dll"));
+                if(assembly==null)return null;
+                if(PackagePaths.IsPackaged&&!String.Equals(assembly.Location,Path.Combine(DirectoryFor(id),id+".dll"),
+                    StringComparison.OrdinalIgnoreCase))return null;
                 var entry=assembly.GetType(type,true).GetMethod(method,BindingFlags.Static|BindingFlags.Public);
                 if(entry==null)return null;
                 return Delegate.CreateDelegate(typeof(T),entry,false) as T;

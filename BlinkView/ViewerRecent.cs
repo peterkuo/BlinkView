@@ -7,7 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 namespace BlinkView {
     sealed partial class Viewer {
-        readonly RecentFolders recentFolders=new RecentFolders(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlinkView","recent-folders.txt"));
+        readonly RecentFolders recentFolders=new RecentFolders(Path.Combine(PackagePaths.DataRoot,"recent-folders.txt"));
         StackPanel recentWelcomePanel;
         readonly DispatcherTimer readingCheckpoint=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(750) };
         OpeningSource resumeOwner;

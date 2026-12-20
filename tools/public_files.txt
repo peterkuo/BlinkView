@@ -397,7 +397,7 @@ docs/PLUGIN-DEVELOPMENT.md
 docs/measurements/adaptive-1375-steps.csv
 docs/preview.jpg
 docs/RAW-PUBLIC-BUILD.md
-docs/RELEASE-NOTES-1449.md
+docs/RELEASE-NOTES-1450.md
 docs/SHORTCUTS.md
 docs/STORY.md
 docs/STORY.zh-TW.md

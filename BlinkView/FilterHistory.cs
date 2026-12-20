@@ -22,7 +22,7 @@ namespace BlinkView {
    }
   }
   public static CatalogOptions[] Save(string path,CatalogOptions value,bool clear=false){
-   using(var mutex=new Mutex(false,"Local\\BlinkView.FilterHistory."+Environment.UserName)){
+   using(var mutex=new Mutex(false,"Local\\BlinkView.FilterHistory."+Environment.UserName+PackagePaths.Scope)){
     bool held=false;try{try{held=mutex.WaitOne(2000);}catch(AbandonedMutexException){held=true;}if(!held)throw new IOException("其他視窗正在寫入篩選歷史，請稍後重試。");
      var values=clear?new CatalogOptions[0]:Add(Read(path),value);Directory.CreateDirectory(Path.GetDirectoryName(path));string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
      try{using(var w=new BinaryWriter(File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))){w.Write(0x53564839);w.Write(values.Length);foreach(var o in values){string flt=o.Filter??"",fflt=o.FormulaFilter??"";if(flt.Length>16384||fflt.Length>16384)throw new InvalidDataException("篩選文字過長，未儲存歷史。");w.Write(flt);w.Write(o.RegexMode);w.Write(o.FullPath);w.Write(o.CaseSensitive);w.Write(o.MinBytes.HasValue);if(o.MinBytes.HasValue)w.Write(o.MinBytes.Value);w.Write(o.MaxBytes.HasValue);if(o.MaxBytes.HasValue)w.Write(o.MaxBytes.Value);w.Write(fflt);}}

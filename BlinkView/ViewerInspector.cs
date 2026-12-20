@@ -3,7 +3,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Linq;
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -794,8 +793,7 @@ namespace BlinkView {
             if(info.HasGps) {
                 metaBtns.Children.Add(makeBtn(I18n.T("在 Google Maps 開啟地點…"),()=>{
                     try {
-                        string url="https://www.google.com/maps/search/?api=1&query="+coord.Replace(" ","");
-                        Process.Start(new ProcessStartInfo(url) { UseShellExecute=true });
+                        WebTransfer().OpenMap(coord);
                     } catch(Exception ex) { inspectorStatusMsg.Text=ex.Message; }
                 }));
             }

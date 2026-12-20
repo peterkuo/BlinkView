@@ -661,7 +661,7 @@ namespace BlinkView {
   public static bool Exists(string path) {if(PdfSource.IsEntry(path))return PdfSource.Exists(path);if(!IsEntry(path))return File.Exists(path);try {string a,e;Split(path,out a,out e);return FindPage(GetCatalog(a),a,e)!=null;}catch(ArchivePasswordException){return File.Exists(Container(path));}catch{return false;}}
   static void EnsureRoot() {
    if(closed)throw new OperationCanceledException();if(root!=null)return;
-   string parent=Path.GetTempPath();foreach(string old in Directory.GetDirectories(parent,"BlinkView-Archive-*"))try {using(var f=new FileStream(Path.Combine(old,"owner.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}Directory.Delete(old,true);}catch{}
+   string parent=PackagePaths.TempRoot;foreach(string old in Directory.GetDirectories(parent,"BlinkView-Archive-*"))try {using(var f=new FileStream(Path.Combine(old,"owner.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}Directory.Delete(old,true);}catch{}
    string next=Path.Combine(parent,"BlinkView-Archive-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(next);rootLock=new FileStream(Path.Combine(next,"owner.lock"),FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None);root=next;
   }
   static void Reserve(long bytes) {lock(gate){EnsureRoot();while(reserved+bytes>MaxTemporaryBytes){var victim=cache.Where(x=>!x.Value.Volume&&x.Value.Leases==0).OrderBy(x=>x.Value.Used).FirstOrDefault();if(victim.Key==null)throw new IOException("封存暫存額度使用中（上限 2 GiB），請稍後重試。");File.Delete(victim.Value.File);reserved-=victim.Value.Size;cache.Remove(victim.Key);}reserved+=bytes;}}

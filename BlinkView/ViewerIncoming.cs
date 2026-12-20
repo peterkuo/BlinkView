@@ -26,7 +26,7 @@ namespace BlinkView {
   public string Save(System.Windows.Media.Imaging.BitmapSource bitmap) {
    if(bitmap==null)return null;
    if(owner==null) {
-    string root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"BlinkView-Paste")).FullName;
+    string root=Directory.CreateDirectory(Path.Combine(PackagePaths.TempRoot,"BlinkView-Paste")).FullName;
     foreach(string dir in Directory.GetDirectories(root))Reclaim(dir);
     folder=Directory.CreateDirectory(Path.Combine(root,Guid.NewGuid().ToString("N"))).FullName;
     owner=File.Open(Path.Combine(folder,".owner"),FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -8,6 +9,79 @@ using System.Threading;
 using Microsoft.Win32;
 
 namespace BlinkView {
+    // Decoder initialization, command-line helpers and the engine fingerprint
+    // must all see one installation. A changed approval takes effect on restart.
+    internal static class FFmpegPaths {
+        static readonly string bundled=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg");
+        static readonly Lazy<Extras> approved=new Lazy<Extras>(FindExtras);
+        internal static string Folder { get {var set=approved.Value;return set==null?bundled:set.Root;} }
+        internal static string Fingerprint {get{var set=approved.Value;return set==null?"bundled":set.Digest;}}
+
+        // Pin the exact top-level executables and their private dependencies
+        // before checking the approval digest. Do not rehash them per image.
+        sealed class Extras {
+            internal readonly string Root;
+            internal string Digest;
+            internal readonly Dictionary<string,FileStream> Files=new Dictionary<string,FileStream>(StringComparer.OrdinalIgnoreCase);
+            internal Extras(string root) { Root=root; }
+            internal bool Unchanged() {
+                if(!String.Equals(PackageExtras.Folder(true),Root,StringComparison.Ordinal))return false;
+                int count=0;
+                foreach(string path in Binaries(Root)) {
+                    if(!Files.ContainsKey(path))return false;
+                    count++;
+                }
+                return count==Files.Count;
+            }
+        }
+        static IEnumerable<string> Binaries(string root) {
+            foreach(string file in Directory.EnumerateFiles(root)) {
+                string ext=Path.GetExtension(file);
+                if(!String.Equals(ext,".dll",StringComparison.OrdinalIgnoreCase) &&
+                   !String.Equals(ext,".exe",StringComparison.OrdinalIgnoreCase))continue;
+                if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+                yield return file;
+            }
+        }
+        static bool Present(string root) {
+            return (File.Exists(Path.Combine(root,"avutil-61.dll")) && File.Exists(Path.Combine(root,"swresample-7.dll")) &&
+                File.Exists(Path.Combine(root,"swscale-10.dll")) && File.Exists(Path.Combine(root,"avcodec-63.dll"))) ||
+                File.Exists(Path.Combine(root,"ffmpeg.exe")) || File.Exists(Path.Combine(root,"ffprobe.exe"));
+        }
+        static Extras FindExtras() {
+            if(!PackagePaths.IsPackaged || Present(bundled))return null;
+            Extras pending=null;
+            try {
+                string root=PackageExtras.Folder(true);
+                if(!Present(root)){PackageExtras.ApprovedFingerprint(true);return null;}
+                pending=new Extras(root);
+                foreach(string file in Binaries(root)) {
+                    if(pending.Files.ContainsKey(file))return null;
+                    pending.Files.Add(file,File.OpenRead(file));
+                }
+                pending.Digest=PackageExtras.ApprovedFingerprint(true);
+                if(pending.Digest==null || !pending.Unchanged())return null;
+                var result=pending;
+                pending=null;
+                return result;
+            } catch(Exception) {return null;}
+            finally {if(pending!=null)foreach(var file in pending.Files.Values)file.Dispose();}
+        }
+        // Check for newly inserted binaries immediately before the first DLL
+        // load and each rare ffprobe/ffmpeg launch, outside the frame loop.
+        internal static bool CanLoad() {
+            var set=approved.Value;
+            try {
+                if(set==null)return true;
+                if(!PackageExtras.StillApproved(true,set.Digest))return false;
+                if(set.Unchanged())return true;
+                PackageExtras.ApprovedFingerprint(true);
+                return false;
+            }
+            catch(Exception) {return false;}
+        }
+    }
+
     // Local performance hints only. The selector owns serialization and merging
     // late restores with observations already made by the current process.
     internal static class EngineHistory {
@@ -24,9 +98,9 @@ namespace BlinkView {
                 ThreadPool.QueueUserWorkItem(delegate {
                     try {
                         if(Settings.Temporary)return;
-                        string root=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                        if(String.IsNullOrEmpty(root))return;
-                        string path=Path.Combine(root,"BlinkView","engines-"+Fingerprint()+".txt");
+                        string root=PackagePaths.DataRoot;
+                        if(!Path.IsPathRooted(root))return;
+                        string path=Path.Combine(root,"engines-"+Fingerprint()+".txt");
                         restore(Read(path));
                         file=path;
                         Schedule();
@@ -76,11 +150,17 @@ namespace BlinkView {
                     }
                 }
             }
+            string ffmpeg=FFmpegPaths.Folder;
+            if(PackagePaths.IsPackaged)key.Append("|msix-ffmpeg:").Append(FFmpegPaths.Fingerprint);
             foreach(string name in new[]{@"native\ffmpeg\avcodec-63.dll",@"native\ffmpeg\avutil-61.dll",
                 @"native\ffmpeg\swscale-10.dll",@"native\ffmpeg\swresample-7.dll",@"native\libdeflate.dll",
                 @"native\deflate.dll",@"native\ffmpeg\libdeflate.dll","libdeflate.dll",
                 Path.Combine(Environment.SystemDirectory,"WindowsCodecs.dll")}) {
-                var lib=new FileInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name));
+                // libdeflate also processes archive checksums and is never
+                // sourced from a user-approved FFmpeg directory.
+                var lib=new FileInfo(name.StartsWith(@"native\ffmpeg\",StringComparison.Ordinal) &&
+                    !name.EndsWith("libdeflate.dll",StringComparison.Ordinal)
+                    ?Path.Combine(ffmpeg,Path.GetFileName(name)):Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name));
                 key.Append('|').Append(name);
                 if(lib.Exists)key.AppendFormat(CultureInfo.InvariantCulture,"={0}/{1}",lib.Length,lib.LastWriteTimeUtc.Ticks);
             }

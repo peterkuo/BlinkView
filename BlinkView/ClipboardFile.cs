@@ -5,7 +5,7 @@ using System.Threading;
 
 namespace BlinkView {
     sealed class ClipboardFile : IDisposable {
-        static readonly string cacheRoot=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"BlinkView-Clipboard");
+        static readonly string cacheRoot=System.IO.Path.Combine(PackagePaths.TempRoot,"BlinkView-Clipboard");
         readonly string stage;
         bool published;
         public readonly string Path;

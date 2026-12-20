@@ -6,11 +6,11 @@
 
 <!-- portable:start -->
 
-[![下載閃視 Windows 64 位元免安裝版 ZIP](docs/download-zh-TW.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1449/BlinkView-v0.99.1449-win64-public-portable.zip)
+[![下載閃視 Windows 64 位元免安裝版 ZIP](docs/download-zh-TW.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/BlinkView-v0.99.1450-win64-public-portable.zip)
 
-**[v0.99.1449 公開測試版][release]** · Windows x64 · ZIP · 22.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1449/SHA256SUMS.txt)
+**[v0.99.1450 公開測試版][release]** · Windows x64 · ZIP · 22.1 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/SHA256SUMS.txt)
 
-[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1449
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1450
 
 <!-- portable:end -->
 
@@ -56,7 +56,9 @@
 
 ## 有些小地方，用過才知道
 
-- **常用密碼不用一直打。** 在「偏好設定 → 檔案密碼管理」存好常用密碼、開啟自動嘗試，壓縮檔和 PDF 都能用。
+- **常用密碼不用一直打。** 在「偏好設定 → 圖片格式與來源 → 檔案密碼管理」開啟自動嘗試，壓縮檔和 PDF 可共用常用密碼。
+  - **私人或機密檔案請勿儲存密碼。** 解鎖時兩項都不勾選，輸入的密碼就只供本次程式使用。已存密碼由目前 Windows 帳戶加密保護，但同一帳戶下的其他程式仍可能讀取。
+  - 每次開啟管理視窗都會遮住密碼。從 TXT 匯入後，原檔仍含明文密碼，請妥善保管或自行刪除。
 - **漫畫看到一半，下次接著看。** 連續捲動能記住長圖看到哪一段。按 `Ctrl+W` 切換單張與連續捲動，保留寬度和位置。`J` 跳頁，支援的 EPUB 還能跳章節。
 - **PDF 換了簡繁，照樣能搜原文。** 文字型 PDF 按 `Ctrl+F` 搜尋，選字後可複製或右鍵送到 Google 翻譯。「顯示選項」可換配色、字體和文字轉換方式。翻譯會把選取的文字放進瀏覽器網址，請避免送出私密內容。
 

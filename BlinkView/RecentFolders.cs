@@ -78,7 +78,7 @@ namespace BlinkView {
         bool Access(Action action,bool write=false) {
             try {
                 if(!write){Load();action();return true;}
-                using(var mutex=new Mutex(false,@"Local\BlinkView.RecentFolders.Write")) {
+                using(var mutex=new Mutex(false,@"Local\BlinkView.RecentFolders.Write"+PackagePaths.Scope)) {
                     try {if(!mutex.WaitOne(500))return false;} catch(AbandonedMutexException) {}
                     try {Load();action();return true;} finally {mutex.ReleaseMutex();}
                 }

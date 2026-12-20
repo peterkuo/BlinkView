@@ -6,11 +6,11 @@ Open a folder and compare up to **36 photos** side by side. Inspect RAW focus, r
 
 <!-- portable:start -->
 
-[![Download BlinkView for Windows x64 (Portable ZIP)](docs/download-en.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1449/BlinkView-v0.99.1449-win64-public-portable.zip)
+[![Download BlinkView for Windows x64 (Portable ZIP)](docs/download-en.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/BlinkView-v0.99.1450-win64-public-portable.zip)
 
-**[v0.99.1449 Public Beta][release]** · Windows x64 · ZIP · 22.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1449/SHA256SUMS.txt)
+**[v0.99.1450 Public Beta][release]** · Windows x64 · ZIP · 22.1 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/SHA256SUMS.txt)
 
-[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1449
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1450
 
 <!-- portable:end -->
 
@@ -56,7 +56,9 @@ Click a preview to play. Each demo runs under 30 seconds at real speed, with Eng
 
 ## Little things I’d miss
 
-- **Stop retyping passwords.** Save common passwords under **Preferences → File Password Manager** and turn on automatic attempts for both archives and PDFs.
+- **Stop retyping passwords.** Under **Preferences → Formats & Sources → File Password Manager**, you can let BlinkView try your saved list for both archives and PDFs.
+  - **Don't save passwords for private or confidential files.** Leave both boxes unchecked when unlocking a file to use the password only for this session. Windows encrypts saved passwords for your account, but other programs running under that account may still be able to read them.
+  - Passwords are hidden each time you open the manager. Importing a TXT file leaves the original passwords in plain text. Keep that file secure or delete it yourself.
 - **Pick up halfway down a long comic page.** Continuous reading remembers your spot. Switch views with `Ctrl+W` without losing your width or position. Press `J` to jump to a page or a mapped EPUB chapter.
 - **Search the original PDF text.** Even if you’ve switched from Simplified to Traditional Chinese, `Ctrl+F` finds the original wording. Copy selected text or right-click to send it to Google Translate. Change colors, fonts or text conversion under **View options**. Translation puts the selection in a browser URL. Avoid sending private text.
 

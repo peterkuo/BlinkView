@@ -294,7 +294,7 @@ namespace BlinkView {
                 if(build==null)continue;
                 foreach(string target in ParseTargets(ProviderTargets(entry))) {
                     string selected=selectionLayout.Selected(selectionAnchor,selectionEnd);
-                    menu.Items.Add(Command(entry.Title+" · "+TargetName(target),()=>OpenSelectionLink(build,target,selected,false)));
+                    menu.Items.Add(Command(entry.Title+" · "+TargetName(target),()=>OpenSelectionLink(build,target,selected,entry.Package.id)));
                 }
             }
             ContextMenu=menu;
@@ -304,18 +304,56 @@ namespace BlinkView {
 
         Action<string> openTranslationPage=url=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
 
-        void TranslatePdfSelection(string target,string text){OpenSelectionLink(GoogleTranslationPlugin.WebUrl,target,text,true);}
-        async void OpenSelectionLink(Func<string,string,string> build,string target,string text,bool google) {
+        BrowserTransfer WebTransfer() {
+            return new BrowserTransfer {
+                Confirm=message=>MessageBox.Show(this,message,"BlinkView",MessageBoxButton.OKCancel,
+                    MessageBoxImage.Warning,MessageBoxResult.Cancel)==MessageBoxResult.OK,
+                Open=openTranslationPage
+            };
+        }
+        void TranslatePdfSelection(string target,string text){OpenSelectionLink(GoogleTranslationPlugin.WebUrl,target,text,null);}
+        async void OpenSelectionLink(Func<string,string,string> build,string target,string text,string provider) {
             try {
-                string url=text.Length<=5000?build(target,text):null;
-                if(url==null||url.Length>8000) {
-                    if(!await CopyPageSelectionText(text))return;
-                    url=build(target,null);
-                    if(google)Notice(I18n.T("選取文字較長，已複製。請貼到 Google 翻譯網頁。"));else Notice(I18n.T("已複製"));
-                }
-                Uri address;
-                if(Uri.TryCreate(url,UriKind.Absolute,out address)&&(address.Scheme=="https"||address.Scheme=="http"))openTranslationPage(url);
+                await WebTransfer().OpenSelection(build,target,text,provider,CopyPageSelectionText,Notice);
             } catch(Exception ex){AppLog.Write("PDF translation","Could not launch browser",ex);Notice(ex.Message);}
+        }
+    }
+
+    sealed class BrowserTransfer {
+        internal Func<string,bool> Confirm;
+        internal Action<string> Open;
+
+        internal void OpenMap(string coord) {
+            if(PackagePaths.IsPackaged&&!Confirm(I18n.T("要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。")))return;
+            Open("https://www.google.com/maps/search/?api=1&query="+coord.Replace(" ",""));
+        }
+
+        internal async Task OpenSelection(Func<string,string,string> build,string target,string text,string provider,
+            Func<string,Task<bool>> copy,Action<string> notice) {
+            bool packaged=PackagePaths.IsPackaged,google=provider==null;
+            // An extra provider receives the selection before its destination is known.
+            if(packaged&&!google&&!Confirm(I18n.F("允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。",provider)))return;
+            string url=text.Length<=5000?build(target,text):null;
+            bool longText=url==null||url.Length>8000;
+            if(longText) {
+                if(!packaged&&!await copy(text))return;
+                url=build(target,null);
+            }
+            Uri address;
+            bool valid=Uri.TryCreate(url,UriKind.Absolute,out address)&&(address.Scheme=="https"||address.Scheme=="http");
+            if(packaged) {
+                if(!valid)return;
+                if(google&&(address.Scheme!="https"||address.IdnHost!="translate.google.com"||!address.IsDefaultPort||address.UserInfo.Length!=0))return;
+                string recipient=google?"Google Translate":address.Scheme+"://"+address.IdnHost+(address.IsDefaultPort?"":":"+address.Port);
+                string message=longText
+                    ?I18n.F("選文過長。要複製到剪貼簿並用瀏覽器開啟 {0} 嗎？網址可包含目標語言，請自行貼上選文。",recipient)
+                    :google?I18n.F("要透過瀏覽器將 PDF 選取文字和目標語言傳給 {0} 進行翻譯嗎？網址可能留在瀏覽紀錄中。",recipient)
+                    :I18n.F("要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。",recipient);
+                if(!Confirm(message))return;
+                if(longText&&!await copy(text))return;
+            }
+            if(longText)notice(google?I18n.T("選取文字較長，已複製。請貼到 Google 翻譯網頁。"):I18n.T("已複製"));
+            if(valid)Open(url);
         }
     }
 }

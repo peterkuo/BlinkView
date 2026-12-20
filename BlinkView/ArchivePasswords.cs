@@ -1,8 +1,8 @@
 using System;using System.IO;using System.Linq;using System.Text;using System.Collections.Generic;using System.Security.Cryptography;using System.Threading;using System.Diagnostics;
 namespace BlinkView {
  sealed class ArchivePasswordException:IOException {public ArchivePasswordException():base("檔案需要密碼；密碼錯誤或資料損壞。可重新輸入密碼。") {}}
- sealed class PasswordChoice {public string Password;public bool Remember,Common,Deferred,Continue;public string Note;public bool ShowPlain;}
- sealed class CommonPasswordEntry {public string Password;public string Note;public bool ShowPlain;}
+ sealed class PasswordChoice {public string Password;public bool Remember,Common,Deferred,Continue;public string Note;}
+ sealed class CommonPasswordEntry {public string Password;public string Note;}
  sealed class PasswordCandidate {public string Password,Name;public bool SavedForFile,Common;}
  sealed class ArchiveScope:IDisposable {
   [ThreadStatic] public static bool Interactive;[ThreadStatic] public static CancellationToken Token;
@@ -21,14 +21,14 @@ namespace BlinkView {
    public int Count;
   }
   readonly object gate=new object();readonly string path;readonly Func<byte[],byte[]> protect,unprotect;
-  Dictionary<string,string> saved=new Dictionary<string,string>(StringComparer.Ordinal);List<string> common=new List<string>();List<string> commonNotes=new List<string>();List<bool> commonPlain=new List<bool>();bool enabled;
+  Dictionary<string,string> saved=new Dictionary<string,string>(StringComparer.Ordinal);List<string> common=new List<string>();List<string> commonNotes=new List<string>();bool enabled;
   readonly List<Usage> usage=new List<Usage>();
   public string Warning {get;private set;}
   public PasswordVault(string file,Func<byte[],byte[]> enc,Func<byte[],byte[]> dec) {path=Path.GetFullPath(file);protect=enc;unprotect=dec;try{using(LockFile())Load();}catch{Warning="密碼庫忙碌或無法讀取；可使用本次密碼，稍後再開啟密碼管理。";}}
-  public static PasswordVault WindowsVault() {return new PasswordVault(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlinkView","archive-passwords.dat"),b=>ProtectedData.Protect(b,null,DataProtectionScope.CurrentUser),b=>ProtectedData.Unprotect(b,null,DataProtectionScope.CurrentUser));}
+  public static PasswordVault WindowsVault() {return new PasswordVault(Path.Combine(PackagePaths.DataRoot,"archive-passwords.dat"),b=>ProtectedData.Protect(b,null,DataProtectionScope.CurrentUser),b=>ProtectedData.Unprotect(b,null,DataProtectionScope.CurrentUser));}
   sealed class MutexLease:IDisposable {readonly Mutex mutex;public MutexLease(string name,int timeout){mutex=new Mutex(false,name);try{if(!mutex.WaitOne(timeout)){mutex.Dispose();throw new IOException("密碼庫正由另一個程序使用，請稍後重試。");}}catch(AbandonedMutexException){}}public void Dispose(){mutex.ReleaseMutex();mutex.Dispose();}}
   IDisposable LockFile(int timeout=15000){using(var h=SHA256.Create())return new MutexLease("BlinkView.PasswordVault."+BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(path.ToUpperInvariant()))).Replace("-",""),timeout);}
-  string CommonVersion(){using(var m=new MemoryStream()) {using(var w=new BinaryWriter(m,Encoding.UTF8,true)){w.Write(enabled);for(int i=0;i<common.Count;i++){w.Write(common[i]);w.Write(i<commonNotes.Count?(commonNotes[i]??""):"");w.Write(i<commonPlain.Count&&commonPlain[i]);}}using(var h=SHA256.Create())return Convert.ToBase64String(h.ComputeHash(m.ToArray()));}}
+  string CommonVersion(){using(var m=new MemoryStream()) {using(var w=new BinaryWriter(m,Encoding.UTF8,true)){w.Write(enabled);for(int i=0;i<common.Count;i++){w.Write(common[i]);w.Write(i<commonNotes.Count?(commonNotes[i]??""):"");}}using(var h=SHA256.Create())return Convert.ToBase64String(h.ComputeHash(m.ToArray()));}}
   public string Revision {get{lock(gate)return CommonVersion();}}
   void Load() {
    Reset();
@@ -50,7 +50,7 @@ namespace BlinkView {
       for(int i=0;i<n;i++) {
        common.Add(r.ReadString());
        commonNotes.Add(ver>=37?r.ReadString():"");
-       commonPlain.Add(ver>=38&&r.ReadBoolean());
+       if(ver>=38)r.ReadBoolean(); // Retired per-entry reveal flag. Never restore it.
       }
       if(ver==38&&r.BaseStream.Position<r.BaseStream.Length) {
        n=r.ReadInt32();
@@ -69,7 +69,7 @@ namespace BlinkView {
    }
   }
   void Reset() {
-   saved.Clear();common.Clear();commonNotes.Clear();commonPlain.Clear();usage.Clear();enabled=false;
+   saved.Clear();common.Clear();commonNotes.Clear();usage.Clear();enabled=false;
   }
   void Save() {
    byte[] bytes;
@@ -80,8 +80,9 @@ namespace BlinkView {
      w.Write(enabled);
      w.Write(saved.Count);
      foreach(var p in saved){w.Write(p.Key);w.Write(p.Value);}
+     // Keep the v38 layout readable by older versions, always masked.
      w.Write(common.Count);
-     for(int i=0;i<common.Count;i++){w.Write(common[i]);w.Write(commonNotes[i]);w.Write(commonPlain[i]);}
+     for(int i=0;i<common.Count;i++){w.Write(common[i]);w.Write(commonNotes[i]);w.Write(false);}
      w.Write(usage.Count);
      foreach(var entry in usage) {
       w.Write(common.IndexOf(entry.Password));w.Write(entry.Scope);w.Write(entry.Recent);w.Write(entry.Count);
@@ -100,7 +101,7 @@ namespace BlinkView {
    } finally {if(File.Exists(temp))File.Delete(temp);}
   }
   public string[] EditCommon(out bool on,out string revision){lock(gate)using(LockFile()){Load();on=enabled;revision=CommonVersion();return common.ToArray();}}
-  public CommonPasswordEntry[] EditCommonEntries(out bool on,out string revision){lock(gate)using(LockFile()){Load();on=enabled;revision=CommonVersion();var list=new CommonPasswordEntry[common.Count];for(int i=0;i<common.Count;i++)list[i]=new CommonPasswordEntry{Password=common[i],Note=i<commonNotes.Count?(commonNotes[i]??""):"",ShowPlain=i<commonPlain.Count&&commonPlain[i]};return list;}}
+  public CommonPasswordEntry[] EditCommonEntries(out bool on,out string revision){lock(gate)using(LockFile()){Load();on=enabled;revision=CommonVersion();var list=new CommonPasswordEntry[common.Count];for(int i=0;i<common.Count;i++)list[i]=new CommonPasswordEntry{Password=common[i],Note=i<commonNotes.Count?(commonNotes[i]??""):""};return list;}}
   public void Reload(){lock(gate)using(LockFile())Load();}
   static string FormatOf(string file) {
    string format=Path.GetExtension(file).ToLowerInvariant();
@@ -168,7 +169,6 @@ namespace BlinkView {
     var oldSaved=new Dictionary<string,string>(saved);
     var oldCommon=new List<string>(common);
     var oldNotes=new List<string>(commonNotes);
-    var oldPlain=new List<bool>(commonPlain);
     var oldUsage=usage.ToArray();
     bool oldEnabled=enabled;
     try {
@@ -176,15 +176,15 @@ namespace BlinkView {
      usage.RemoveAll(x=>!common.Contains(x.Password));
      Save();
     } catch {
-     saved=oldSaved;common=oldCommon;commonNotes=oldNotes;commonPlain=oldPlain;enabled=oldEnabled;
+     saved=oldSaved;common=oldCommon;commonNotes=oldNotes;enabled=oldEnabled;
      usage.Clear();usage.AddRange(oldUsage);
      throw;
     }
    }
   }
-  public void Remember(string key,string password,bool one,bool all,string note="",bool showPlain=false) {if(!one&&!all)return;if(password==null||password.Length>1024)throw new ArgumentException("密碼最多 1024 字元。");Change(()=> {if(one){if(saved.Count>=10000&&!saved.ContainsKey(key))throw new IOException("已存封存檔密碼達上限。");saved[key]=password;}if(all&&!common.Contains(password)){if(common.Count>=CommonLimit)throw new IOException("常用密碼最多 200 筆。");common.Add(password);string trimmed=(note??"").Trim();if(trimmed.Length>200)trimmed=trimmed.Substring(0,200);commonNotes.Add(trimmed);commonPlain.Add(showPlain);enabled=true;}});}
-  public void SetCommon(string[] items,bool on,string expectedRevision=null) {if(items.Length>CommonLimit||items.Any(x=>x==null||x.Length>1024))throw new ArgumentException("常用密碼最多 200 筆，每筆最多 1024 字元。");Change(()=>{if(expectedRevision!=null&&expectedRevision!=CommonVersion())throw new IOException("常用密碼清單已由其他視窗變更；請關閉後重新開啟管理視窗再編輯。");common=items.Distinct().ToList();commonNotes=Enumerable.Repeat("",common.Count).ToList();commonPlain=Enumerable.Repeat(false,common.Count).ToList();enabled=on;});}
-  public void SetCommonEntries(CommonPasswordEntry[] items,bool on,string expectedRevision=null) {if(items.Length>CommonLimit||items.Any(x=>x==null||x.Password==null||x.Password.Length>1024||(x.Note!=null&&x.Note.Length>200)))throw new ArgumentException("常用密碼最多 200 筆，每筆密碼最多 1024 字元、備註最多 200 字元。");Change(()=>{if(expectedRevision!=null&&expectedRevision!=CommonVersion())throw new IOException("常用密碼清單已由其他視窗變更；請關閉後重新開啟管理視窗再編輯。");var seen=new HashSet<string>(StringComparer.Ordinal);var nextP=new List<string>();var nextN=new List<string>();var nextPl=new List<bool>();foreach(var e in items){if(seen.Add(e.Password)){nextP.Add(e.Password);nextN.Add((e.Note??"").Trim());nextPl.Add(e.ShowPlain);}}common=nextP;commonNotes=nextN;commonPlain=nextPl;enabled=on;});}
+  public void Remember(string key,string password,bool one,bool all,string note="") {if(!one&&!all)return;if(password==null||password.Length>1024)throw new ArgumentException("密碼最多 1024 字元。");Change(()=> {if(one){if(saved.Count>=10000&&!saved.ContainsKey(key))throw new IOException("已存封存檔密碼達上限。");saved[key]=password;}if(all&&!common.Contains(password)){if(common.Count>=CommonLimit)throw new IOException("常用密碼最多 200 筆。");common.Add(password);string trimmed=(note??"").Trim();if(trimmed.Length>200)trimmed=trimmed.Substring(0,200);commonNotes.Add(trimmed);enabled=true;}});}
+  public void SetCommon(string[] items,bool on,string expectedRevision=null) {if(items.Length>CommonLimit||items.Any(x=>x==null||x.Length>1024))throw new ArgumentException("常用密碼最多 200 筆，每筆最多 1024 字元。");Change(()=>{if(expectedRevision!=null&&expectedRevision!=CommonVersion())throw new IOException("常用密碼清單已由其他視窗變更；請關閉後重新開啟管理視窗再編輯。");common=items.Distinct().ToList();commonNotes=Enumerable.Repeat("",common.Count).ToList();enabled=on;});}
+  public void SetCommonEntries(CommonPasswordEntry[] items,bool on,string expectedRevision=null) {if(items.Length>CommonLimit||items.Any(x=>x==null||x.Password==null||x.Password.Length>1024||(x.Note!=null&&x.Note.Length>200)))throw new ArgumentException("常用密碼最多 200 筆，每筆密碼最多 1024 字元、備註最多 200 字元。");Change(()=>{if(expectedRevision!=null&&expectedRevision!=CommonVersion())throw new IOException("常用密碼清單已由其他視窗變更；請關閉後重新開啟管理視窗再編輯。");var seen=new HashSet<string>(StringComparer.Ordinal);var nextP=new List<string>();var nextN=new List<string>();foreach(var e in items){if(seen.Add(e.Password)){nextP.Add(e.Password);nextN.Add((e.Note??"").Trim());}}common=nextP;commonNotes=nextN;enabled=on;});}
   public void Forget(string key) {Change(()=>saved.Remove(key));}
   public void Clear() {lock(gate)using(LockFile()){if(File.Exists(path))File.Delete(path);Reset();Warning=null;}}
  }
@@ -320,7 +320,7 @@ namespace BlinkView {
       if(vault!=null&&(choice.Remember||choice.Common)) {
        try {
         if(vaultUnavailable)throw new IOException();
-        vault.Remember(key,choice.Password,choice.Remember,choice.Common,choice.Note,choice.ShowPlain);
+        vault.Remember(key,choice.Password,choice.Remember,choice.Common,choice.Note);
        } catch {
         entered.Common=prior!=null&&prior.Common;
         entered.SavedForFile=prior!=null&&prior.SavedForFile;

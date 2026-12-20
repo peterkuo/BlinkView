@@ -139,6 +139,64 @@ static class LanguageLayoutProbe {
         Invoke("Preferences",7);
         if(failure!=null)throw failure;
     }
+    static string T(string key) {return (string)i18n.GetMethod("T").Invoke(null,new object[]{key});}
+    static void InspectDialog(Action open,Action<Window> inspect) {
+        Exception failure=null;
+        viewer.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{
+            var dialog=viewer.OwnedWindows.Cast<Window>().Single(w=>w.IsVisible);
+            try {dialog.UpdateLayout();inspect(dialog);}
+            catch(Exception e){failure=e;}
+            finally {if(dialog.IsVisible)dialog.Close();}
+        }));
+        open();
+        if(failure!=null)throw failure;
+    }
+    static void PasswordDialogs(Assembly app,string code,string dir) {
+        where=code+" password dialogs";
+        var vaultField=app.GetType("BlinkView.ArchivePasswords").GetField("Vault");
+        // Only synthetic entries beside the isolated probe. Exercise the old v38 reveal bit.
+        string file=Path.Combine(dir,code+"-fixture.dat");
+        const string sample="fixture-only";
+        using(var writer=new BinaryWriter(File.Open(file,FileMode.CreateNew))) {
+            writer.Write(38);writer.Write(true);writer.Write(0);writer.Write(1);
+            writer.Write(sample);writer.Write("Fixture label");writer.Write(true);writer.Write(0);
+        }
+        Func<byte[],byte[]> copy=b=>(byte[])b.Clone();
+        vaultField.SetValue(null,Activator.CreateInstance(vaultField.FieldType,file,copy,copy));
+        try {
+            InspectDialog(()=>Invoke("AskArchivePassword","fixture.pdf",true,false,CancellationToken.None),dialog=>{
+                var options=Descendants(dialog).OfType<CheckBox>().ToArray();
+                Check(options.Length==2 && options.All(x=>x.IsChecked==false),"save options must start off");
+                options[1].IsChecked=true;
+                dialog.UpdateLayout();CheckText(dialog);
+                Check(Descendants(dialog).OfType<CheckBox>().Count()==2,"persistent reveal option");
+                Check(Descendants(dialog).OfType<TextBlock>().Any(t=>t.Text==T("私人或機密檔案請勿勾選。兩項都不勾選時，輸入的密碼只供本次程式使用。")),"missing session advice");
+            });
+            for(int pass=0;pass<2;pass++) {
+                InspectDialog(()=>Invoke("ArchivePasswordSettings"),dialog=>{
+                    CheckText(dialog);
+                    Check(Descendants(dialog).OfType<TextBlock>().Any(t=>t.Text==T("請勿儲存私人或機密檔案的密碼。密碼由目前 Windows 帳戶加密保護，但同一帳戶下的其他程式仍可能讀取。")),"missing storage advice");
+                    var list=Descendants(dialog).OfType<ListBox>().Single();
+                    var reveal=Descendants(dialog).OfType<CheckBox>().Single(x=>((TextBlock)x.Content).Text==T("顯示明文密碼（僅限本次開啟的視窗）"));
+                    Check(reveal.IsChecked==false && !list.Items[0].ToString().Contains(sample) && list.Items[0].ToString().Contains("Fixture label"),"saved entry not masked");
+                    reveal.IsChecked=true;
+                    Check(list.Items[0].ToString().Contains(sample),"temporary reveal");
+                    if(pass==0)Descendants(dialog).OfType<Button>().Single(b=>Equals(b.Content,T("儲存清單設定"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                });
+            }
+            using(var reader=new BinaryReader(File.OpenRead(file))) {
+                Check(reader.ReadInt32()==38 && reader.ReadBoolean() && reader.ReadInt32()==0 && reader.ReadInt32()==1 &&
+                    reader.ReadString()==sample && reader.ReadString()=="Fixture label" && !reader.ReadBoolean(),"legacy reveal flag not retired");
+            }
+            var import=viewer.GetType().GetMethod("ImportPasswordFile",Flags|BindingFlags.Static);
+            var entries=(System.Collections.IList)Activator.CreateInstance(import.GetParameters()[1].ParameterType);
+            var text=sample+"\tFixture label\n"+sample;
+            File.WriteAllText(file+".txt",text);
+            var summary=(string)import.Invoke(null,new object[]{file+".txt",entries});
+            Check(entries.Count==1 && summary.Contains(T("原始文字檔仍含明文密碼，請妥善保管或自行刪除。")) &&
+                !summary.Contains(sample) && File.ReadAllText(file+".txt")==text,"TXT import, notice or original changed");
+        } finally {vaultField.SetValue(null,null);}
+    }
     [STAThread] static int Main(string[] args) {
         var log=new StreamWriter(args[0],false,System.Text.Encoding.UTF8){AutoFlush=true};
         Console.SetOut(log);
@@ -168,6 +226,7 @@ static class LanguageLayoutProbe {
                 Check(choices.Cast<object>().Count(x=>x.ToString().EndsWith("("+code+")",StringComparison.Ordinal))==1,"language entry");
                 Invoke("RefreshMenuHeaders");
                 Menus(code);Preferences(code);
+                if(app.GetName().Version>=new Version(0,99,1450,0))PasswordDialogs(app,code,dir);
                 Console.WriteLine("Checked "+name+" -> "+code);
             }
             Check(labels>0 && pages==cultures.Length*20,"missing label or category checks");

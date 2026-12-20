@@ -744,7 +744,7 @@ namespace BlinkView {
         const string FileName = "formula-presets.json";
 
         static string PortablePath() {
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName);
+            return Path.Combine(PackagePaths.SettingsRoot, FileName);
         }
 
         static string LocalAppDataPath() {
@@ -829,6 +829,7 @@ namespace BlinkView {
                 WriteAtomicUtf8(PortablePath(), json);
                 return;
             } catch (Exception ex) {
+                if(PackagePaths.IsPackaged)throw;
                 AppLog.Write("FormulaPresets", "Portable formula-presets.json not writable; falling back to LocalAppData.", ex);
             }
             WriteAtomicUtf8(LocalAppDataPath(), json);

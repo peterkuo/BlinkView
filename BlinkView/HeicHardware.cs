@@ -18,8 +18,9 @@ namespace BlinkView {
         public static bool HasFastDlls() {
             if(hasFastDlls.HasValue) return hasFastDlls.Value;
             try {
-                string dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg");
-                bool ok=File.Exists(Path.Combine(dir,"avcodec-63.dll"))&&File.Exists(Path.Combine(dir,"avutil-61.dll"))&&File.Exists(Path.Combine(dir,"swscale-10.dll"));
+                string dir=FFmpegPaths.Folder;
+                bool ok=File.Exists(Path.Combine(dir,"avcodec-63.dll"))&&File.Exists(Path.Combine(dir,"avutil-61.dll"))&&File.Exists(Path.Combine(dir,"swscale-10.dll"))&&
+                    (!PackagePaths.IsPackaged||File.Exists(Path.Combine(dir,"swresample-7.dll")));
                 hasFastDlls=ok;
                 return ok;
             } catch {
@@ -37,9 +38,10 @@ namespace BlinkView {
         public static void StopAll() { lock(gate) { stopped=true; foreach(var p in processes) try { p.Kill(); } catch { } } }
 
         static byte[] Run(string executable,string arguments,int maxBytes,int timeout) {
-            string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg",executable);
-            if(!File.Exists(path)) throw new FileNotFoundException("缺少圖片解碼元件："+executable);
+            string path=Path.Combine(FFmpegPaths.Folder,executable);
+            if(!File.Exists(path)||!FFmpegPaths.CanLoad()) throw new FileNotFoundException("缺少圖片解碼元件："+executable);
             using(var process=new Process { StartInfo=new ProcessStartInfo(path,arguments) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(path) } }) {
+                if(PackagePaths.IsPackaged)process.StartInfo.EnvironmentVariables["PATH"]=Environment.SystemDirectory;
                 lock(gate) { if(stopped) throw new OperationCanceledException(); process.Start(); processes.Add(process); }
                 try {
                     var stdout=Task.Run(()=> { using(var output=new MemoryStream()) { byte[] block=new byte[65536]; int n; while((n=process.StandardOutput.BaseStream.Read(block,0,block.Length))>0) {

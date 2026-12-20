@@ -3,7 +3,7 @@ namespace BlinkView {
  sealed partial class Viewer {
   CatalogOptions[] recentFilters=new CatalogOptions[0];Task historySave=Task.FromResult(0);
   bool EmptyFilteredList {get{return files.Length==0&&catalogFiles.Length>0&&!catalogOptions.FilterPaused&&FilterHistory.HasCriteria(catalogOptions);}}
-  static string FilterHistoryPath {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlinkView","filters.bin");}}
+  static string FilterHistoryPath {get{return Path.Combine(PackagePaths.DataRoot,"filters.bin");}}
   string FilterSummary(bool detailed=true){return (scanning||incomingBusy?I18n.T("目前已找到")+" · ":"")+I18n.F(catalogOptions.Pairing==RawPairMode.Separate?"符合 {0} / 來源 {1} 張":"顯示 {0} 格 / 來源 {1} 個檔案",files.Length.ToString("N0"),catalogFiles.Length.ToString("N0"))+" · "+(arranging?I18n.T("新列表計算中")+" · ":"")+(catalogOptions.FilterPaused?I18n.T("篩選已暫停"):FilterHistory.HasCriteria(catalogOptions)?I18n.T("篩選啟用"):I18n.T("全部圖片"))+(FilterHistory.HasCriteria(catalogOptions)?" · "+(detailed?FilterHistory.Describe(catalogOptions):ShortFilterLabel()):"");}
   string ShortFilterLabel(){string value=FilterHistory.Describe(catalogOptions);return value.Length>100?value.Substring(0,100)+"…":value;}
   bool CanChangeFilter(){if(fileBusy||scanning||incomingBusy||restoringWork||benchmarking||closingAfterExport){Notice(I18n.T("目前作業完成後可調整篩選。"));return false;}return true;}
