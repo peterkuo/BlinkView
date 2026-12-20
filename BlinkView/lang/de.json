@@ -1,4 +1,8 @@
 {
+  "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "GPS-Koordinaten dieses Fotos über den Browser an Google Maps senden, um den Aufnahmeort anzuzeigen? Die URL kann im Verlauf bleiben.",
+  "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "Darf das Plug-in {0} den ausgewählten PDF-Text und die Zielsprache zum Erstellen einer URL verwenden? Es kann diese Daten über das Internet senden.",
+  "選文過長。要複製到剪貼簿並用瀏覽器開啟 {0} 嗎？網址可包含目標語言，請自行貼上選文。": "Die Auswahl ist zu lang. In die Zwischenablage kopieren und {0} im Browser öffnen? Die URL kann die Zielsprache enthalten. Fügen Sie den Text selbst ein.",
+  "要透過瀏覽器將 PDF 選取文字和目標語言傳給 {0} 進行翻譯嗎？網址可能留在瀏覽紀錄中。": "Ausgewählten PDF-Text und Zielsprache über den Browser zur Übersetzung an {0} senden? Die URL kann im Verlauf bleiben.",
   "在 Windows 管理 Ctrl+Q 的開機啟動…": "Ctrl+Q-Autostart in Windows verwalten…",
   "請先在 Windows 開啟 BlinkView 的應用程式執行別名。": "Aktivieren Sie zuerst in Windows den App-Ausführungsalias für BlinkView.",
   "商店版使用獨立的外掛和 FFmpeg 資料夾。請只加入信任的檔案，確認後重新啟動。移除商店版時，這些檔案也會移除。": "Die Store-Version hat eigene Ordner für Plug-ins und FFmpeg. Fügen Sie nur vertrauenswürdige Dateien hinzu, bestätigen Sie die Auswahl und starten Sie BlinkView neu. Beim Deinstallieren der Store-Version werden diese Dateien ebenfalls entfernt.",

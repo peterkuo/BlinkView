@@ -71,6 +71,7 @@ function Test-Installed([string]$build) {
     & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Compatibility.ps1" -Install $pkg.InstallLocation -Family $pkg.PackageFamilyName
     if ($LASTEXITCODE) { throw 'Compatibility inspection' }
     if ($build -eq '1449') {
+        & "$PSScriptRoot\Consent.ps1" -PackageFamilyName $pkg.PackageFamilyName -Bin $bin
         $sources = Join-Path $pkg.InstallLocation 'Sources\BlinkView-source.zip'
         if ((Get-FileHash -LiteralPath $sources).Hash -cne [IO.File]::ReadAllText("$work\source.sha256")) { throw 'Installed source mismatch' }
         Write-Host "PASS P5b installed matching source archive bytes=$((Get-Item -LiteralPath $sources).Length)"

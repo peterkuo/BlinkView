@@ -23,6 +23,8 @@ $edits = @(
     'BlinkView/RecentFolders.cs'
     'BlinkView/ViewerExchange.cs'
     'BlinkView/ViewerFilters.cs'
+    'BlinkView/ViewerInspector.cs'
+    'BlinkView/ViewerPdfSelection.cs'
     'BlinkView/ViewerIncoming.cs'
     'BlinkView/ViewerRecent.cs'
     'BlinkView/WindowPeer.cs'

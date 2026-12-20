@@ -1,4 +1,8 @@
 {
+  "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "Çekim yerini görmek için fotoğrafın GPS koordinatları tarayıcı üzerinden Google Maps’e gönderilsin mi? URL tarayıcı geçmişinde kalabilir.",
+  "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "{0} eklentisi URL oluşturmak için seçili PDF metnini ve hedef dili kullanabilsin mi? Eklenti bu verileri internet üzerinden gönderebilir.",
+  "選文過長。要複製到剪貼簿並用瀏覽器開啟 {0} 嗎？網址可包含目標語言，請自行貼上選文。": "Seçim çok uzun. Panoya kopyalanıp tarayıcıda {0} açılsın mı? URL hedef dili içerebilir. Metni kendiniz yapıştırın.",
+  "要透過瀏覽器將 PDF 選取文字和目標語言傳給 {0} 進行翻譯嗎？網址可能留在瀏覽紀錄中。": "Seçili PDF metni ve hedef dil çeviri için tarayıcı üzerinden {0} hizmetine gönderilsin mi? URL tarayıcı geçmişinde kalabilir.",
   "在 Windows 管理 Ctrl+Q 的開機啟動…": "Windows’ta Ctrl+Q başlangıç ayarları…",
   "請先在 Windows 開啟 BlinkView 的應用程式執行別名。": "Önce Windows’ta BlinkView uygulama yürütme diğer adını etkinleştirin.",
   "商店版使用獨立的外掛和 FFmpeg 資料夾。請只加入信任的檔案，確認後重新啟動。移除商店版時，這些檔案也會移除。": "Mağaza sürümünde eklentiler ve FFmpeg için ayrı klasörler bulunur. Yalnızca güvendiğiniz dosyaları ekleyin, onaylayın ve BlinkView’ı yeniden başlatın. Mağaza sürümünü kaldırdığınızda bu dosyalar da silinir.",

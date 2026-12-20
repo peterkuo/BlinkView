@@ -447,9 +447,14 @@ class Probe {
                 int actual=pos.Width-pos.X;
                 Console.WriteLine("P2 {0} window width {1}, expected {2}",kind,actual,width);
                 if(Math.Abs(actual-width)>2) throw new Exception("Window width did not persist");
-                foreach(ProcessModule m in p.Modules)
+                p.Refresh();
+                foreach(ProcessModule m in p.Modules) {
                     if(m.ModuleName.ToLowerInvariant()=="pdfium.dll"||m.ModuleName.ToLowerInvariant()=="sharpcompress.dll")
                         Console.WriteLine("P2 loaded "+m.ModuleName);
+                    if(packaged && (m.ModuleName.ToLowerInvariant()=="nvjpeg64_12.dll" || m.ModuleName.ToLowerInvariant()=="cudart64_12.dll"))
+                        throw new Exception("CUDA runtime loaded on a CPU-only runner");
+                }
+                if(packaged)Console.WriteLine("PASS no bundled CUDA DLL mapped at "+kind+" display");
                 if(!p.CloseMainWindow() || !p.WaitForExit(13000) || p.ExitCode!=0) throw new Exception("Unclean exit");
                 Console.WriteLine("PASS normal close");
             }

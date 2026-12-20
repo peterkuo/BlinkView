@@ -2,6 +2,24 @@ param([string]$Install,[string]$Family)
 . "$PSScriptRoot/Guard.ps1"
 # Inspect only published application files and VM-created test settings.
 $mounted = "$Install\BlinkView"
+$nv = Get-Content -LiteralPath "$mounted\NVIDIA-COMPONENTS.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($nv.bundled.Count -ne 2 -or (Get-FileHash "$mounted\$($nv.license_file)").Hash -ne $nv.license_sha256) { throw 'Bundled CUDA terms' }
+foreach ($dll in $nv.bundled) {
+    if ((Get-FileHash "$mounted\$($dll.bundled_file)").Hash -ne $dll.dll_sha256) { throw 'CUDA payload mismatch' }
+}
+if (Test-Path "$env:windir\System32\nvcuda.dll") {throw 'Expected a driverless VM for the fallback test'}
+$jpeg = [Reflection.Assembly]::LoadFrom("$mounted\BlinkView.exe").GetType('BlinkView.GpuJpeg',$true)
+$failed = $false
+try { $null = $jpeg.GetMethod('Initialize','Static,NonPublic').Invoke($null, [object[]]@($null)) }
+catch {
+    if ($_.Exception.GetBaseException() -isnot [DllNotFoundException]) {throw}
+    $failed = $true
+}
+if (!$failed -or !$jpeg.GetProperty('Unavailable','Static,NonPublic').GetValue($null,$null) -or
+    @([Diagnostics.Process]::GetCurrentProcess().Modules | Where-Object { $_.ModuleName -in 'nvjpeg64_12.dll','cudart64_12.dll' }).Count) {
+    throw 'CUDA device check failed to stop before runtime initialization'
+}
+Write-Host 'PASS driver absent, explicit CUDA probe unavailable, 2 redistributables intact and not loaded'
 $portable = "$work\base\BlinkView"
 $installedIni = "$mounted\BlinkView.ini"
 if (Test-Path $installedIni) { throw 'Unexpected settings in package' }
