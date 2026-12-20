@@ -112,6 +112,7 @@ def page(lang, slug, info):
     footer = f"""<footer><div class="wrap bottom">{brand}
       <div><a href="{story}">{t("The story", "開發故事")}</a><a href="{REPO}/issues">{t("Report a bug", "回報問題")}</a>
       <a href="{REPO}/blob/main/LICENSE">{t("License", "授權")}</a>
+      <a href="{base}privacy/#{t("en","zh")}">{t("Store privacy policy", "商店版隱私權政策")}</a>
       <a href="{href("")}#credits">{t("Photo credits", "照片來源")}</a></div>
       <small>© TaiOne · {t("Made in Taiwan", "臺灣製作")}</small></div></footer>"""
     header = f"""<header class="wrap">{brand}
@@ -227,6 +228,8 @@ def build(out):
         shutil.copyfile(ROOT / "site/assets" / asset, out / asset)
     shutil.copyfile(ROOT / "BlinkView/Assets/Branding/BlinkView.ico", out / "BlinkView.ico")
     shutil.copyfile(ROOT / "docs/measurements" / TRACE, out / TRACE)
+    (out / "privacy").mkdir()
+    shutil.copyfile(ROOT / "site/privacy.html", out / "privacy/index.html")
     sitemap = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
     for slug in LABELS:
         for lang in LANGS:
@@ -234,6 +237,7 @@ def build(out):
             (out / path).mkdir(parents=True, exist_ok=True)
             (out / path / "index.html").write_text(page(lang, slug, info), encoding="utf-8")
             ET.SubElement(ET.SubElement(sitemap, "url"), "loc").text = SITE + path
+    ET.SubElement(ET.SubElement(sitemap, "url"), "loc").text = SITE + "privacy/"
     ET.ElementTree(sitemap).write(out / "sitemap.xml", encoding="utf-8", xml_declaration=True)
     print("Built", len(sitemap), "pages for", info[:2], "at", out)
 

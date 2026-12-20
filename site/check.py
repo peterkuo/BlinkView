@@ -26,15 +26,20 @@ class Page(HTMLParser):
 def check(folder):
     routes = {route(lang, slug): (lang, slug) for slug in LABELS for lang in LANGS}
     assets = set(ASSETS) | {"sitemap.xml", "BlinkView.ico", TRACE}
-    expected = assets | {path + "index.html" for path in routes}
+    expected = assets | {path + "index.html" for path in routes} | {"privacy/index.html"}
     actual = {file.relative_to(folder).as_posix() for file in folder.rglob("*") if file.is_file()}
     assert expected == actual, expected ^ actual
     for name, digest in VERIFICATION.items():
         assert sha256((folder / name).read_bytes()).hexdigest() == digest, name
     sitemap = ET.parse(folder / "sitemap.xml")
-    assert [n.text for n in sitemap.findall(".//{*}loc")] == [SITE + p for p in routes]
+    assert [n.text for n in sitemap.findall(".//{*}loc")] == [SITE + p for p in routes] + [SITE + "privacy/"]
     tag, size, zip_url, sums, beta = portable()
-    ids = {}
+    policy = (folder / "privacy/index.html").read_text(encoding="utf-8")
+    assert not any(s in policy.lower() for s in ("draft", "草稿", "尚未生效", "<script", "noindex"))
+    privacy = Page(policy)
+    assert [s["id"] for s in privacy.attrs("section")] == ["zh", "en"]
+    assert len([a for a in privacy.attrs("a") if a["href"].startswith("mailto:")]) == 2
+    ids = {SITE + "privacy/": ["zh", "en"]}
     targets = []
     for path, (lang, slug) in routes.items():
         text = (folder / path / "index.html").read_text(encoding="utf-8")
@@ -69,7 +74,7 @@ def check(folder):
         assert dest in ids or dest in {SITE + a for a in assets}, dest
         if section:
             assert section in ids[dest], (dest, section)
-    print("Verified",len(routes),"pages,",len(targets),"local references, language pairs, sitemap and",tag)
+    print("Verified",len(ids),"pages,",len(targets),"local references, language pairs, sitemap and",tag)
 
 
 if __name__ == "__main__":
