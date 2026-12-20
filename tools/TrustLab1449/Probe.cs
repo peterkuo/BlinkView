@@ -122,6 +122,43 @@ public sealed class AppCheck : MarshalByRefObject {
             }
         }
     }
+    public string CheckCodec() {
+        const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+        var a=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"BlinkView.exe"));
+        var trust=a.GetType("BlinkView.PackageExtras",true);
+        var work=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        var ff=new object[]{true};
+        var dir=(string)trust.GetMethod("Folder",flags).Invoke(null,ff);
+        if((bool)trust.GetMethod("Allowed",flags).Invoke(null,ff))throw new Exception("Should start with no consent");
+        // Replace only our synthetic marker in the disposable package-local directory.
+        string stub=Path.Combine(dir,"ffprobe.exe");
+        if(File.ReadAllText(stub)!="NOT-A-BINARY")throw new Exception("Not the expected lab marker");
+        File.Delete(stub);
+        var files=Directory.GetFiles(Path.Combine(work,"media-test"),"*.dll");
+        if(files.Length!=4)throw new Exception("Expected four codec DLLs");
+        foreach(var file in files)File.Copy(file,Path.Combine(dir,Path.GetFileName(file)));
+        if(!(bool)trust.GetMethod("Approve",flags).Invoke(null,ff))throw new Exception("Approval");
+        var decoder=a.GetType("BlinkView.HeicFastDecoder",true);
+        if(!(bool)decoder.GetMethod("EnsureDlls",flags).Invoke(null,null))
+            throw new Exception("Cannot initialize FFmpeg: "+decoder.GetField("dllError",flags).GetValue(null));
+        object[] args={Path.Combine(work,"media-test.webp"),0,null};
+        var fast=a.GetType("BlinkView.FastImageDecoder",true);
+        if(!(bool)fast.GetMethod("TryReadWebp").Invoke(null,args))throw new Exception("FFmpeg WebP");
+        var bitmap=args[2].GetType().GetField("Bitmap").GetValue(args[2]);
+        var bt=bitmap.GetType();
+        int w=(int)bt.GetProperty("PixelWidth").GetValue(bitmap,null),h=(int)bt.GetProperty("PixelHeight").GetValue(bitmap,null);
+        if(w!=640||h!=480)throw new Exception("Dimensions");
+        byte[] pixels=new byte[4*w*h];
+        bt.GetMethod("CopyPixels",new[]{typeof(Array),typeof(int),typeof(int)}).Invoke(bitmap,new object[]{pixels,4*w,0});
+        int hits=0;
+        for(int i=0;i<pixels.Length;i+=4)if(pixels[i]>245&&pixels[i+1]<10&&pixels[i+2]<10)hits++;
+        if(hits!=w*h)throw new Exception("Blue pixels "+hits);
+        var modules=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using(var process=Process.GetCurrentProcess())foreach(ProcessModule m in process.Modules)modules.Add(m.FileName);
+        foreach(var file in files)if(!modules.Contains(Path.Combine(dir,Path.GetFileName(file))))throw new Exception("Module path");
+        trust.GetMethod("Revoke",flags).Invoke(null,ff);
+        return "PASS approved codec modules=4 webp=640x480 blue="+hits;
+    }
     public string CheckPeer() {
         var a=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"BlinkView.exe"));
         var shell=a.GetType("BlinkView.WindowsIntegration",true);
@@ -341,6 +378,11 @@ class Probe {
                                 var check=(AppCheck)scope.CreateInstanceFromAndUnwrap(Assembly.GetExecutingAssembly().Location,typeof(AppCheck).FullName);
                                 check.CheckExtras(mode);
                             } finally {AppDomain.Unload(scope);GC.Collect();GC.WaitForPendingFinalizers();}
+                        }
+                        if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"media-test.webp"))) {
+                            var scope=AppDomain.CreateDomain("codec",null,new AppDomainSetup{ApplicationBase=Path.GetDirectoryName(args[2])});
+                            var check=(AppCheck)scope.CreateInstanceFromAndUnwrap(Assembly.GetExecutingAssembly().Location,typeof(AppCheck).FullName);
+                            result=result.Replace(" raw="," "+check.CheckCodec()+" raw=");
                         }
                         result=result.Replace(" raw="," extras=isolated-approved-altered-revoked raw=");
                     }

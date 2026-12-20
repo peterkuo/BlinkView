@@ -89,5 +89,22 @@ function New-VerifiedMsix([string]$build) {
 }
 if ($upgrade) { New-VerifiedMsix 1448 }
 New-VerifiedMsix 1449
+if ($env:BV_LAB_MODE -eq 'coexist') {
+    # Only in this disposable lab. Never bundled, distributed, or fetched at app startup.
+    $name='ffmpeg-N-130314-g0fdbea2f63-win64-lgpl-shared'
+    $url="https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-19-13-21/$name.zip"
+    $archive="$work\ffmpeg-test.zip"
+    & curl.exe --disable -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 83201612 --retry 1 -o $archive $url
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $archive).Hash -ine '5249041bc48cda53338b3b3e815f57e391597ecb215a4e87b35a4512b2bb5e3b') {throw 'Unverified test FFmpeg'}
+    Expand-Archive -LiteralPath $archive -DestinationPath "$work\ff-test"
+    $bin="$work\ff-test\$name\bin"
+    $null=New-Item -ItemType Directory -Path "$work\media-test"
+    foreach ($file in 'avcodec-63.dll','avutil-61.dll','swscale-10.dll','swresample-7.dll') {
+        Copy-Item -LiteralPath "$bin\$file" -Destination "$work\media-test"
+    }
+    & "$bin\ffmpeg.exe" -hide_banner -nostdin -v error -f lavfi -i 'color=c=blue:s=640x480' -frames:v 1 -c:v libwebp -lossless 1 "$work\media-test.webp"
+    if ($LASTEXITCODE) {throw 'Synthetic WebP failed'}
+    Write-Host "PASS FFmpeg lab fixture from verified $name"
+}
 & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
 if ($LASTEXITCODE) { throw 'AppX test failed' }

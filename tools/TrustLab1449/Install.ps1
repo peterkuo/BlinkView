@@ -112,6 +112,7 @@ function Test-Installed([string]$build) {
         if ($line -notmatch 'contextMenu=True registration=True stale=False helper=True helperAfterStop=False') { throw 'Missing stable integration' }
         if ($line -notmatch 'raw=[0-9A-F]{64}$') { throw 'RAW result missing' }
         if ($phase -eq 'read' -and $line -notmatch 'extras=isolated-approved-altered-revoked') { throw 'Missing extra checks' }
+        if ($phase -eq 'read' -and $env:BV_LAB_MODE -eq 'coexist' -and $line -notmatch 'modules=4 webp=640x480 blue=307200') { throw 'Missing real codec check' }
         if (!$fresh -and ($line -split 'raw=')[-1] -cne ((Get-Content "$work\portable.result" -Raw) -split 'raw=')[-1]) { throw 'RAW bytes differ' }
     }
     if ($env:BV_LAB_MODE -eq 'coexist') {
@@ -175,7 +176,27 @@ try {
             if (!(Test-Path -LiteralPath $report)) {throw "No WACK report (code $outcome)"}
             [xml]$wack=Get-Content -Raw -LiteralPath $report
             Write-Host "WACK lab report $outcome SHA256=$((Get-FileHash -LiteralPath $report).Hash)"
-            Get-Content -LiteralPath $report | Select-String 'FAIL|WARNING|OVERALLRESULT' | Select-Object -First 18 | ForEach-Object {Write-Host $_.Line.Substring(0,[Math]::Min($_.Line.Length,320))}
+            $summary=$wack.DocumentElement.GetAttribute('OVERALL_RESULT')
+            $results=$wack.SelectNodes("//*[local-name()='RESULT']")
+            if (!$summary -or !$results.Count) {throw 'Missing WACK result'}
+            Write-Host "WACK overall=$summary results=$($results.Count)"
+            foreach ($result in $results) {
+                $node=$result.ParentNode
+                $label=($node.SelectNodes("./*[local-name()='NAME' or local-name()='TITLE' or local-name()='TEST_NAME']")|ForEach-Object {$_.InnerText}) -join ' '
+                Write-Host ("WACK "+$result.InnerText+" "+$label+" "+($node.OuterXml -split '>')[0].Substring(0,[Math]::Min(300,($node.OuterXml -split '>')[0].Length)))
+                if ($result.InnerText -notin 'PASS','PASSED') {
+                    $copy=$node.CloneNode($true)
+                    foreach ($heavy in @($copy.SelectNodes(".//*[local-name()='AitFeature' or local-name()='AIT']"))) {$null=$heavy.ParentNode.RemoveChild($heavy)}
+                    $body=$copy.OuterXml
+                    Write-Host ("WACK finding "+$body.Substring(0,[Math]::Min(4500,$body.Length)))
+                    foreach ($msg in @($node.SelectNodes(".//*[local-name()='MESSAGE']") | Select-Object -First 20)) {
+                        Write-Host ("WACK detail "+$msg.OuterXml.Substring(0,[Math]::Min(420,$msg.OuterXml.Length)))
+                    }
+                }
+            }
+            if ($summary -notin 'PASS','PASSED' -or $outcome -ne 0 -or @($results|Where-Object {$_.InnerText -in 'FAIL','WARNING','FAILED'}).Count) {
+                Write-Host '::warning::Certification remains blocked. Review individual WACK results even when the tool exits zero.'
+            }
         } else {
             Write-Host 'WACK not run. The kit and an active non-service user session are required.'
         }
