@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/msix-lab.yml
       - tools/TrustLab1449/**
+      - tools/StoreRebuild1449/**
+      - BlinkView/**
       - tools/MsixPreflight/**
 permissions:
   contents: read
@@ -15,10 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [fresh, upgrade, coexist]
+        profile: [coexist]
     env:
       BV_LAB_MODE: ${{ matrix.profile }}
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:

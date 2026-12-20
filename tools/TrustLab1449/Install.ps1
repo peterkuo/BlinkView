@@ -50,6 +50,18 @@ function Test-Installed([string]$build) {
         if ($LASTEXITCODE) { throw "App activation $build $kind" }
     }
     & "$PSScriptRoot\Compatibility.ps1" -Install $pkg.InstallLocation -Family $pkg.PackageFamilyName
+    if ($build -eq '1449') {
+        $sources = Join-Path $pkg.InstallLocation 'Sources\BlinkView-source.zip'
+        if ((Get-FileHash -LiteralPath $sources).Hash -cne [IO.File]::ReadAllText("$work\source.sha256")) { throw 'Installed source mismatch' }
+        Write-Host "PASS P5b installed matching source archive bytes=$((Get-Item -LiteralPath $sources).Length)"
+        if ($env:BV_LAB_MODE -eq 'coexist') {
+            $suite = "$PSScriptRoot\..\StoreRebuild1449"
+            $sampleDir = "$env:RUNNER_TEMP\RawInput49"
+            & "$suite\GetSamples.ps1" -Work $sampleDir
+            Expand-Archive -LiteralPath $sources -DestinationPath "$work\extracted"
+            & "$suite\Rebuild.ps1" -Source "$work\extracted" -Portable "$($pkg.InstallLocation)\BlinkView" -Work "$env:RUNNER_TEMP\Rebuild49" -Samples $sampleDir
+        }
+    }
     [IO.File]::WriteAllText("$work\vm-scope.txt", "$env:COMPUTERNAME|$($pkg.PackageFullName)|$bin")
     if ($upgrade) {
         if (!(Test-Path $aliasPath)) { throw "Missing installed alias $build" }

@@ -5,6 +5,8 @@ param(
     [Parameter(Mandatory)][string]$PortableZip,
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$PortableSha256,
     [Parameter(Mandatory)][ValidateSet('1448','1449')][string]$Build,
+    [string]$AccompanySource,
+    [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$SourceSha256,
     [switch]$KeepRun
 )
 $ErrorActionPreference = 'Stop'
@@ -77,6 +79,13 @@ try {
     if ($ref.Count -ne 180) { throw 'Expected a verified 1448 or 1449 public Portable archive.' }
     [IO.Compression.ZipFileExtensions]::ExtractToDirectory($zip,$stage)
 } finally { $zip.Dispose() }
+if ($AccompanySource) {
+    if (!$KeepRun -or !$SourceSha256 -or $Build -ne '1449') { throw 'Source experiment needs a retained 1449 workspace and digest.' }
+    Assert-ReleaseTestPath $AccompanySource
+    if ((Get-FileHash -LiteralPath $AccompanySource).Hash -ne $SourceSha256) { throw 'Source digest mismatch' }
+    $null = New-Item -ItemType Directory -Path "$stage/Sources"
+    Copy-Item -LiteralPath $AccompanySource -Destination "$stage/Sources/BlinkView-source.zip"
+}
 if ([Diagnostics.FileVersionInfo]::GetVersionInfo("$stage/BlinkView/BlinkView.exe").FileVersion -ne "0.99.$Build.0") {
     throw 'Unexpected viewer build'
 }
@@ -124,7 +133,10 @@ function Invoke-LocalMakeAppx([string]$Mode,[string]$Directory) {
         $err = $proc.StandardError.ReadToEndAsync()
         $proc.WaitForExit()
         $out.Result + $err.Result | Set-Content -LiteralPath "$results/$Mode.log"
-        if ($proc.ExitCode -ne 0) { throw "MakeAppx $Mode failed, see $results/$Mode.log" }
+        if ($proc.ExitCode -ne 0) {
+            Get-Content -LiteralPath "$results/$Mode.log" -Tail 12
+            throw "MakeAppx $Mode failed, see $results/$Mode.log"
+        }
     } finally { $proc.Dispose() }
 }
 Invoke-LocalMakeAppx pack $stage
@@ -132,6 +144,10 @@ Invoke-LocalMakeAppx unpack $unpack
 
 # Match the whole package inventory and hash each uncompressed 64 KiB block.
 $layout = @($ref.Keys) + @('AppxManifest.xml','Assets\Square44x44Logo.png','Assets\Square150x150Logo.png','Assets\StoreLogo.png')
+if ($AccompanySource) {
+    $layout += 'Sources\BlinkView-source.zip'
+    if ((Get-FileHash -LiteralPath "$unpack/Sources/BlinkView-source.zip").Hash -ne $SourceSha256) { throw 'Unpacked sources differ' }
+}
 $zip = [IO.Compression.ZipFile]::OpenRead($msix)
 try {
     $files = @($zip.Entries | ForEach-Object { $_.FullName.Replace('/','\') })

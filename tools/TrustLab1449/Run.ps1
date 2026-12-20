@@ -13,6 +13,9 @@ function Get-VerifiedPortable([string]$build,[string]$digest) {
 }
 $sha49 = '3CC70EE29E647848A934FED732257AE65B69FF22CF385850C68466146B652989'
 Get-VerifiedPortable '1449' $sha49
+$srcDigest = '15F029604F8D4826CF2C105046C7F38497EF73C9D6B55B9F1B816636D8A4B68E'
+curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/source.zip" 'https://github.com/peterkuo/BlinkView/releases/download/v0.99.1449/BlinkView-v0.99.1449-source.zip'
+if ($LASTEXITCODE -or (Get-FileHash "$work/source.zip").Hash -cne $srcDigest) { throw 'Unverified 1449 source' }
 Expand-Archive -LiteralPath "$work\1449.zip" -DestinationPath "$work\base"
 $exe = @(Get-ChildItem "$work\base" -Filter BlinkView.exe -Recurse)
 if ($exe.Count -ne 1 -or (Get-FileHash $exe[0].FullName).Hash -cne 'BC2C58584996948563B43FDB88FDFFFC375574AFDFB3C390D85049444B050DAA') { throw 'Unexpected EXE' }
@@ -55,7 +58,12 @@ if ($upgrade) {
     $xml.Replace('    </Application>',$extensions) | Set-Content "$tools/AppxManifest.template.xml" -Encoding utf8NoBOM
 }
 function New-VerifiedMsix([string]$build,[string]$digest) {
-    & "$tools/Check.ps1" -SdkPackage $sdk -PortableZip "$work\$build.zip" -PortableSha256 $digest -Build $build -KeepRun
+    $extra = @{}
+    if ($build -eq '1449') {
+        $extra = @{AccompanySource="$work/source.zip"; SourceSha256=$srcDigest}
+        [IO.File]::WriteAllText("$work/source.sha256",$srcDigest)
+    }
+    & "$tools/Check.ps1" -SdkPackage $sdk -PortableZip "$work\$build.zip" -PortableSha256 $digest -Build $build -KeepRun @extra
     $reports = @(Get-ChildItem "$env:GITHUB_WORKSPACE/tmp/results/msix-$build-*/summary.json")
     if ($reports.Count -ne 1) { throw "No unique preflight $build" }
     $meta = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
