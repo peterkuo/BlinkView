@@ -28,9 +28,12 @@ class Limited {
     const int TokenUser=1,TokenGroups=2,TokenElevationType=18,TokenElevation=20,TokenIntegrityLevel=25;
 
     static T Read<T>(IntPtr token,int kind,Func<IntPtr,T> parse) {
-        int size,used;
-        if(GetTokenInformation(token,kind,IntPtr.Zero,0,out size) || Marshal.GetLastWin32Error()!=122 || size<=0)
-            throw new Win32Exception();
+        // Fixed-size DWORD classes can return ERROR_BAD_LENGTH on a zero-size call.
+        int size=4,used;
+        if(kind!=TokenElevation && kind!=TokenElevationType) {
+            if(GetTokenInformation(token,kind,IntPtr.Zero,0,out size) || Marshal.GetLastWin32Error()!=122 || size<=0)
+                throw new Win32Exception(Marshal.GetLastWin32Error(),"Cannot size information class "+kind);
+        }
         IntPtr buffer=Marshal.AllocHGlobal(size);
         try {
             if(!GetTokenInformation(token,kind,buffer,size,out used)) throw new Win32Exception();
