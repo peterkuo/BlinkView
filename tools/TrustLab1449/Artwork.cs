@@ -49,7 +49,7 @@ class Artwork {
         int seen=0;
         for(int i=0;i<side*side;i++) {
             int[] sky=new int[4];
-            int shade=0;
+            int shade=0, black=0;
             for(int y=12;y<=90;y+=3) for(int x=10;x<=90;x+=4) {
                 var pixel=b.GetPixel((i%side*Width+x*Width/100)/side,(i/side*Height+y*Height/100)/side);
                 for(int c=0;c<4 && y<=35;c++) {
@@ -57,13 +57,14 @@ class Artwork {
                     if(Math.Abs(pixel.R-target.R)+Math.Abs(pixel.G-target.G)+Math.Abs(pixel.B-target.B)<62) sky[c]++;
                 }
                 if(y>=55 && pixel.R+pixel.G+pixel.B<365) shade++;
+                if(pixel.R+pixel.G+pixel.B==0) black++;
             }
-            samples+=" cell"+i+"="+String.Join(",",sky)+"/dark="+shade;
+            samples+=" cell"+i+"="+String.Join(",",sky)+"/dark="+shade+"/black="+black;
             // The display order may depend on the current sort. Require
             // a different scene in each cell, not just four nonblank areas.
             int best=0;
             for(int c=1;c<4;c++) if(sky[c]>sky[best])best=c;
-            if(sky[best]>=26 && shade>=30)seen|=1<<best;
+            if(sky[best]>=26 && shade>=30 && black<60)seen|=1<<best;
         }
         return seen==(grid?15:1);
     }
