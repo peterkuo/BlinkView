@@ -61,7 +61,7 @@ function Test-Command([string]$Mode,[string[]]$Files,[string]$Pixels) {
     }
     & $client verify $app.ProcessId $package.PackageFullName
     if ($LASTEXITCODE -ne 0) { throw 'Unexpected package identity' }
-    $process = Get-Process -Id $app.ProcessId
+    $process = [Diagnostics.Process]::GetProcessById($app.ProcessId)
     try {
         $waitImage.Invoke($null,[object[]]@($process,$Pixels))
         if (!$process.CloseMainWindow() -or !$process.WaitForExit(13000) -or $process.ExitCode -ne 0) {
