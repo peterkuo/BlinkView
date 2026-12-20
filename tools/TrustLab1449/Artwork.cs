@@ -41,20 +41,31 @@ class Artwork {
     }
     // Sample each image separately. The four sky gradients distinguish a
     // complete grid from the single, pair, partially loaded and blank states.
+    static string samples;
     static bool Matches(Bitmap b,bool grid) {
         if(b.Width!=Width || b.Height!=Height) return false;
         int side=grid?2:1;
+        samples="";
+        int seen=0;
         for(int i=0;i<side*side;i++) {
-            int sky=0, shade=0;
-            Color target=ArtworkSamples.Sky(i);
+            int[] sky=new int[4];
+            int shade=0;
             for(int y=12;y<=90;y+=3) for(int x=10;x<=90;x+=4) {
                 var pixel=b.GetPixel((i%side*Width+x*Width/100)/side,(i/side*Height+y*Height/100)/side);
-                if(y<=35 && Math.Abs(pixel.R-target.R)+Math.Abs(pixel.G-target.G)+Math.Abs(pixel.B-target.B)<62) sky++;
+                for(int c=0;c<4 && y<=35;c++) {
+                    Color target=ArtworkSamples.Sky(c);
+                    if(Math.Abs(pixel.R-target.R)+Math.Abs(pixel.G-target.G)+Math.Abs(pixel.B-target.B)<62) sky[c]++;
+                }
                 if(y>=55 && pixel.R+pixel.G+pixel.B<365) shade++;
             }
-            if(sky<26 || shade<30) return false;
+            samples+=" cell"+i+"="+String.Join(",",sky)+"/dark="+shade;
+            // The display order may depend on the current sort. Require
+            // a different scene in each cell, not just four nonblank areas.
+            int best=0;
+            for(int c=1;c<4;c++) if(sky[c]>sky[best])best=c;
+            if(sky[best]>=26 && shade>=30)seen|=1<<best;
         }
-        return true;
+        return seen==(grid?15:1);
     }
     static void Capture(Process p,IntPtr h,string file,bool grid) {
         Thread.Sleep(1750);
@@ -73,13 +84,13 @@ class Artwork {
                     using(var f=new FileStream(file,FileMode.CreateNew)) frame.Save(f,ImageFormat.Png);
                     using(var reopened=new Bitmap(file))
                         if(!Matches(reopened,grid)) throw new Exception("PNG verification failed");
-                    Console.WriteLine("PASS actual 1600x900 client, matched "+(grid?4:1)+" images");
+                    Console.WriteLine("PASS actual 1600x900 client, matched "+(grid?4:1)+" images"+samples);
                     return;
                 }
             }
             Thread.Sleep(300);
         }
-        throw new Exception("Missing rendered samples for "+Path.GetFileName(file));
+        throw new Exception("Missing rendered samples for "+Path.GetFileName(file)+samples);
     }
     [STAThread]
     static int Main(string[] args) {

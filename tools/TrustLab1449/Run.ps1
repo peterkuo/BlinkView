@@ -117,8 +117,8 @@ if ($env:BV_LAB_MODE -eq 'coexist') {
     if ($LASTEXITCODE) {throw 'Synthetic WebP failed'}
     Write-Host "PASS FFmpeg lab fixture from verified $name"
 }
-& "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
-if ($LASTEXITCODE) { throw 'AppX test failed' }
 if ($fresh) {
     & "$PSScriptRoot/TestIdentity.ps1" -Template "$tools/AppxManifest.template.xml" -SdkPackage $sdk -ArchiveDigest $digest -SourceDigest $srcDigest -ShellDigest $shellHash
 }
+& "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
+if ($LASTEXITCODE) { throw 'AppX test failed' }
