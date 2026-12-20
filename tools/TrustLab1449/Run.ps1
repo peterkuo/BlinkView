@@ -16,10 +16,12 @@ Get-VerifiedPortable '1449' $sha49
 Expand-Archive -LiteralPath "$work\1449.zip" -DestinationPath "$work\base"
 $exe = @(Get-ChildItem "$work\base" -Filter BlinkView.exe -Recurse)
 if ($exe.Count -ne 1 -or (Get-FileHash $exe[0].FullName).Hash -cne 'BC2C58584996948563B43FDB88FDFFFC375574AFDFB3C390D85049444B050DAA') { throw 'Unexpected EXE' }
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /platform:x64 /r:System.Drawing.dll "/out:$work\Probe.exe" "$PSScriptRoot\Probe.cs"
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /platform:x64 /r:System.Drawing.dll /r:System.IO.Compression.dll "/out:$work\Probe.exe" "$PSScriptRoot\Probe.cs"
 if ($LASTEXITCODE) { throw 'Compile' }
-& "$work\Probe.exe" $exe[0].FullName
-if ($LASTEXITCODE) { throw 'Portable baseline failed' }
+foreach ($kind in 'jpg','png','cbz','pdf') {
+    & "$work\Probe.exe" $kind $exe[0].FullName
+    if ($LASTEXITCODE) { throw "Portable $kind failed" }
+}
 $sdk = "$work\sdk.nupkg"
 curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o $sdk 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg'
 if ($LASTEXITCODE) { throw 'Download SDK' }

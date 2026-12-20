@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -20,7 +21,35 @@ class Probe {
     [DllImport("user32")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32")] static extern bool GetClientRect(IntPtr w, out Rectangle r);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
-    static void WaitImage(Process p) {
+    [DllImport("user32")] static extern bool GetWindowRect(IntPtr w, out Rectangle r);
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr w,IntPtr z,int x,int y,int cx,int cy,uint flags);
+    [DllImport("user32")] static extern bool ShowWindow(IntPtr w,int state);
+    static string TestFile(string kind) {
+        string dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"input "+kind);
+        Directory.CreateDirectory(dir);
+        string img=Path.Combine(dir,"image."+kind);
+        if(File.Exists(img)) return img;
+        if(kind=="pdf") {
+            string stream="0.07 0.79 0.21 rg 0 0 400 300 re f\n";
+            string[] blocks={ "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 400 300] /Contents 4 0 R >>",
+                "<< /Length "+stream.Length+" >>\nstream\n"+stream+"endstream" };
+            string text="%PDF-1.4\n", table="xref\n0 5\n0000000000 65535 f \n";
+            for(int i=0;i<blocks.Length;i++) {
+                table+=text.Length.ToString("D10")+" 00000 n \n";
+                text+=(i+1)+" 0 obj\n"+blocks[i]+"\nendobj\n";
+            }
+            File.WriteAllText(img,text+table+"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n"+text.Length+"\n%%EOF\n",Encoding.ASCII);
+        } else using (Bitmap b=new Bitmap(400,300)) {
+            using (Graphics g=Graphics.FromImage(b)) g.Clear(kind=="png"?Color.Blue:Color.FromArgb(18,202,54));
+            if(kind=="cbz") {
+                using(var f=File.Create(img)) using(var z=new ZipArchive(f,ZipArchiveMode.Create))
+                using(var s=z.CreateEntry("pages/01.jpg").Open()) b.Save(s,ImageFormat.Jpeg);
+            } else b.Save(img,kind=="png"?ImageFormat.Png:ImageFormat.Jpeg);
+        }
+        return img;
+    }
+    static void WaitImage(Process p,string kind) {
         Stopwatch sw=Stopwatch.StartNew();
         int best=0;
         while (sw.ElapsedMilliseconds<22000 && !p.HasExited) {
@@ -38,10 +67,10 @@ class Probe {
                 int hits=0;
                 for(int j=-3;j<=3;j++) for(int i=-3;i<=3;i++) {
                     Color c=b.GetPixel(r.Width/2+i*10,r.Height/2+j*10);
-                    if(c.G>145 && c.R<80 && c.B<105) hits++;
+                    if(kind=="png"?(c.B>170 && c.R<80 && c.G<80):(c.G>145 && c.R<80 && c.B<105)) hits++;
                 }
                 best=Math.Max(best,hits);
-                if (hits>=40) { Console.WriteLine("PASS rendered green JPEG {0}/49 samples",hits); return; }
+                if (hits>=40) { Console.WriteLine("PASS rendered {0} {1}/49 samples",kind,hits); return; }
             }
         }
         throw new Exception("No matching pixels, best="+best+" exit="+(p.HasExited?p.ExitCode.ToString():"no"));
@@ -51,28 +80,40 @@ class Probe {
         try {
             if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
                 Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID")!="1502487875") return 2;
-            string img=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"green image.jpg");
-            using (Bitmap b=new Bitmap(400,300)) {
-                using (Graphics g=Graphics.FromImage(b)) g.Clear(Color.FromArgb(18,202,54));
-                b.Save(img,ImageFormat.Jpeg);
-            }
+            string kind=args[0];
+            string img=TestFile(kind);
             string cmd="--new-window \""+img+"\"";
-            bool packaged=args.Length==3;
+            bool packaged=args.Length==4;
             Process p;
             if(packaged) {
                 uint pid;
                 var a=(IActivation)new ActivationManager();
-                Marshal.ThrowExceptionForHR(a.ActivateApplication(args[1],cmd,0,out pid));
+                Marshal.ThrowExceptionForHR(a.ActivateApplication(args[2],cmd,0,out pid));
                 p=Process.GetProcessById((int)pid);
-            } else p=Process.Start(new ProcessStartInfo(args[0],cmd){ UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(args[0]) });
+            } else p=Process.Start(new ProcessStartInfo(args[1],cmd){ UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(args[1]) });
             using (p) {
-                if(!String.Equals(p.MainModule.FileName,args[0],StringComparison.OrdinalIgnoreCase)) throw new Exception("Wrong process");
+                if(!String.Equals(p.MainModule.FileName,args[1],StringComparison.OrdinalIgnoreCase)) throw new Exception("Wrong process");
                 uint n=1024;
                 StringBuilder name=new StringBuilder((int)n);
                 int hr=GetPackageFullName(p.Handle,ref n,name);
-                if(packaged?(hr!=0 || name.ToString()!=args[2]):hr!=15700) throw new Exception("Unexpected identity "+hr+" "+name);
+                if(packaged?(hr!=0 || name.ToString()!=args[3]):hr!=15700) throw new Exception("Unexpected identity "+hr+" "+name);
                 Console.WriteLine("PASS process identity "+(packaged?name.ToString():"Portable"));
-                WaitImage(p);
+                WaitImage(p,kind);
+                int width=packaged?814:788;
+                if(kind=="jpg") {
+                    ShowWindow(p.MainWindowHandle,9);
+                    Thread.Sleep(200);
+                    if(!SetWindowPos(p.MainWindowHandle,IntPtr.Zero,44,41,width,557,20)) throw new Exception("resize");
+                    Thread.Sleep(300);
+                }
+                Rectangle pos;
+                if(!GetWindowRect(p.MainWindowHandle,out pos)) throw new Exception("position");
+                int actual=pos.Width-pos.X;
+                Console.WriteLine("P2 {0} window width {1}, expected {2}",kind,actual,width);
+                if(Math.Abs(actual-width)>2) throw new Exception("Window width did not persist");
+                foreach(ProcessModule m in p.Modules)
+                    if(m.ModuleName.ToLowerInvariant()=="pdfium.dll"||m.ModuleName.ToLowerInvariant()=="sharpcompress.dll")
+                        Console.WriteLine("P2 loaded "+m.ModuleName);
                 if(!p.CloseMainWindow() || !p.WaitForExit(13000) || p.ExitCode!=0) throw new Exception("Unclean exit");
                 Console.WriteLine("PASS normal close");
             }

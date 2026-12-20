@@ -18,8 +18,11 @@ function Test-Installed([string]$build) {
     $bin = "$($pkg.InstallLocation)\BlinkView\BlinkView.exe"
     if ((Get-FileHash $bin).Hash -ne (Get-FileHash "$work\base\BlinkView\BlinkView.exe").Hash) { throw 'Installed EXE differs' }
     Write-Host "PASS installed $build, exact EXE"
-    & "$work\Probe.exe" $bin "$($pkg.PackageFamilyName)!BlinkView" $pkg.PackageFullName
-    if ($LASTEXITCODE) { throw "App activation $build" }
+    foreach ($kind in 'jpg','png','cbz','pdf') {
+        & "$work\Probe.exe" $kind $bin "$($pkg.PackageFamilyName)!BlinkView" $pkg.PackageFullName
+        if ($LASTEXITCODE) { throw "App activation $build $kind" }
+    }
+    & "$PSScriptRoot\Compatibility.ps1" -Install $pkg.InstallLocation -Family $pkg.PackageFamilyName
 }
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=BlinkView Local Preflight' -KeyUsage DigitalSignature -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}') -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddHours(3)
 try {
