@@ -63,10 +63,13 @@ function Test-Command([string]$Mode,[string[]]$Files,[string]$Pixels) {
     if ($LASTEXITCODE -ne 0) { throw 'Unexpected package identity' }
     $process = [Diagnostics.Process]::GetProcessById($app.ProcessId)
     try {
+        # Keep a handle while the process still exists. GetProcessById alone
+        # cannot retrieve an exit code after Windows drops the process object.
+        $handle = $process.Handle
         $waitImage.Invoke($null,[object[]]@($process,$Pixels))
-        if (!$process.CloseMainWindow() -or !$process.WaitForExit(13000) -or $process.ExitCode -ne 0) {
-            throw 'Failed clean close'
-        }
+        if (!$process.CloseMainWindow()) { throw 'No viewer window to close' }
+        if (!$process.WaitForExit(13000)) { throw 'Timed out during viewer close' }
+        if ($process.ExitCode -ne 0) { throw "Unexpected exit code $($process.ExitCode) for $handle" }
     } finally { $process.Dispose() }
     Write-Host "PASS registered shell $Mode count=$($Files.Count) argument order, identity, image, close"
 }
