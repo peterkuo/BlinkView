@@ -1,4 +1,8 @@
 {
+  "自然": "Doğal",
+  "細字加深": "İnce yazıyı koyulaştır",
+  "細字加深（強）": "İnce yazıyı koyulaştır (güçlü)",
+  "細字加深無法使用，目前套用「自然」。": "İnce yazı koyulaştırılamıyor. “Doğal” stili kullanılıyor.",
   "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "Eklentinin web hizmetini kullanmak için seçili PDF metni ve hedef dil tarayıcı üzerinden {0} hizmetine gönderilsin mi? URL tarayıcı geçmişinde kalabilir.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "Çekim yerini görmek için fotoğrafın GPS koordinatları tarayıcı üzerinden Google Maps’e gönderilsin mi? URL tarayıcı geçmişinde kalabilir.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "{0} eklentisi URL oluşturmak için seçili PDF metnini ve hedef dili kullanabilsin mi? Eklenti bu verileri internet üzerinden gönderebilir.",
@@ -1720,5 +1724,15 @@
   "完整路徑": "Tam yol",
   "檔名": "Dosya adı",
   "不分大小寫": "Büyük/küçük harf duyarsız",
-  "公式：{0}": "Formül: {0}"
+  "公式：{0}": "Formül: {0}",
+  "單張看圖時，按住 ← 或 → 逐張看。按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Tek resim görünümünde resimleri tek tek görmek için ← veya → tuşunu basılı tutun. Aradığınız yere hızla gitmek için Page Up veya Page Down tuşunu basılı tutun. Bazı resimler atlanabilir.",
+  "按住 ← 或 → 逐張看。": "Tek tek görmek için ← veya → tuşunu basılı tutun.",
+  "按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Hızlı gezinmek için Page Up veya Page Down tuşunu basılı tutun. Bazı resimler atlanabilir.",
+  "快速滾動滾輪也可能跳過幾張。": "Fare tekerleğini hızlı çevirirseniz de bazı resimler atlanabilir.",
+  "滾輪用來縮放。按住 Ctrl 快速滾動也可能跳過幾張。": "Tekerlek yakınlaştırıp uzaklaştırır. Ctrl basılıyken hızlı çevirirseniz bazı resimler atlanabilir.",
+  "← / → / ↑ / ↓ / 滑鼠側鍵": "← / → / ↑ / ↓ / Farenin yan düğmeleri",
+  "上一張／下一張。單張時按住左右鍵，等圖片顯示後再翻。多圖時左右鍵翻頁或移動焦點，連續捲動時跳到相鄰頁。": "Önceki veya sonraki resim. Tek resim görünümünde sol veya sağ ok tuşunu basılı tuttuğunuzda her resim gösterildikten sonra diğerine geçilir. Izgarada bu oklar sayfayı değiştirir veya odağı taşır. Sürekli kaydırmada önceki ya da sonraki sayfaya geçilir.",
+  "單張換圖，按住可快速找位置，可能跳過幾張。多圖換頁。連續捲動或可在頁內捲動時，約捲一屏。": "Tek resim görünümünde resmi değiştirir. Hızlı gezinmek için basılı tutun. Bazı resimler atlanabilir. Izgarada sayfayı değiştirir. Sürekli kaydırmada veya sayfa içinde kaydırma mümkünse yaklaşık bir ekran kaydırır.",
+  "滾輪": "Fare tekerleği",
+  "單張預設滾輪翻圖，Ctrl + 滾輪縮放。可在偏好設定對調。快速翻圖時可能跳過幾張。長圖和 PDF 可在頁內捲動時先捲動，連續捲動時直接捲動。": "Tek resim görünümünde varsayılan olarak tekerlek resimleri değiştirir, Ctrl + tekerlek yakınlaştırıp uzaklaştırır. Tercihlerden bu işlevlerin yerini değiştirebilirsiniz. Hızlı gezinirken bazı resimler atlanabilir. Uzun resimlerde ve PDF dosyalarında mümkünse önce sayfa içinde kaydırılır. Sürekli kaydırma modunda tekerlek içeriği doğrudan kaydırır."
 }

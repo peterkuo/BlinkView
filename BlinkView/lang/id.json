@@ -1,4 +1,8 @@
 {
+  "自然": "Alami",
+  "細字加深": "Gelapkan teks tipis",
+  "細字加深（強）": "Gelapkan teks tipis (kuat)",
+  "細字加深無法使用，目前套用「自然」。": "Teks tipis tidak dapat digelapkan. Gaya Alami digunakan.",
   "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "Kirim teks PDF yang dipilih dan bahasa tujuan ke {0} lewat peramban untuk menggunakan layanan web pengaya? URL mungkin tersimpan di riwayat.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "Kirim koordinat GPS foto ini ke Google Maps lewat peramban untuk melihat lokasi pengambilan foto? URL mungkin tersimpan di riwayat.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "Izinkan pengaya {0} menggunakan teks PDF yang dipilih dan bahasa tujuan untuk membuat URL? Pengaya dapat mengirim data ini lewat internet.",
@@ -1720,5 +1724,15 @@
   "完整路徑": "Jalur lengkap",
   "檔名": "Nama file",
   "不分大小寫": "Abaikan huruf besar dan kecil",
-  "公式：{0}": "Rumus: {0}"
+  "公式：{0}": "Rumus: {0}",
+  "單張看圖時，按住 ← 或 → 逐張看。按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Dalam tampilan tunggal, tahan ← atau → untuk melihat setiap gambar. Tahan Page Up atau Page Down untuk mencari posisi dengan cepat. Beberapa gambar mungkin terlewat.",
+  "按住 ← 或 → 逐張看。": "Tahan ← atau → untuk melihat setiap gambar.",
+  "按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Tahan Page Up atau Page Down untuk berpindah cepat. Beberapa gambar mungkin terlewat.",
+  "快速滾動滾輪也可能跳過幾張。": "Memutar roda tetikus dengan cepat juga bisa melewatkan gambar.",
+  "滾輪用來縮放。按住 Ctrl 快速滾動也可能跳過幾張。": "Roda tetikus mengatur zoom. Menahan Ctrl sambil memutar roda dengan cepat bisa melewatkan gambar.",
+  "← / → / ↑ / ↓ / 滑鼠側鍵": "← / → / ↑ / ↓ / Tombol samping tetikus",
+  "上一張／下一張。單張時按住左右鍵，等圖片顯示後再翻。多圖時左右鍵翻頁或移動焦點，連續捲動時跳到相鄰頁。": "Gambar sebelumnya atau berikutnya. Dalam tampilan tunggal, tahan panah kiri atau kanan untuk menunggu setiap gambar tampil sebelum beralih. Di kisi, panah ini mengganti halaman atau memindahkan fokus. Saat menggulir terus, panah ini berpindah ke halaman di sebelahnya.",
+  "單張換圖，按住可快速找位置，可能跳過幾張。多圖換頁。連續捲動或可在頁內捲動時，約捲一屏。": "Ganti gambar dalam tampilan tunggal. Tahan untuk berpindah cepat. Beberapa gambar mungkin terlewat. Di kisi, ganti halaman. Dalam mode gulir berkelanjutan atau jika halaman bisa digulir, geser sekitar satu layar.",
+  "滾輪": "Roda tetikus",
+  "單張預設滾輪翻圖，Ctrl + 滾輪縮放。可在偏好設定對調。快速翻圖時可能跳過幾張。長圖和 PDF 可在頁內捲動時先捲動，連續捲動時直接捲動。": "Dalam tampilan tunggal, roda mengganti gambar dan Ctrl + roda mengatur zoom secara bawaan. Keduanya dapat ditukar di Preferensi. Jika terlalu cepat, beberapa gambar bisa terlewat. Pada gambar panjang dan PDF, gulir di dalam halaman dahulu jika memungkinkan. Dalam mode gulir berkelanjutan, roda langsung menggulir."
 }

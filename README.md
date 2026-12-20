@@ -6,11 +6,11 @@ Open a folder and compare up to **36 photos** side by side. Inspect RAW focus, r
 
 <!-- portable:start -->
 
-[![Download BlinkView for Windows x64 (Portable ZIP)](docs/download-en.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/BlinkView-v0.99.1450-win64-public-portable.zip)
+[![Download BlinkView for Windows x64 (Portable ZIP)](docs/download-en.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1452/BlinkView-v0.99.1452-win64-public-portable.zip)
 
-**[v0.99.1450 Public Beta][release]** · Windows x64 · ZIP · 22.1 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/SHA256SUMS.txt)
+**[v0.99.1452 Public Beta][release]** · Windows x64 · ZIP · 22.1 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1452/SHA256SUMS.txt)
 
-[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1450
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1452
 
 <!-- portable:end -->
 
@@ -39,7 +39,7 @@ Click a preview to play. Each demo runs under 30 seconds at real speed, with Eng
 
 ## Pick your best shot without touching the mouse
 
-1. Open one shot and browse its folder with `←` and `→`. Use `X` to cycle through layouts. From single view, `Shift+X` jumps straight to 36 shots by default.
+1. In single-photo view, hold `←` or `→` to see each shot. Hold `Page Up` or `Page Down` or spin the mouse wheel to skim. Fast browsing may skip shots if loading falls behind. Use `X` to cycle layouts or `Shift+X` to jump from one shot to 36 by default.
 2. Press `Z` to inspect the focused shot, `1` for actual size and `A` to fit. Another `Z` takes you back to the same spot and zoom in the grid.
 3. Rate with `Shift+1` through `Shift+5`, pick with `Space` and review your picks with `B`. Ratings and picks are independent. Forgot a key? Press `F1`.
 

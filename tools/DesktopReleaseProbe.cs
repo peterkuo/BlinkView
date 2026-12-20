@@ -1598,6 +1598,12 @@ static class DesktopReleaseProbe {
                   "navigation at "+Current+" expected scroll="+scroll+" extent="+Get(viewer,"SinglePageScrollExtent")+" fit="+Get(surface,"FitMode")+" gesture="+items.Single(i=>Equals(i.Header,"下一張")).InputGestureText);
             Check(items.Any(i=>Equals(i.Header,"往下捲一屏")&&i.InputGestureText=="PageDown")==scroll &&
                   items.Any(i=>Equals(i.Header,"往上捲一屏")&&i.InputGestureText=="PageUp")==scroll,"screen navigation gestures");
+            if(app.GetName().Version>=new Version(0,99,1452,0)) {
+                var note=items.Select(i=>i.Header).OfType<TextBlock>().SingleOrDefault();
+                Check(scroll ? note==null : note!=null&&note.Text.Contains("逐張看")&&note.Text.Contains("可能跳過幾張")&&
+                    note.Text.Contains("滾輪")&&note.Text.Contains("Ctrl")==((bool)Get(Get(viewer,"settings"),"WheelZoom")),
+                    "browse advice must follow page movement and wheel setting");
+            }
         };
         Action<string> checkInfo=label=>{
             var menu=(ContextMenu)Call(viewer,"ExchangeMenu",Current);
@@ -1612,6 +1618,10 @@ static class DesktopReleaseProbe {
         Paint(tall,Colors.Red,500,4000);Paint(small,Colors.Green);
         Set(Get(viewer,"settings"),"AutoLongImageScroll",true);
         Open(small,2);checkInfo("圖片資訊");checkPageKeys(false);
+        var prefs=Get(viewer,"settings");
+        bool previousZoom=(bool)Get(prefs,"WheelZoom");
+        try {Set(prefs,"WheelZoom",!previousZoom);checkPageKeys(false);}
+        finally {Set(prefs,"WheelZoom",previousZoom);}
         SendKey(Key.PageUp);
         Wait(()=>Current==tall&&CurrentHasColor(Colors.Red),"PageUp from short image changes image");
         checkPageKeys(true);

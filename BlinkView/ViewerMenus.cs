@@ -162,9 +162,23 @@ namespace BlinkView {
     menu.Items.Add(item);
    }
    menu.Items.Add(new Separator());
+   bool enabled=settings.ComicTextClarity!=2;
+   bool detail=enabled&&DetailAvailable;
+   string[] styles={"自然","細字加深","細字加深（強）"};
+   for(int i=0;i<styles.Length;i++) {
+    int style=i;
+    var item=Command(styles[i],()=>SelectComicClarityStyle(style),enabled:enabled&&(i==0||detail));
+    item.IsCheckable=true;
+    item.IsChecked=settings.ComicClarityStyle==style;
+    menu.Items.Add(item);
+   }
+   // Keep the saved choice checked, even when this renderer can only use Natural.
+   if(enabled&&!detail)menu.Items.Add(new MenuItem {IsEnabled=false,Header=new TextBlock {
+    Text=I18n.T("細字加深無法使用，目前套用「自然」。"),TextWrapping=TextWrapping.Wrap,MaxWidth=268}});
+   menu.Items.Add(new Separator());
    var panel=new StackPanel {MinWidth=174,Margin=new Thickness(0,3,0,3)};
    var label=new TextBlock();
-   var slider=new Slider {IsEnabled=settings.ComicTextClarity!=2,Minimum=50,Maximum=300,Value=settings.ComicClarityStrength,
+   var slider=new Slider {IsEnabled=enabled,Minimum=50,Maximum=300,Value=settings.ComicClarityStrength,
     TickFrequency=10,SmallChange=10,LargeChange=50,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true};
    System.Windows.Automation.AutomationProperties.SetName(slider,I18n.T("強度"));
    Action show=()=>label.Text=I18n.T("強度")+"  "+settings.ComicClarityStrength+"%";
@@ -179,8 +193,8 @@ namespace BlinkView {
    };
    panel.Children.Add(label);
    panel.Children.Add(slider);
-   menu.Items.Add(new MenuItem {Header=panel,StaysOpenOnClick=true,IsEnabled=settings.ComicTextClarity!=2});
-   var reset=Command("恢復強度為 100%",()=>slider.Value=100);
+   menu.Items.Add(new MenuItem {Header=panel,StaysOpenOnClick=true,IsEnabled=enabled});
+   var reset=Command("恢復強度為 100%",()=>slider.Value=100,enabled:enabled);
    reset.StaysOpenOnClick=true;
    menu.Items.Add(reset);
   }
@@ -189,6 +203,13 @@ namespace BlinkView {
   void SelectComicClarity(int mode) {
    if(!ComicClarityAvailable||settings.ComicTextClarity==mode)return;
    settings.ComicTextClarity=mode;
+   RefreshComicClarity();
+   SaveMenuSettings();
+  }
+
+  void SelectComicClarityStyle(int style) {
+   if(!ComicClarityAvailable||settings.ComicTextClarity==2||settings.ComicClarityStyle==style)return;
+   settings.ComicClarityStyle=style;
    RefreshComicClarity();
    SaveMenuSettings();
   }
@@ -416,6 +437,16 @@ namespace BlinkView {
      if(screenKeys) {
       add(Command("往上捲一屏",()=>ScrollOneScreen(-1,true),"PageUp"));
       add(Command("往下捲一屏",()=>ScrollOneScreen(1,true),"PageDown"));
+     } else if(hasImages && gridSide==1) {
+      var hintText=new TextBlock {
+       Text=I18n.T("按住 ← 或 → 逐張看。")+"\n"+
+            I18n.T("按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。")+"\n"+
+            (settings.WheelZoom ? I18n.T("滾輪用來縮放。按住 Ctrl 快速滾動也可能跳過幾張。") :
+                                  I18n.T("快速滾動滾輪也可能跳過幾張。")),
+       TextWrapping=TextWrapping.Wrap,MaxWidth=320,Foreground=SystemColors.MenuTextBrush,
+       Margin=new Thickness(0,3,0,3)
+      };
+      add(new MenuItem {Header=hintText,IsEnabled=false,Focusable=false});
      }
      if(focusShown)add(new MenuItem {Header=I18n.T("←／→ 移動焦點框"),IsEnabled=false});
      add(Command("清單中上一個資料夾",()=>JumpFolder(-1),"[",hasImages));

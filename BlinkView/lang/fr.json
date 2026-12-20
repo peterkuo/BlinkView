@@ -1,4 +1,8 @@
 {
+  "自然": "Naturel",
+  "細字加深": "Foncer le texte fin",
+  "細字加深（強）": "Foncer le texte fin (fort)",
+  "細字加深無法使用，目前套用「自然」。": "Impossible de foncer le texte fin. Le style « Naturel » est utilisé.",
   "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "Envoyer le texte sélectionné dans le PDF et la langue cible à {0} via le navigateur pour utiliser le service web du module ? L’URL peut rester dans l’historique.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "Envoyer les coordonnées GPS de cette photo à Google Maps via le navigateur pour voir le lieu de prise de vue ? L’URL peut rester dans l’historique.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "Autoriser le module {0} à utiliser le texte sélectionné dans le PDF et la langue cible pour créer une URL ? Il peut envoyer ces données sur Internet.",
@@ -1720,5 +1724,15 @@
   "完整路徑": "Chemin complet",
   "檔名": "Nom du fichier",
   "不分大小寫": "Ignorer la casse",
-  "公式：{0}": "Formule : {0}"
+  "公式：{0}": "Formule : {0}",
+  "單張看圖時，按住 ← 或 → 逐張看。按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "En vue individuelle, maintenez ← ou → pour voir chaque image. Maintenez Page Up ou Page Down pour parcourir rapidement la série. Certaines images peuvent être sautées.",
+  "按住 ← 或 → 逐張看。": "Maintenez ← ou → pour voir chaque image.",
+  "按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Maintenez Page Up ou Page Down pour aller plus vite. Des images peuvent être sautées.",
+  "快速滾動滾輪也可能跳過幾張。": "Tourner la molette trop vite peut aussi faire sauter des images.",
+  "滾輪用來縮放。按住 Ctrl 快速滾動也可能跳過幾張。": "La molette règle le zoom. Avec Ctrl, une rotation rapide peut faire sauter des images.",
+  "← / → / ↑ / ↓ / 滑鼠側鍵": "← / → / ↑ / ↓ / Boutons latéraux de la souris",
+  "上一張／下一張。單張時按住左右鍵，等圖片顯示後再翻。多圖時左右鍵翻頁或移動焦點，連續捲動時跳到相鄰頁。": "Image précédente ou suivante. En vue individuelle, maintenez ← ou → pour attendre que chaque image s’affiche avant de passer à la suivante. Dans la grille, ← et → changent de page ou déplacent le focus. En défilement continu, elles passent à la page voisine.",
+  "單張換圖，按住可快速找位置，可能跳過幾張。多圖換頁。連續捲動或可在頁內捲動時，約捲一屏。": "En vue individuelle, changez d’image. Maintenez la touche pour aller plus vite, au risque de sauter des images. Dans la grille, changez de page. En défilement continu ou si vous pouvez défiler dans la page, déplacez-vous d’environ un écran.",
+  "滾輪": "Molette",
+  "單張預設滾輪翻圖，Ctrl + 滾輪縮放。可在偏好設定對調。快速翻圖時可能跳過幾張。長圖和 PDF 可在頁內捲動時先捲動，連續捲動時直接捲動。": "En vue individuelle, la molette change d’image et Ctrl + molette règle le zoom. Vous pouvez inverser ces fonctions dans les Préférences. Un défilement rapide peut sauter des images. Pour les images hautes et les PDF, la molette fait d’abord défiler la page si possible. En défilement continu, elle déplace directement la vue."
 }

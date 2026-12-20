@@ -16,9 +16,9 @@ While you look at one photo, BlinkView prepares the next. Press `X` to compare u
 
 Open ZIP, CBZ, CBR, CB7, CBT, CBC, image-based EPUB and KEPUB, unencrypted image-based MOBI and AZW3, multipage TIFF and PDF. Press `[` or `]` to switch volumes in a CBC collection.
 
-按 `J` 跳頁。可對應到頁碼的 EPUB／KEPUB 會列出章節。雙頁可依書內方向自動排列。右上「顯示選項」可調整漫畫文字增清強度。裁白邊和黑邊可在「效能與資源」的實驗性功能開啟，按 `1` 檢查原圖。
+按 `J` 跳頁。可對應到頁碼的 EPUB／KEPUB 會列出章節。雙頁可依書內方向自動排列。右上「顯示選項 → 漫畫文字增清」預設「自然」。小字偏淡時可試「細字加深」或「細字加深（強）」，再調整強度。顯卡不支援時沿用自然。裁白邊和黑邊可在「效能與資源」的實驗性功能開啟，按 `1` 檢查原圖。
 
-Press `J` to jump to a page or an available EPUB or KEPUB chapter. Two-page view can follow the book’s reading direction. Adjust comic text clarity under Display options. Experimental margin trimming is off by default. Press `1` to inspect the original page.
+Press `J` to jump to a page or an available EPUB or KEPUB chapter. Two-page view can follow the book’s reading direction. Under Display options, comic text clarity defaults to Natural. For faint print, try Darken fine text or its strong variant and adjust the strength. Unsupported GPUs use Natural. Experimental margin trimming is off by default. Press `1` to inspect the original page.
 
 ## RAW 顯影 / RAW development
 
@@ -54,7 +54,9 @@ Press `Ctrl+L` to filter filenames or full paths. Try `(*.NEF OR *.CR3) AND NOT 
 
 | 按鍵 / Key | 用途 / Action |
 | --- | --- |
-| `←` `→` | 上一張、下一張 / Browse |
+| `←` `→` | 上一張／下一張。單張看照片時，按住會等這張顯示再翻。 / Previous or next. Hold to see each photo before advancing in single view. |
+| `Page Up` `Page Down` | 一般單張換圖，按住快速找位置，載圖跟不上時可能跳過幾張。連續捲動時約捲一屏。 / Previous or next photo. Hold to skim, possibly skipping slow-loading photos. In continuous view, scroll about one screen. |
+| 滾輪 / Wheel | 單張快速滾動翻圖也可能跳過幾張。若滾輪設為縮放，改用 `Ctrl`＋滾輪翻圖。 / Spinning the wheel quickly can also skip photos. If the wheel zooms, use `Ctrl` + wheel to browse. |
 | `X` · `Shift+X` | 正反向切換多圖排列 / Cycle grid layouts forward or backward |
 | `Z` | 多圖與單張切換 / Inspect the focused image and return |
 | `A` · `1` | 適合視窗（連續捲動時適合頁寬） · 100% / Fit · Actual size |

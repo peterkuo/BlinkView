@@ -177,3 +177,19 @@ in `licenses/libraw/bayer/REBUILD.md`.
 - The optional PDF text plug-in uses OpenCC 1.4.2 from the Windows x64 WinGet package BYVoid.OpenCC. The unmodified CLI has SHA-256 677A2854D3262E12727641BFFD7B3C9837EED70A480D52350965953BD1A2DE05. Its unmodified s2tw configuration and dictionaries are in `plugins/pdf-text/opencc/share/opencc`, with the Apache 2.0 license in `plugins/pdf-text/opencc/LICENSE.txt`. The Windows CLI uses the Microsoft Visual C++ Redistributable. [OpenCC 1.4.2](https://github.com/BYVoid/OpenCC/releases/tag/ver.1.4.2)
 - The optional PDF text plug-in records the source revisions and licenses for the derived Japanese and European Portuguese dictionaries in `plugins/pdf-text/THIRD-PARTY.txt`.
 - Both editions include PDFium for normal PDF rendering. PDF image extraction and the Windows.Data.Pdf fallback are also available. OpenCC and the derived dictionaries are distributed with the optional PDF text plug-in.
+
+## AMD FidelityFX Contrast Adaptive Sharpening
+
+The optional fine-text styles in ComicDetail.hlsl adapt the five-tap, no-scaling filter from [FidelityFX CAS v1.0.2](https://github.com/GPUOpen-Effects/FidelityFX-CAS/blob/9fabcc9a2c45f958aff55ddfda337e74ef894b7f/ffx-cas/ffx_cas.h) to WPF. The original license follows.
+
+Copyright (c) 2017-2019 Advanced Micro Devices, Inc. All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

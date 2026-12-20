@@ -1,35 +1,36 @@
-# BlinkView 閃視 0.99.1450 · Public Beta
+# BlinkView 閃視 0.99.1452 · Public Beta
 
 Windows x64 · .NET Framework 4.8 · 18 languages · Portable
 
-**[Download Portable / 下載免安裝版 (22.1 MiB)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/BlinkView-v0.99.1450-win64-public-portable.zip)** · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/SHA256SUMS.txt)
+**[Download Portable / 下載免安裝版 (22.1 MiB)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1452/BlinkView-v0.99.1452-win64-public-portable.zip)** · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1452/SHA256SUMS.txt)
 
-## File passwords / 檔案密碼
+## Browsing photos / 單張翻圖
 
-- **Passwords start hidden** every time you open File Password Manager, including entries you previously chose to show. You can reveal them for the current window. Your saved passwords and labels carry over.
-- **每次開啟檔案密碼管理，都會先遮住密碼**，包括舊版設為明文的項目。可在當次視窗暫時顯示，原有密碼和名稱都會保留。
-- For private or confidential PDFs and archives, leave both boxes unchecked when unlocking. Saved passwords are encrypted for your Windows account, but other programs running under that account may still be able to read them.
-- 解鎖私人或機密 PDF、壓縮檔時，請讓兩個選項都保持未勾選。已存密碼由目前 Windows 帳戶加密保護，但同一帳戶下的其他程式仍可能讀取。
-- Importing a TXT list hides passwords again and reminds you that the original file still holds plain text. Keep it secure or delete it yourself.
-- 匯入 TXT 後，清單會重新遮住密碼，並提醒你原始檔仍含明文密碼。請妥善保管或自行刪除原檔。
+**Hold ← or → to see each photo.** BlinkView waits for the current image to appear before advancing. To find a spot quickly, hold **Page Up / Page Down** or spin the wheel. If loading falls behind, some photos may pass without appearing. If the wheel is set to zoom, use **Ctrl + wheel** to browse.
 
-## Running more than one copy / 多份程式並存
+**想逐張看，按住 ← 或 →。** 每張圖片顯示後才會再往下翻。想快速找位置，可以按住 **Page Up／Page Down** 或快速滾動滾輪。載圖跟不上時，可能會跳過幾張。若已把滾輪設為縮放，請用 **Ctrl＋滾輪** 翻圖。
 
-If another copy is running the Explorer **Ctrl+Q** helper, Preferences explains why its switch is unavailable. Portable also distinguishes its own default file associations from those of a packaged app with the same name.
+F1 and the **Navigate** menu now explain these shortcuts. The controls work as before.
 
-若其他版本的檔案總管 **Ctrl+Q** 工具正在執行，偏好設定會提示並停用該開關。免安裝版也會區分自己與同名封裝版的預設開啟格式。
+F1 和「瀏覽」選單補上了這些說明，原有操作方式不變。
+
+## Reading comics / 漫畫閱讀
+
+Open **View options → Comic text sharpening** to try **Darken fine text** or **Darken fine text (strong)** on faint lettering. The stronger setting can also darken short hatch marks. **Natural** remains the default and takes over if the GPU cannot use the new styles. Your reading position and source files stay untouched.
+
+遇到細小、顏色偏淡的字，可到「顯示選項 → 漫畫文字增清」試試 **細字加深** 或 **細字加深（強）**。強版也可能讓短排線變深。預設仍是「自然」，顯卡不支援新風格時也會自動沿用「自然」。切換時保留閱讀位置，原圖不變。
 
 ## Download / 下載
 
-Open **Releases → 0.99.1450 → Assets** on the project page. To use BlinkView, choose the **Portable** ZIP. It includes the app, all six official plug-ins, RAW acceleration and the sensor histogram tool.
+Open **Releases → 0.99.1452 → Assets** on the project page. To use BlinkView, choose the **Portable** ZIP. It includes the app, all six official plug-ins, RAW acceleration and the sensor histogram tool.
 
-到專案首頁的 **Releases → 0.99.1450 → Assets**，要看圖只需下載 **Portable** 這一包。內含主程式、六個官方外掛、RAW 加速元件與感光元件直方圖工具。
+到專案首頁的 **Releases → 0.99.1452 → Assets**，要看圖只需下載 **Portable** 這一包。內含主程式、六個官方外掛、RAW 加速元件與感光元件直方圖工具。
 
 | File / 檔案 | Purpose / 用途 |
 | --- | --- |
-| **`BlinkView-v0.99.1450-win64-public-portable.zip`** | Run BlinkView / 免安裝看圖軟體 |
+| **`BlinkView-v0.99.1452-win64-public-portable.zip`** | Run BlinkView / 免安裝看圖軟體 |
 | `SHA256SUMS.txt` | Check your download / 核對下載檔案 |
-| `BlinkView-v0.99.1450-source.zip` | Build the viewer and plug-ins / 主程式與外掛原始碼、建置腳本 |
+| `BlinkView-v0.99.1452-source.zip` | Build the viewer and plug-ins / 主程式與外掛原始碼、建置腳本 |
 | `BlinkView-plugin-sdk-v1.zip` | Create a plug-in with three examples / 外掛開發工具及三個範例 |
 
 ## Check and run / 核對與啟動
@@ -39,7 +40,7 @@ This beta is unsigned. Verify the download source. Run the command below in Powe
 測試版未簽章。請先確認下載來源，在下載資料夾用 PowerShell 執行下列指令，與同版 `SHA256SUMS.txt` 的同名項目比對。若不一致，請勿執行。
 
 ```powershell
-Get-FileHash .\BlinkView-v0.99.1450-win64-public-portable.zip -Algorithm SHA256
+Get-FileHash .\BlinkView-v0.99.1452-win64-public-portable.zip -Algorithm SHA256
 ```
 
 Extract the entire ZIP to a new writable folder and run `BlinkView\BlinkView.exe`. Drop in a folder of photos or a book. Press `F1` for help. Keep any previous version and settings, and try file operations on copies first.

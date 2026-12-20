@@ -6,11 +6,11 @@
 
 <!-- portable:start -->
 
-[![下載閃視 Windows 64 位元免安裝版 ZIP](docs/download-zh-TW.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/BlinkView-v0.99.1450-win64-public-portable.zip)
+[![下載閃視 Windows 64 位元免安裝版 ZIP](docs/download-zh-TW.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1452/BlinkView-v0.99.1452-win64-public-portable.zip)
 
-**[v0.99.1450 公開測試版][release]** · Windows x64 · ZIP · 22.1 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1450/SHA256SUMS.txt)
+**[v0.99.1452 公開測試版][release]** · Windows x64 · ZIP · 22.1 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1452/SHA256SUMS.txt)
 
-[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1450
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1452
 
 <!-- portable:end -->
 
@@ -39,7 +39,7 @@
 
 ## 鍵盤派，拿一組連拍試試
 
-1. 開一張照片，按 `←` `→` 翻同資料夾的照片，`X` 切換多圖排列。預設從單張按 `Shift+X` 就能直達 36 格。
+1. 開一張照片，按住 `←` 或 `→` 逐張看同資料夾的照片。按住 `Page Up` 或 `Page Down` 快速找位置，或用滾輪快速翻圖，載圖跟不上時可能跳過幾張。`X` 切換多圖排列，預設從單張按 `Shift+X` 直達 36 格。
 2. 按 `Z` 單看焦點照片，`1` 看原尺寸，`A` 看全圖。再按 `Z` 回多圖，剛才的位置和倍率都還在。
 3. `Shift+1`～`Shift+5` 評星，`Space` 勾選，`B` 集中看勾選的照片。星等和勾選分開。忘了按哪個就按 `F1`。
 

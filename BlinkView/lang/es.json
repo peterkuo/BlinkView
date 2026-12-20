@@ -1,4 +1,8 @@
 {
+  "自然": "Natural",
+  "細字加深": "Oscurecer texto fino",
+  "細字加深（強）": "Oscurecer texto fino (intenso)",
+  "細字加深無法使用，目前套用「自然」。": "No se puede oscurecer el texto fino. Se usa el estilo «Natural».",
   "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "¿Enviar el texto seleccionado del PDF y el idioma de destino a {0} desde el navegador para usar el servicio web del complemento? La URL puede quedar en el historial.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "¿Enviar las coordenadas GPS de esta foto a Google Maps desde el navegador para ver dónde se tomó? La URL puede quedar en el historial.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "¿Permitir que el complemento {0} use el texto seleccionado del PDF y el idioma de destino para crear una URL? Podría enviar estos datos por Internet.",
@@ -1720,5 +1724,15 @@
   "完整路徑": "Ruta completa",
   "檔名": "Nombre de archivo",
   "不分大小寫": "Ignorar mayúsculas y minúsculas",
-  "公式：{0}": "Fórmula: {0}"
+  "公式：{0}": "Fórmula: {0}",
+  "單張看圖時，按住 ← 或 → 逐張看。按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "En la vista individual, mantén pulsada ← o → para ver las imágenes una a una. Mantén pulsada Page Up o Page Down para buscar rápidamente una posición. Es posible que se salten imágenes.",
+  "按住 ← 或 → 逐張看。": "Mantén pulsada ← o → para ver las imágenes una a una.",
+  "按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Mantén pulsada Page Up o Page Down para ir más rápido. Pueden saltarse imágenes.",
+  "快速滾動滾輪也可能跳過幾張。": "Girar la rueda rápido también puede hacer que se salten imágenes.",
+  "滾輪用來縮放。按住 Ctrl 快速滾動也可能跳過幾張。": "La rueda controla el zoom. Al girarla rápido con Ctrl pulsada también pueden saltarse imágenes.",
+  "← / → / ↑ / ↓ / 滑鼠側鍵": "← / → / ↑ / ↓ / Botones laterales del ratón",
+  "上一張／下一張。單張時按住左右鍵，等圖片顯示後再翻。多圖時左右鍵翻頁或移動焦點，連續捲動時跳到相鄰頁。": "Imagen anterior o siguiente. En la vista individual, si mantienes pulsada ← o →, se espera a que se muestre cada imagen antes de pasar a la siguiente. En la cuadrícula, ← y → cambian de página o mueven el foco. En el desplazamiento continuo, saltan a la página contigua.",
+  "單張換圖，按住可快速找位置，可能跳過幾張。多圖換頁。連續捲動或可在頁內捲動時，約捲一屏。": "En la vista individual, cambia de imagen. Mantén pulsada la tecla para ir más rápido. Pueden saltarse imágenes. En la cuadrícula, cambia de página. En el desplazamiento continuo o si puedes desplazarte dentro de la página, recorre aproximadamente una pantalla.",
+  "滾輪": "Rueda del ratón",
+  "單張預設滾輪翻圖，Ctrl + 滾輪縮放。可在偏好設定對調。快速翻圖時可能跳過幾張。長圖和 PDF 可在頁內捲動時先捲動，連續捲動時直接捲動。": "En la vista individual, la rueda cambia de imagen y Ctrl + rueda ajusta el zoom. Puedes invertir estas funciones en Preferencias. Al pasar rápido pueden saltarse imágenes. En imágenes altas y PDF, la rueda desplaza primero el contenido de la página si es posible. En el desplazamiento continuo, desplaza la vista directamente."
 }

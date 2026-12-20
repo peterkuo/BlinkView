@@ -1,4 +1,8 @@
 {
+  "自然": "Natural",
+  "細字加深": "Darken fine text",
+  "細字加深（強）": "Darken fine text (strong)",
+  "細字加深無法使用，目前套用「自然」。": "Fine text darkening is unavailable. Using Natural.",
   "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "Send the selected PDF text and target language to {0} in your browser to use the plug-in’s web service? The URL may stay in your browser history.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "Send this photo’s GPS coordinates to Google Maps in your browser to see where it was taken? The URL may stay in your browser history.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "Allow the {0} plug-in to use the selected PDF text and target language to build a URL? The plug-in may send this data online.",
@@ -1720,5 +1724,15 @@
   "完整路徑": "Full path",
   "檔名": "File name",
   "不分大小寫": "Case insensitive",
-  "公式：{0}": "Formula: {0}"
+  "公式：{0}": "Formula: {0}",
+  "單張看圖時，按住 ← 或 → 逐張看。按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Browse: In single view, hold ← or → to see each image. Hold Page Up or Page Down to skim quickly. You may skip some images.",
+  "按住 ← 或 → 逐張看。": "Hold ← or → to see each image.",
+  "按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Hold Page Up or Page Down to skim. You may skip some images.",
+  "快速滾動滾輪也可能跳過幾張。": "Spinning the wheel quickly can also skip images.",
+  "滾輪用來縮放。按住 Ctrl 快速滾動也可能跳過幾張。": "The wheel zooms. Holding Ctrl and spinning the wheel quickly can skip images.",
+  "← / → / ↑ / ↓ / 滑鼠側鍵": "← / → / ↑ / ↓ / Mouse side buttons",
+  "上一張／下一張。單張時按住左右鍵，等圖片顯示後再翻。多圖時左右鍵翻頁或移動焦點，連續捲動時跳到相鄰頁。": "Previous or next image. In single view, hold ← or → to wait for each image to appear before advancing. These arrows turn pages or move focus in a grid and jump to the adjacent page in continuous view.",
+  "單張換圖，按住可快速找位置，可能跳過幾張。多圖換頁。連續捲動或可在頁內捲動時，約捲一屏。": "In single view, hold to skim quickly. You may skip images. In a grid, turn one page. In continuous view or within a scrollable page, scroll about one screen.",
+  "滾輪": "Mouse wheel",
+  "單張預設滾輪翻圖，Ctrl + 滾輪縮放。可在偏好設定對調。快速翻圖時可能跳過幾張。長圖和 PDF 可在頁內捲動時先捲動，連續捲動時直接捲動。": "In single view, the wheel browses and Ctrl + wheel zooms by default. Swap them in Preferences. Fast browsing may skip images. Tall images and PDFs scroll within the page first when possible. In continuous view the wheel scrolls."
 }

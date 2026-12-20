@@ -1,4 +1,8 @@
 {
+  "自然": "Natürlich",
+  "細字加深": "Feine Schrift abdunkeln",
+  "細字加深（強）": "Feine Schrift abdunkeln (stark)",
+  "細字加深無法使用，目前套用「自然」。": "Feine Schrift kann nicht abgedunkelt werden. „Natürlich“ ist aktiv.",
   "要透過瀏覽器將 PDF 選取文字與目標語言傳給 {0}，使用外掛指定的網頁服務嗎？網址可能留在瀏覽紀錄中。": "Ausgewählten PDF-Text und Zielsprache über den Browser an {0} senden, um den Webdienst des Plug-ins zu nutzen? Die URL kann im Verlauf bleiben.",
   "要透過瀏覽器把這張照片的 GPS 座標傳給 Google Maps，查看拍攝地點嗎？網址可能留在瀏覽紀錄中。": "GPS-Koordinaten dieses Fotos über den Browser an Google Maps senden, um den Aufnahmeort anzuzeigen? Die URL kann im Verlauf bleiben.",
   "允許外掛 {0} 取得 PDF 選取文字與目標語言以建立網址嗎？外掛可能將資料傳到網路。": "Darf das Plug-in {0} den ausgewählten PDF-Text und die Zielsprache zum Erstellen einer URL verwenden? Es kann diese Daten über das Internet senden.",
@@ -1720,5 +1724,15 @@
   "完整路徑": "Vollständiger Pfad",
   "檔名": "Dateiname",
   "不分大小寫": "Groß- und Kleinschreibung ignorieren",
-  "公式：{0}": "Formel: {0}"
+  "公式：{0}": "Formel: {0}",
+  "單張看圖時，按住 ← 或 → 逐張看。按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "In der Einzelansicht ← oder → gedrückt halten, um jedes Bild zu sehen. Zum schnellen Blättern Page Up oder Page Down gedrückt halten. Dabei können Bilder übersprungen werden.",
+  "按住 ← 或 → 逐張看。": "← oder → gedrückt halten, um jedes Bild zu sehen.",
+  "按住 Page Up 或 Page Down 快速找位置，可能跳過幾張。": "Page Up oder Page Down halten, um schnell zu blättern. Bilder können übersprungen werden.",
+  "快速滾動滾輪也可能跳過幾張。": "Schnelles Drehen am Mausrad kann ebenfalls Bilder überspringen.",
+  "滾輪用來縮放。按住 Ctrl 快速滾動也可能跳過幾張。": "Das Mausrad zoomt. Schnelles Drehen mit gedrückter Ctrl-Taste kann Bilder überspringen.",
+  "← / → / ↑ / ↓ / 滑鼠側鍵": "← / → / ↑ / ↓ / Seitentasten der Maus",
+  "上一張／下一張。單張時按住左右鍵，等圖片顯示後再翻。多圖時左右鍵翻頁或移動焦點，連續捲動時跳到相鄰頁。": "Vorheriges oder nächstes Bild. Beim Gedrückthalten von ← oder → wartet die Einzelansicht, bis das aktuelle Bild angezeigt wird. Im Raster wechseln die Pfeiltasten ← und → die Seite oder verschieben den Fokus. Beim fortlaufenden Scrollen springen sie zur benachbarten Seite.",
+  "單張換圖，按住可快速找位置，可能跳過幾張。多圖換頁。連續捲動或可在頁內捲動時，約捲一屏。": "In der Einzelansicht das Bild wechseln. Zum schnellen Blättern gedrückt halten. Dabei können Bilder übersprungen werden. Im Raster die Seite wechseln. Beim fortlaufenden Scrollen oder innerhalb einer scrollbaren Seite um etwa eine Bildschirmhöhe scrollen.",
+  "滾輪": "Mausrad",
+  "單張預設滾輪翻圖，Ctrl + 滾輪縮放。可在偏好設定對調。快速翻圖時可能跳過幾張。長圖和 PDF 可在頁內捲動時先捲動，連續捲動時直接捲動。": "In der Einzelansicht blättert das Mausrad durch die Bilder und Ctrl + Mausrad zoomt. Die Funktionen lassen sich in den Einstellungen tauschen. Schnelles Blättern kann Bilder überspringen. Bei hohen Bildern und PDFs scrollt das Mausrad zunächst innerhalb der Seite, sofern möglich. Beim fortlaufenden Scrollen bewegt es die Ansicht direkt."
 }

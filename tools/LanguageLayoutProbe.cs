@@ -140,6 +140,50 @@ static class LanguageLayoutProbe {
         if(failure!=null)throw failure;
     }
     static string T(string key) {return (string)i18n.GetMethod("T").Invoke(null,new object[]{key});}
+    static void BrowseHelp(string code) {
+        var prefs=Field("settings");
+        var wheel=prefs.GetType().GetField("WheelZoom",Flags);
+        var files=viewer.GetType().GetField("files",Flags);
+        var index=viewer.GetType().GetField("index",Flags);
+        object savedWheel=wheel.GetValue(prefs),savedFiles=files.GetValue(viewer),savedIndex=index.GetValue(viewer);
+        var browse=((MenuItem[])Field("topMenus"))[2];
+        try {
+            foreach(bool zoom in new[]{false,true}) {
+                where=code+" browse hints, wheel zoom="+zoom;
+                wheel.SetValue(prefs,zoom);
+                // Only construct the menu with a non-empty list. Restore before pumping WPF.
+                try {
+                    files.SetValue(viewer,new[]{"a.jpg","b.jpg"});index.SetValue(viewer,0);
+                    Invoke("PopulateMenu",2);
+                } finally {files.SetValue(viewer,savedFiles);index.SetValue(viewer,savedIndex);}
+                var hint=browse.Items.OfType<MenuItem>().Single(i=>i.Header is TextBlock);
+                var text=(TextBlock)hint.Header;
+                Check(!hint.IsEnabled&&!hint.Focusable&&text.Text.Contains("←")&&text.Text.Contains("→")&&
+                    text.Text.Contains("Page Up")&&text.Text.Contains("Page Down")&&text.Text.Contains("Ctrl")==zoom,
+                    "navigation hint mismatched to wheel preference");
+                var popup=new ContextMenu {PlacementTarget=(Menu)Field("mainMenu"),StaysOpen=true,FlowDirection=browse.FlowDirection};
+                var entries=browse.Items.Cast<object>().ToArray();
+                browse.Items.Clear();
+                foreach(var item in entries)popup.Items.Add(item);
+                try {
+                    popup.IsOpen=true;Pump();popup.UpdateLayout();
+                    Check(text.IsVisible&&text.ActualHeight>0&&popup.ActualWidth<=SystemParameters.WorkArea.Width+2,"hint layout");
+                    CheckText(popup);
+                } finally {popup.IsOpen=false;popup.Items.Clear();}
+                InspectDialog(()=>Invoke("Help"),dialog=>{
+                    dialog.Width=dialog.MinWidth;dialog.UpdateLayout();
+                    var body=(StackPanel)((ScrollViewer)dialog.Content).Content;
+                    var table=body.Children.OfType<Grid>().First();
+                    var lines=Descendants(table).OfType<TextBlock>().Select(t=>t.Text).ToArray();
+                    Check(lines.Contains("Page Up / Page Down")&&lines.Contains(T("滾輪"))&&
+                        lines.Any(t=>t.Contains("Ctrl")),"missing navigation help");
+                    string badge=T(zoom?"滾輪 / + / -":"Ctrl + 滾輪 / 右鍵 + 滾輪 / + / -");
+                    Check(Descendants(body).OfType<TextBlock>().Any(t=>t.Text==badge),"wrong zoom shortcut in help");
+                    CheckText(table);
+                });
+            }
+        } finally {wheel.SetValue(prefs,savedWheel);Invoke("PopulateMenu",2);}
+    }
     static void InspectDialog(Action open,Action<Window> inspect) {
         Exception failure=null;
         viewer.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{
@@ -226,6 +270,7 @@ static class LanguageLayoutProbe {
                 Check(choices.Cast<object>().Count(x=>x.ToString().EndsWith("("+code+")",StringComparison.Ordinal))==1,"language entry");
                 Invoke("RefreshMenuHeaders");
                 Menus(code);Preferences(code);
+                if(app.GetName().Version>=new Version(0,99,1452,0))BrowseHelp(code);
                 if(app.GetName().Version>=new Version(0,99,1450,0))PasswordDialogs(app,code,dir);
                 Console.WriteLine("Checked "+name+" -> "+code);
             }

@@ -281,6 +281,7 @@ namespace BlinkView {
         public bool StripSmoothScroll=StripPlan.DefaultSmoothScroll,StripUniformWidth=false,MangaRtl=true,MangaAutoDirection=true,MangaSoloWide=true;
         public bool ComicAutoTrim;
         public int ComicClarityStrength=100;
+        public int ComicClarityStyle; // 0 natural, 1 darken fine text, 2 strong
         public int ComicTextClarity; // 0 automatic, 1 force on, 2 off
         public bool LeftHoldZoom=ViewportPlan.DefaultLeftHoldZoom,AutoLongImageScroll=TallImagePolicy.DefaultAutoLongImageScroll;
         public int PdfReadingTheme=0,PdfThemeScope=0,PdfPageRenderWidth=0,PdfReadingFont=0;
@@ -326,6 +327,7 @@ namespace BlinkView {
         string[] SerializeLines() {
             var lines=new [] { "# Pixel cache ceiling (MiB), not whole-process RAM.","Language="+Language,"ResourceMode="+ResourceMode,"SlideMilliseconds="+SlideMilliseconds,"SlideRandom="+(SlideRandom?1:0),"SlideLoop="+(SlideLoop?1:0),"ReadOnlyReview="+(ReadOnlyReview?1:0),"SaveRotation="+(SaveJpegRotation?1:0),"SaveJpegRotation="+(SaveJpegRotation?1:0),"PreloadNextCloudPhoto="+(PreloadNextCloudPhoto?1:0),"CacheMiB="+CacheMiB,"BufferAhead="+BufferAhead,"BufferBehind="+BufferBehind,"Workers="+Workers,"UseGpuJpeg="+(UseGpuJpeg?1:0),"RememberFolder="+(RememberFolder?1:0),"OpenImageBooksContinuous="+(OpenImageBooksContinuous?1:0),"OpenOtherPdfsContinuous="+(OpenOtherPdfsContinuous?1:0),"StripSmoothScroll="+(StripSmoothScroll?1:0),"StripUniformWidth="+(StripUniformWidth?1:0),"MangaRtl="+(MangaRtl?1:0),"MangaSoloWide="+(MangaSoloWide?1:0),"LeftHoldZoom="+(LeftHoldZoom?1:0),"AutoLongImageScroll="+(AutoLongImageScroll?1:0),"PdfReadingTheme="+PdfReadingTheme,"PdfReadingFont="+PdfReadingFont,"PdfReadingFamily="+PdfReadingFamily,"PdfThemeScope="+PdfThemeScope,"PdfPageRenderWidth="+PdfPageRenderWidth,"PdfTraditionalEnabled="+(PdfTraditionalEnabled?1:0),"PdfPreloadScreens="+PdfPreloadScreens,"IncludeSubfolders="+(IncludeSubfolders?1:0),"SingleImageIncludeSubfolders="+(SingleImageIncludeSubfolders?1:0),"RandomWholePage="+(RandomWholePage?1:0),"EscapeClosesViewer="+(EscapeClosesViewer?1:0),"WheelZoom="+(WheelZoom?1:0),"StartFullscreen="+(StartFullscreen?1:0),"FullscreenAutoHide="+(FullscreenAutoHide?1:0),"FullscreenIdleSeconds="+FullscreenIdleSeconds,"WindowLeft="+WindowLeft,"WindowTop="+WindowTop,"WindowWidth="+WindowWidth,"WindowHeight="+WindowHeight,"WindowMaximized="+(WindowMaximized?1:0),"ExternalEditors="+(ExternalEditors??""),"ExternalEditor="+ExternalEditor,"MarkListPath="+MarkListPath,"MarkAdvance="+(MarkAdvance?1:0),"RenameRefresh="+(RenameRefresh?1:0),"GridDrawing="+GridDrawing,"GridModes="+GridModes,"InfoFields="+InfoFields,"LastPreferenceTab="+LastPreferenceTab,"CanvasBgMode="+CanvasBgMode,"ScalingMode="+ScalingMode,"FlowFirst="+(FlowFirst?1:0),"SeparateFolders="+(SeparateFolders?1:0),"FastVersion=1","FastEnabled="+(FastEnabled?1:0),"FastStrength="+FastStrength,"CopyFolder="+CopyFolder,"MoveFolder="+MoveFolder,"ScanFormats="+ScanFormats };
             lines=lines.Concat(new[]{"ComicAutoTrim="+(ComicAutoTrim?1:0),"MangaAutoDirection="+(MangaAutoDirection?1:0),"ComicTextClarity="+ComicTextClarity,"ComicClarityStrength="+ComicClarityStrength,
+                "ComicClarityStyle="+ComicClarityStyle,
                 "DisableBackgroundPreload="+(DisableBackgroundPreload?1:0),"KeepGridTextures="+(KeepGridTextures?1:0),"SingleGpuDisplay="+(SingleGpuDisplay?1:0),
                 "JpegHistory="+(JpegHistory?1:0),"PreparePhotoOriginal="+(PreparePhotoOriginal?1:0),"GridComparisonPreload="+(GridComparisonPreload?1:0)})
                 .Concat(new[]{"JpegScaledDecode="+(JpegScaledDecode?1:0),"JpegScaleLimited="+(JpegScaleLimited?1:0),
@@ -540,6 +542,7 @@ namespace BlinkView {
                     case "MangaSoloWide": value.MangaSoloWide=n!=0;break;
                     case "ComicAutoTrim": value.ComicAutoTrim=n!=0;break;
                     case "ComicClarityStrength": value.ComicClarityStrength=n>=50&&n<=300?n:100;break;
+                    case "ComicClarityStyle": value.ComicClarityStyle=n>=0&&n<=2?n:0;break;
                     case "ComicTextClarity": value.ComicTextClarity=n>=0&&n<=2?n:0;break;
                     case "LeftHoldZoom": value.LeftHoldZoom=n!=0;break;
                     case "AutoLongImageScroll": value.AutoLongImageScroll=n!=0;break;
@@ -4497,6 +4500,8 @@ namespace BlinkView {
             InitializeIncoming();InitializeResources();InitializePresentation();InitializeRandomPlayback();InitializeNisRecovery();InitializeExchange();InitializeFolderSync();surface.Changed=UpdateStatus; surface.NeedDetail=Detail;
             diagnostics.Tick+=delegate { UpdateDiagnostics(); }; diagnostics.Start();
             RenderCapability.TierChanged+=OnTierChanged;
+            ComicClarityEffect.DetailUnavailable+=OnDetailUnavailable;
+            Closed+=delegate {ComicClarityEffect.DetailUnavailable-=OnDetailUnavailable;};
             InitializeSlideshow();
             InitializeGridFocus();
             ApplyUiDirection();
@@ -5176,7 +5181,10 @@ namespace BlinkView {
 
 
         }
-        void OnTierChanged(object sender,EventArgs e) { UpdateDiagnostics(); }
+        void OnTierChanged(object sender,EventArgs e) {
+            if(settings.ComicClarityStyle!=0)RefreshComicClarity();
+            UpdateDiagnostics();
+        }
         void UpdateDiagnostics() {
             TrimRawCache();
             int tier=RenderCapability.Tier>>16;
