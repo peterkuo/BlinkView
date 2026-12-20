@@ -1,6 +1,6 @@
-# Build BlinkView 0.99.1448 with RAW support on Windows x64
+# Build BlinkView 0.99.1449 with RAW support on Windows x64
 
-These steps build locally. For a ready-to-run copy, see the [Portable download guide](RELEASE-NOTES-1448.md). Work in a new directory on a short path. Use PowerShell 7 and the built-in .NET Framework 4.8 compiler. The viewer and plug-ins do not need the native compiler at run time.
+These steps build locally. For a ready-to-run copy, see the [Portable download guide](RELEASE-NOTES-1449.md). Work in a new directory on a short path. Use PowerShell 7 and the built-in .NET Framework 4.8 compiler. The viewer and plug-ins do not need the native compiler at run time.
 
 ## Build the viewer and six plug-ins
 
@@ -46,7 +46,7 @@ The photo-info sensor helper uses the same verified LLVM-MinGW compiler and Wind
 ```powershell
 $sensor = & ./tools/Culling1447/SensorBuild.ps1 -Toolchain $toolchain
 $helper = Join-Path $sensor 'BlinkView/plugins/photo-info/BlinkViewSensor.exe'
-./tools/package_release.ps1 -PublicPortableOnly -RawPublicCandidate -ExpectedVersion v0.99.1448 `
+./tools/package_release.ps1 -PublicPortableOnly -RawPublicCandidate -ExpectedVersion v0.99.1449 `
     -SensorExecutable $helper -OutputDirectory ./tmp/review-01
 ```
 

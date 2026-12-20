@@ -7,7 +7,7 @@ labels: bug
 
 Please redact paths, names and personal content. Do not post passwords or configuration files.
 
-**BlinkView version** (e.g. `0.99.1448`):
+**BlinkView version** (e.g. `0.99.1449`):
 **Windows version** (e.g. Windows 11 24H2):
 **Image format / scenario** (e.g. JPEG, iPhone HEIC, ZIP archive, Multi-Grid):
 

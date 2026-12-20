@@ -1,10 +1,10 @@
 [
   {
     "package": "sharpcompress",
-    "version": "0.50.7",
+    "version": "0.50.12",
     "file": "SharpCompress.dll",
-    "sha256": "72eccfd777f6ce59739dd1a01252e62e4971218c54b96d631340df92d89d7c2f",
-    "source": "https://www.nuget.org/packages/sharpcompress/0.50.7",
+    "sha256": "ef44a996d0d34ea0c058f004f021cc629819f9113c40c2495aec9154c327f8df",
+    "source": "https://www.nuget.org/packages/sharpcompress/0.50.12",
     "license": "MIT"
   },
   {

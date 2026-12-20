@@ -1,18 +1,28 @@
-# BlinkView 閃視 0.99.1448 · Public Beta
+# BlinkView 閃視 0.99.1449 · Public Beta
 
 Windows x64 · .NET Framework 4.8 · 18 languages · Portable
 
+## Archive update / 封存檔更新
+
+This version updates SharpCompress from 0.50.7 to 0.50.12. It includes the [upstream fix for a ZIP64 hang](https://github.com/adamhathcock/sharpcompress/security/advisories/GHSA-5rmx-wmjg-v3rg). Extract the complete new package into its own folder so the viewer, configuration and library match.
+
+這版將 SharpCompress 從 0.50.7 更新到 0.50.12，包含上游針對特定 ZIP64 檔案可能導致讀取卡住的修正。請將完整的新版壓縮檔解壓到新資料夾，確保主程式、設定檔與函式庫版本一致。
+
+You can retry a mistyped AES ZIP password when viewing an image or saving an attachment. If the decoder cannot decrypt a RAR entry that spans volumes, BlinkView reports that limitation and stops prompting for the password.
+
+看圖或另存附件時，AES ZIP 輸錯密碼可重新輸入。若解碼器不支援解密跨分卷的 RAR 項目，閃視會說明限制，停止重複詢問密碼。
+
 ## Download / 下載
 
-Open **Releases → 0.99.1448 → Assets** on the project page. To use BlinkView, choose the **Portable** ZIP. It includes the app, all six official plug-ins, RAW acceleration and the sensor histogram tool.
+Open **Releases → 0.99.1449 → Assets** on the project page. To use BlinkView, choose the **Portable** ZIP. It includes the app, all six official plug-ins, RAW acceleration and the sensor histogram tool.
 
-到專案首頁的 **Releases → 0.99.1448 → Assets**，要看圖只需下載 **Portable** 這一包。內含主程式、六個官方外掛、RAW 加速元件與感光元件直方圖工具。
+到專案首頁的 **Releases → 0.99.1449 → Assets**，要看圖只需下載 **Portable** 這一包。內含主程式、六個官方外掛、RAW 加速元件與感光元件直方圖工具。
 
 | File / 檔案 | Purpose / 用途 |
 | --- | --- |
-| **`BlinkView-v0.99.1448-win64-public-portable.zip`** | Run BlinkView / 免安裝看圖軟體 |
+| **`BlinkView-v0.99.1449-win64-public-portable.zip`** | Run BlinkView / 免安裝看圖軟體 |
 | `SHA256SUMS.txt` | Check your download / 核對下載檔案 |
-| `BlinkView-v0.99.1448-source.zip` | Build the viewer and plug-ins / 主程式與外掛原始碼、建置腳本 |
+| `BlinkView-v0.99.1449-source.zip` | Build the viewer and plug-ins / 主程式與外掛原始碼、建置腳本 |
 | `BlinkView-plugin-sdk-v1.zip` | Create a plug-in with three examples / 外掛開發工具及三個範例 |
 
 ## Check and run / 核對與啟動
@@ -22,7 +32,7 @@ This beta is unsigned. Verify the download source. Run the command below in Powe
 測試版未簽章。請先確認下載來源，在下載資料夾用 PowerShell 執行下列指令，與同版 `SHA256SUMS.txt` 的同名項目比對。若不一致，請勿執行。
 
 ```powershell
-Get-FileHash .\BlinkView-v0.99.1448-win64-public-portable.zip -Algorithm SHA256
+Get-FileHash .\BlinkView-v0.99.1449-win64-public-portable.zip -Algorithm SHA256
 ```
 
 Extract the entire ZIP to a new writable folder and run `BlinkView\BlinkView.exe`. Drop in a folder of photos or a book. Press `F1` for help. Keep any previous version and settings, and try file operations on copies first.
@@ -47,9 +57,9 @@ Extract the entire ZIP to a new writable folder and run `BlinkView\BlinkView.exe
 
 ### Microsoft Visual C++ x64
 
-OpenCC Chinese conversion and some full-resolution RAW decoders use this runtime. If it's already installed and compatible, no action is needed. **In 1448**, when RAW development fails and BlinkView confirms a missing runtime, it keeps the preview and offers a download. This applies to both single-photo and pinned comparison views. Other RAW errors do not trigger this prompt. If OpenCC needs the runtime, the PDF remains readable in its original script.
+OpenCC Chinese conversion and some full-resolution RAW decoders use this runtime. If it's already installed and compatible, no action is needed. When RAW development fails and BlinkView confirms a missing runtime, it keeps the preview and offers a download. This applies to both single-photo and pinned comparison views. Other RAW errors do not trigger this prompt. If OpenCC needs the runtime, the PDF remains readable in its original script.
 
-OpenCC 簡繁轉換與部分 RAW 原尺寸顯影需要此執行階段。已有相容版本就不用重裝。**1448 版**在單張或固定照片比較時，若 RAW 顯影失敗並確認缺件，會保留目前預覽並提供下載。其他 RAW 解碼錯誤不會觸發此提示。OpenCC 缺件時仍可閱讀 PDF 原文。
+OpenCC 簡繁轉換與部分 RAW 原尺寸顯影需要此執行階段。已有相容版本就不用重裝。在單張或固定照片比較時，若 RAW 顯影失敗並確認缺件，會保留目前預覽並提供下載。其他 RAW 解碼錯誤不會觸發此提示。OpenCC 缺件時仍可閱讀 PDF 原文。
 
 Portable excludes the installer. If prompted, install the [official Microsoft Visual C++ v14 x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe) and restart BlinkView.
 

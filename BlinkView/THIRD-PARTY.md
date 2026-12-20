@@ -2,7 +2,7 @@ v0.36.1 更新四個 Microsoft 相依套件；精確版本／SHA-256 見 ARCHIVE
 
 # v0.36 封存相依組件
 
-新增 SharpCompress 0.50.7（net48）及 ARCHIVE-COMPONENTS.json 所列 Microsoft 相依組件，MIT 授權。隨包 licenses/<套件名>/ 保留授權及 upstream 第三方聲明。套件 DLL 未修改；來源版本、官方 NuGet URL 與 SHA-256 見該清單。測試樣本來源及授權另見 tests/fixtures36/README.md。
+0.99.1449 採用 SharpCompress 0.50.12（net48）及 ARCHIVE-COMPONENTS.json 所列 Microsoft 相依組件，MIT 授權。隨包 licenses/<套件名>/ 保留授權及 upstream 第三方聲明。套件 DLL 未修改；來源版本、官方 NuGet URL 與 SHA-256 見該清單。測試樣本來源及授權另見 tests/fixtures36/README.md。
 
 .NET Framework 4.8 執行環境由 Windows 提供；建置工具／Linux 測試 runtime 未包含在發布包。
 

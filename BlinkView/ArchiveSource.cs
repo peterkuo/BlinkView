@@ -1,6 +1,7 @@
 using System;using System.IO;using System.Linq;using System.Collections.Generic;using System.Text.RegularExpressions;using System.Threading;
 using System.Xml;
 using SharpCompress.Archives;using SharpCompress.Readers;using SharpCompress.Common;
+using SharpZip=SharpCompress.Archives.Zip.ZipArchive;
 namespace BlinkView {
  // Every attempt owns only its staging file. Keep each source open without
  // delete sharing until publication, including aliases and multipart archives.
@@ -392,6 +393,34 @@ namespace BlinkView {
    }
   }
 
+  // SharpCompress 0.50.12 can swallow the AES password error while detecting
+  // ZIP. Only retry the format probe when detection failed with a password.
+  // Let the ZIP reader validate the supplied password on the actual entry.
+  static IArchive OpenSeekableArchive(Stream input,string password) {
+   try {return ArchiveFactory.OpenArchive(input,Options(password));}
+   catch(ArchiveOperationException) {
+    if(password==null)throw;
+    input.Position=0;
+    if(!SharpZip.IsZipFile(input,null))throw;
+    input.Position=0;
+    return SharpZip.OpenArchive(input,Options(password));
+   }
+  }
+
+  sealed class UnsupportedRarVolumeException:IOException {
+   public UnsupportedRarVolumeException(Exception inner)
+    :base(I18n.T("目前不支援跨分卷解密此 RAR 檔案。"),inner) {}
+  }
+  static void CheckEntryError(Exception ex,bool encrypted) {
+   if(ex is UnsupportedRarVolumeException||ex is ArchivePasswordException)return;
+   // MultiVolumeReadOnlyStream has no distinct error code for this case.
+   // Match the upstream error only. Some encrypted RAR entries fit one part.
+   for(var e=ex;e!=null;e=e.InnerException)
+    if(e is InvalidFormatException&&e.Message=="Sharpcompress currently does not support multi-volume decryption.")
+     throw new UnsupportedRarVolumeException(ex);
+   if(PasswordError(ex)||(encrypted&&DecryptError(ex)))throw new ArchivePasswordException();
+  }
+
   static ArchiveSession OpenSession(string path,string password,VolumeSet vols) {
    var session=new ArchiveSession();
    try {
@@ -402,13 +431,18 @@ namespace BlinkView {
       session.IsSequential=true;
       session.Reader=ReaderFactory.OpenReader(concat,Options(password));
      } else {
-      session.Archive=ArchiveFactory.OpenArchive(concat,Options(password));
+      session.Archive=OpenSeekableArchive(concat,password);
      }
      return session;
     }
     if(vols.Files.Length>1) {
      var infos=vols.Files.Select(f=>new FileInfo(f)).ToArray();
-     session.Archive=ArchiveFactory.OpenArchive(infos,new ReaderOptions {Password=password});
+     var options=new ReaderOptions {Password=password};
+     try {session.Archive=ArchiveFactory.OpenArchive(infos,options);}
+     catch(ArchiveOperationException) {
+      if(password==null||!SharpZip.IsZipFile(infos[0],null))throw;
+      session.Archive=SharpZip.OpenArchive(infos,options);
+     }
      return session;
     }
     var fs=Open(vols.Primary);
@@ -417,7 +451,7 @@ namespace BlinkView {
      session.IsSequential=true;
      session.Reader=ReaderFactory.OpenReader(fs,Options(password));
     } else {
-     session.Archive=ArchiveFactory.OpenArchive(fs,Options(password));
+     session.Archive=OpenSeekableArchive(fs,password);
     }
     return session;
    } catch {
@@ -663,7 +697,7 @@ namespace BlinkView {
      if(closed||catalog.Retired)throw new OperationCanceledException();
      if(!cache.ContainsKey(key)){cache.Add(key,new Cache {File=file,Size=size,Used=++ticks});kept=true;}
     }
-   }catch(Exception ex){if(PasswordError(ex)||(encrypted&&DecryptError(ex)))throw new ArchivePasswordException();throw;}
+   }catch(Exception ex){CheckEntryError(ex,encrypted);throw;}
    finally {if(!kept){try{if(File.Exists(file))File.Delete(file);}finally{if(!File.Exists(file)){lock(gate)reserved-=size;}}}}
   }
   // The framework ZIP reader looks up exact central-directory names. Keep the
@@ -698,7 +732,7 @@ namespace BlinkView {
       else Store(catalog,entry,()=>entry.OpenEntryStream(),encrypted,encrypted&&Rar4(primary));
      }
     }
-   }catch(Exception ex){if(ex is ArchivePasswordException||PasswordError(ex)||(encrypted&&DecryptError(ex)))throw new ArchivePasswordException();if(ex is OperationCanceledException||ex is IOException)throw;throw new IOException("封存圖片解壓失敗：格式不支援、缺少分卷或資料損壞。");}
+   }catch(Exception ex){CheckEntryError(ex,encrypted);if(ex is OperationCanceledException||ex is IOException)throw;throw new IOException("封存圖片解壓失敗：格式不支援、缺少分卷或資料損壞。");}
    ready=Cached(key);if(ready==null)throw new IOException("解壓暫存已被回收，請重試。");return ready;
   }
   static void ExtractSequence(string path,IReader reader,Catalog c,string target) {try {long total=0;int count=0;while(reader.MoveToNextEntry()) {ArchiveScope.Token.ThrowIfCancellationRequested();var e=reader.Entry;total=checked(total+Math.Max(0,e.Size));if(++count>MaxEntries||total>MaxTemporaryBytes)throw new IOException("循序解壓超過 2 GiB 或項目數限制。");string name=SafeName(e.Key);if(name!=null&&!e.IsDirectory&&String.IsNullOrEmpty(e.LinkTarget)&&imageTypes.Contains(Path.GetExtension(name)))Store(c,e,()=>reader.OpenEntryStream(),e.IsEncrypted,e.IsEncrypted&&Rar4(path),()=>reader.Cancel());if(String.Equals(name,target,StringComparison.Ordinal))return;}}finally{reader.Cancel();}}
@@ -886,7 +920,7 @@ namespace BlinkView {
     }
     throw new FileNotFoundException("壓縮檔內找不到指定檔案。");
    } catch(Exception ex) {
-    if(ex is ArchivePasswordException||PasswordError(ex)||(encrypted&&DecryptError(ex)))throw new ArchivePasswordException();
+    CheckEntryError(ex,encrypted);
     if(ex is OperationCanceledException||ex is IOException)throw;
     throw new IOException("解壓失敗："+ex.Message);
    }

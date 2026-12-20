@@ -397,7 +397,7 @@ docs/PLUGIN-DEVELOPMENT.md
 docs/measurements/adaptive-1375-steps.csv
 docs/preview.jpg
 docs/RAW-PUBLIC-BUILD.md
-docs/RELEASE-NOTES-1448.md
+docs/RELEASE-NOTES-1449.md
 docs/SHORTCUTS.md
 docs/STORY.md
 docs/STORY.zh-TW.md
@@ -415,6 +415,8 @@ site/assets/bird-1.jpg
 site/assets/bird-2.jpg
 site/assets/bird-3.jpg
 site/assets/bird-4.jpg
+site/assets/BingSiteAuth.xml
+site/assets/google09c9fb975b26190f.html
 site/assets/style.css
 site/assets/viewer.js
 site/build.py
