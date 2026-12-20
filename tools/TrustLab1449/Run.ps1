@@ -42,6 +42,10 @@ function New-LabTemplate {
     $tools = (New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/tools/TrustLabExtensions").FullName
     Copy-Item "$PSScriptRoot/../MsixPreflight/Check.ps1" -Destination $tools
     $xml = Get-Content "$PSScriptRoot/../MsixPreflight/AppxManifest.template.xml" -Raw
+    $xml = $xml.Replace('<Resource Language="en-US" />','<Resource Language="en-US" /><Resource Language="zh-TW" />')
+    $xml = $xml.Replace('DisplayName="BlinkView Local Preflight" Description="Local packaging test"', 'DisplayName="BlinkView" Description="Photo, comic and PDF viewer"')
+    $xml = $xml.Replace('<DisplayName>BlinkView Local Preflight</DisplayName>', '<DisplayName>BlinkView</DisplayName>')
+    $xml = $xml.Replace('<!-- Local structure test only. No Store identity, associations or automatic startup. -->','')
     $xml = $xml.Replace('<Package xmlns=', '<Package xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4" xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5" IgnorableNamespaces="com desktop4 desktop5" xmlns=')
     $fragment = [xml](Get-Content -LiteralPath "$work/candidate-source/tools/StoreShell1449/Extensions.xml" -Raw)
     $verbs = $fragment.DocumentElement.InnerXml
@@ -85,6 +89,13 @@ function New-VerifiedMsix([string]$build) {
     if ($reports.Count -ne 1) { throw "No unique preflight $build" }
     $meta = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
     if ($meta.PortableFilesMatched -ne 181 -or !$meta.BlocksMatched -or $meta.SourceSHA256 -ne $digest) { throw 'Preflight failed' }
+    [xml]$manifest = [IO.File]::ReadAllText("$($meta.Work)/unpacked/AppxManifest.xml")
+    if ($manifest.Package.Properties.DisplayName -cne 'BlinkView' -or
+        $manifest.Package.Applications.Application.VisualElements.DisplayName -cne 'BlinkView' -or
+        ($manifest.Package.Resources.Resource.Language -join ',') -cne 'en-US,zh-TW') {throw 'Unexpected Store listing resources'}
+    if ($build -eq '1449') {
+        Write-Host 'PASS bilingual layout, BlinkView application, 181 payload files'
+    }
     Copy-Item -LiteralPath $meta.UnsignedPackage -Destination "$work\$build.msix"
 }
 if ($upgrade) { New-VerifiedMsix 1448 }

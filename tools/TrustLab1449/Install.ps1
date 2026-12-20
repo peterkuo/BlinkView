@@ -147,6 +147,10 @@ function Test-Installed([string]$build) {
     if ($env:BV_LAB_MODE -eq 'fresh' -or $upgrade) {
         & "$PSScriptRoot\..\StoreShell1449\Test.ps1" -OutputDir "$work\shell-build" -PackageName $name
     }
+    if ($fresh) {
+        & "$PSScriptRoot\Limited.ps1"
+        & "$PSScriptRoot\Artwork.ps1" -Exe $bin -PackageFullName $pkg.PackageFullName -Aumid "$($pkg.PackageFamilyName)!BlinkView" -Output "$work\artwork"
+    }
 }
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=BlinkView Local Preflight' -KeyUsage DigitalSignature -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}') -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddHours(3)
 try {
