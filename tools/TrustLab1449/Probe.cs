@@ -28,13 +28,19 @@ public sealed class AppCheck : MarshalByRefObject {
             b.BaseStream.Position=512;
             for(int y=0;y<384;y++) for(int x=0;x<512;x++) b.Write((ushort)(3000+96*x+12*y));
         }
-        using(var p=Process.Start(new ProcessStartInfo(exe,"--raw-rgb"){
+        using(var p=Process.Start(new ProcessStartInfo(exe,"--raw-session"){
+                WorkingDirectory=Path.GetDirectoryName(exe),WindowStyle=ProcessWindowStyle.Hidden,
                 UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,CreateNoWindow=true})) {
-            using(var input=new BinaryWriter(p.StandardInput.BaseStream)) input.Write(path);
-            using(var buffer=new MemoryStream()) {
-                p.StandardOutput.BaseStream.CopyTo(buffer);
-                if(!p.WaitForExit(5000)||p.ExitCode!=0) throw new Exception("RAW diagnostic exit "+p.ExitCode);
-                byte[] bytes=buffer.ToArray();
+            using(var input=new BinaryWriter(p.StandardInput.BaseStream))
+            using(var output=new BinaryReader(p.StandardOutput.BaseStream)) {
+                input.Write(1); input.Write((byte)1); input.Write(path); input.Flush();
+                byte[] bytes=output.ReadBytes(512*384*3+8);
+                if(bytes.Length!=512*384*3+8 || output.ReadInt32()!=1) {
+                    p.WaitForExit(2000);
+                    return "ERROR-bytes-"+bytes.Length+"-exit-"+(p.HasExited?p.ExitCode.ToString():"unknown");
+                }
+                input.Close();
+                if(!p.WaitForExit(5000)||p.ExitCode!=0) throw new Exception("RAW session failed");
                 if(bytes.Length!=512*384*3+8||BitConverter.ToInt32(bytes,0)!=512||BitConverter.ToInt32(bytes,4)!=384||
                     bytes[8]==bytes[bytes.Length-3])throw new Exception("Invalid RAW output");
                 using(var sha=System.Security.Cryptography.SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");
