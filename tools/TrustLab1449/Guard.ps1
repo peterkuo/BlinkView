@@ -7,5 +7,6 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     throw 'Only for the dedicated GitHub-hosted Windows Server VM.'
 }
 $work = Join-Path $env:RUNNER_TEMP 'blink-trust-1449'
-if ($env:BV_LAB_MODE -notin 'fresh','upgrade') { throw 'Unknown test profile' }
+if ($env:BV_LAB_MODE -notin 'fresh','upgrade','coexist') { throw 'Unknown test profile' }
 $fresh = $env:BV_LAB_MODE -eq 'fresh'
+$upgrade = $env:BV_LAB_MODE -eq 'upgrade'

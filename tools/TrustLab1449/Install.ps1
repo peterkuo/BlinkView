@@ -12,6 +12,20 @@ function Report-LabState([string]$phase) {
     if ($phase -eq 'initial' -and ($context -or $reg -or $disabled -or $active)) { throw 'Pre-existing state' }
 }
 Report-LabState 'initial'
+$aliasPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\BlinkViewLab1449.exe"
+if (Test-Path $aliasPath) { throw 'Alias conflict' }
+function Get-LabHandlerCount([string]$family) {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $type = [Windows.ApplicationModel.AppInfo,Windows.ApplicationModel,ContentType=WindowsRuntime]
+    $list = [System.Collections.Generic.IReadOnlyList[int]].GetGenericTypeDefinition().MakeGenericType($type)
+    $async = [Windows.System.Launcher,Windows.System,ContentType=WindowsRuntime]::FindFileHandlersAsync('.png')
+    $convert = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+        $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+    } | Select-Object -First 1
+    $task = $convert.MakeGenericMethod($list).Invoke($null,@($async))
+    if (!$task.Wait(7000)) { throw 'Handler query timeout' }
+    return @($task.Result | Where-Object { $_.PackageFamilyName -eq $family }).Count
+}
 if ($fresh -and (Test-Path "$env:LOCALAPPDATA\BlinkView")) { throw 'Expected a clean profile' }
 $sign = Get-ChildItem (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\bin\10.*\x64\signtool.exe') | Sort-Object FullName -Descending | Select-Object -First 1
 $auth = Get-AuthenticodeSignature $sign.FullName
@@ -30,14 +44,22 @@ function Test-Installed([string]$build) {
     $source = if ($build -eq '1448') { 'old' } else { 'base' }
     if ((Get-FileHash $bin).Hash -ne (Get-FileHash "$work\$source\BlinkView\BlinkView.exe").Hash) { throw 'Installed EXE differs' }
     Write-Host "PASS installed $build, exact EXE"
-    $formats = if ($fresh) { 'jpg','png','cbz','pdf' } elseif ($build -eq '1448') { 'jpg' } else { 'png','cbz','pdf','jpg' }
+    $formats = if (!$upgrade) { 'jpg','png','cbz','pdf' } elseif ($build -eq '1448') { 'jpg' } else { 'png','cbz','pdf','jpg' }
     foreach ($kind in $formats) {
         & "$work\Probe.exe" $kind $bin "$($pkg.PackageFamilyName)!BlinkView" $pkg.PackageFullName
         if ($LASTEXITCODE) { throw "App activation $build $kind" }
     }
     & "$PSScriptRoot\Compatibility.ps1" -Install $pkg.InstallLocation -Family $pkg.PackageFamilyName
     [IO.File]::WriteAllText("$work\vm-scope.txt", "$env:COMPUTERNAME|$($pkg.PackageFullName)|$bin")
-    $phases = if ($fresh) { 'set','read' } elseif ($build -eq '1448') { 'set' } else { 'read' }
+    if ($upgrade) {
+        if (!(Test-Path $aliasPath)) { throw "Missing installed alias $build" }
+        & "$work\Probe.exe" png $bin "$($pkg.PackageFamilyName)!BlinkView" $pkg.PackageFullName $aliasPath
+        if ($LASTEXITCODE) { throw "Alias launch $build" }
+        $handlers = Get-LabHandlerCount $pkg.PackageFamilyName
+        Write-Host "P3 alias launched $build, system PNG handlers for package=$handlers"
+        if ($handlers -ne 1) { throw 'PNG not discoverable' }
+    }
+    $phases = if (!$upgrade) { 'set','read' } elseif ($build -eq '1448') { 'set' } else { 'read' }
     foreach ($phase in $phases) {
         $result = "$work\$phase.result"
         Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId BlinkView -Command "$work\Probe.exe" -Args ('scope ' + $phase + ' "' + $bin + '" ' + $pkg.PackageFullName)
@@ -54,7 +76,7 @@ $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=BlinkView Local Pref
 try {
     Export-Certificate -Cert $cert -FilePath "$work\lab.cer" | Out-Null
     Import-Certificate -FilePath "$work\lab.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-    if (!$fresh) {
+    if ($upgrade) {
         Test-Installed 1448
         Report-LabState '1448'
         $old = Get-AppxPackage -Name $name
@@ -62,7 +84,7 @@ try {
     Test-Installed 1449
     Report-LabState '1449'
     $new = Get-AppxPackage -Name $name
-    if (!$fresh) {
+    if ($upgrade) {
         if ($new.PackageFamilyName -ne $old.PackageFamilyName -or $new.InstallLocation -eq $old.InstallLocation) { throw 'Identity or path transition' }
         Write-Host "PASS P3 family stable, changed executable path, old exe present=$(Test-Path -LiteralPath ($old.InstallLocation+'\BlinkView\BlinkView.exe'))"
     }
@@ -78,6 +100,10 @@ try {
     Write-Host 'PASS lab package and certificate entries absent'
 }
 Report-LabState 'removed'
+if ($upgrade) {
+    if ((Test-Path $aliasPath) -or (Get-LabHandlerCount $new.PackageFamilyName)) { throw 'Alias or association remains' }
+    Write-Host 'PASS P3 lab alias and PNG handler removed'
+}
 if ($fresh) {
     & "$work\Probe.exe" jpg "$work\base\BlinkView\BlinkView.exe"
     if ($LASTEXITCODE) { throw 'Post-uninstall first Portable' }

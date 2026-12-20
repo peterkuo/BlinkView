@@ -212,9 +212,11 @@ class Probe {
             string kind=args[0];
             string img=TestFile(kind);
             string cmd="--new-window \""+img+"\"";
-            bool packaged=args.Length==4;
+            bool packaged=args.Length>=4;
             Process p;
-            if(packaged) {
+            if(args.Length==5) {
+                p=Process.Start(new ProcessStartInfo(args[4],cmd){ UseShellExecute=false });
+            } else if(packaged) {
                 uint pid;
                 var a=(IActivation)new ActivationManager();
                 Marshal.ThrowExceptionForHR(a.ActivateApplication(args[2],cmd,0,out pid));

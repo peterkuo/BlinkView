@@ -30,8 +30,32 @@ if (!$fresh) {
 $sdk = "$work\sdk.nupkg"
 curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o $sdk 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg'
 if ($LASTEXITCODE) { throw 'Download SDK' }
+$tools = "$PSScriptRoot/../MsixPreflight"
+if ($upgrade) {
+    # A separate lab-only template. Never modify the baseline package.
+    $tools = (New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/tools/TrustLabExtensions").FullName
+    Copy-Item "$PSScriptRoot/../MsixPreflight/Check.ps1" -Destination $tools
+    $xml = Get-Content "$PSScriptRoot/../MsixPreflight/AppxManifest.template.xml" -Raw
+    $extensions = @'
+      <Extensions xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+                  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10">
+        <uap3:Extension Category="windows.appExecutionAlias" EntryPoint="Windows.FullTrustApplication" Executable="BlinkView\BlinkView.exe">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="BlinkViewLab1449.exe"/>
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="blinkviewlabpng">
+            <uap:SupportedFileTypes><uap:FileType>.png</uap:FileType></uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+'@
+    $xml.Replace('    </Application>',$extensions) | Set-Content "$tools/AppxManifest.template.xml" -Encoding utf8NoBOM
+}
 function New-VerifiedMsix([string]$build,[string]$digest) {
-    & "$PSScriptRoot/../MsixPreflight/Check.ps1" -SdkPackage $sdk -PortableZip "$work\$build.zip" -PortableSha256 $digest -Build $build -KeepRun
+    & "$tools/Check.ps1" -SdkPackage $sdk -PortableZip "$work\$build.zip" -PortableSha256 $digest -Build $build -KeepRun
     $reports = @(Get-ChildItem "$env:GITHUB_WORKSPACE/tmp/results/msix-$build-*/summary.json")
     if ($reports.Count -ne 1) { throw "No unique preflight $build" }
     $meta = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
@@ -39,7 +63,7 @@ function New-VerifiedMsix([string]$build,[string]$digest) {
     Copy-Item -LiteralPath $meta.UnsignedPackage -Destination "$work\$build.msix"
 }
 $sha48 = 'F5BA24EE8A41E7922D6D09CF92D18EB331507D98895C413187EE4C044AD00229'
-if (!$fresh) {
+if ($upgrade) {
     Get-VerifiedPortable '1448' $sha48
     Expand-Archive -LiteralPath "$work\1448.zip" -DestinationPath "$work\old"
     New-VerifiedMsix 1448 $sha48

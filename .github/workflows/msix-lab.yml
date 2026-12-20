@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [fresh, upgrade]
+        profile: [fresh, upgrade, coexist]
     env:
       BV_LAB_MODE: ${{ matrix.profile }}
     timeout-minutes: 8
