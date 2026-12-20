@@ -22,6 +22,9 @@ foreach ($kind in 'jpg','png','cbz','pdf') {
     & "$work\Probe.exe" $kind $exe[0].FullName
     if ($LASTEXITCODE) { throw "Portable $kind failed" }
 }
+& "$work\Probe.exe" scope portable $exe[0].FullName
+Get-Content "$work\portable.result"
+if ($LASTEXITCODE) { throw 'Portable catalog' }
 $sdk = "$work\sdk.nupkg"
 curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o $sdk 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg'
 if ($LASTEXITCODE) { throw 'Download SDK' }

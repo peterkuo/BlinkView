@@ -7,6 +7,33 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Collections.Generic;
+using System.Reflection;
+
+public sealed class AppCheck : MarshalByRefObject {
+    public string Inspect(string phase) {
+        string root=AppDomain.CurrentDomain.BaseDirectory;
+        var assembly=Assembly.LoadFrom(Path.Combine(root,"BlinkView.exe"));
+        var plugs=assembly.GetType("BlinkView.OptionalPlugins",true);
+        var shell=assembly.GetType("BlinkView.WindowsIntegration",true);
+        var prefs=assembly.GetType("BlinkView.Settings",true);
+        object settings=prefs.GetMethod("Read").Invoke(null,null);
+        int width=(int)prefs.GetField("WindowWidth").GetValue(settings);
+        bool packaged=phase!="portable";
+        if(width!=(packaged?814:788)) throw new Exception("Unexpected settings width "+width);
+        foreach(string id in new[]{"pdf-text","photo-info","detail-view","pdf-colors","pdf-fonts","google-translate"})
+            if(!(bool)plugs.GetMethod("Installed").Invoke(null,new object[]{id})) throw new Exception("Missing "+id);
+        bool enabled=(bool)plugs.GetMethod("Enabled",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{"detail-view"});
+        if(enabled!=(phase=="set" || phase=="portable")) throw new Exception("Unexpected plugin state "+phase+" enabled="+enabled);
+        if(phase=="set") {
+            var change=new[]{new KeyValuePair<string,bool>("detail-view",false)};
+            plugs.GetMethod("SaveEnabledChanges").Invoke(null,new object[]{change});
+        }
+        string cmd=(string)shell.GetMethod("EverythingCommand").Invoke(null,null);
+        if(!cmd.Contains(assembly.Location)) throw new Exception("Unexpected Everything command");
+        return "PASS context "+phase+" catalog=6 width="+width+" detailEnabled="+enabled+" commandUsesAbsoluteExe=True";
+    }
+}
 
 class Probe {
     [ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
@@ -82,6 +109,20 @@ class Probe {
         try {
             if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
                 Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID")!="1502487875") return 2;
+            if(args[0]=="scope") {
+                string output=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,args[1]+".result");
+                try {
+                    uint len=1024;
+                    var nameBuf=new StringBuilder((int)len);
+                    int status=GetPackageFullName(Process.GetCurrentProcess().Handle,ref len,nameBuf);
+                    if(args[1]=="portable"?status!=15700:status!=0 || nameBuf.ToString()!=args[3])
+                        throw new Exception("Wrong diagnostic identity "+status);
+                    var dom=AppDomain.CreateDomain("check",null,new AppDomainSetup{ApplicationBase=Path.GetDirectoryName(args[2])});
+                    var app=(AppCheck)dom.CreateInstanceFromAndUnwrap(Assembly.GetExecutingAssembly().Location,typeof(AppCheck).FullName);
+                    File.WriteAllText(output,app.Inspect(args[1]));
+                    return 0;
+                } catch(Exception ex) { File.WriteAllText(output,"FAIL "+ex.GetBaseException().Message);return 1; }
+            }
             string kind=args[0];
             string img=TestFile(kind);
             string cmd="--new-window \""+img+"\"";
