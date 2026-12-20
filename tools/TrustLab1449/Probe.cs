@@ -18,6 +18,8 @@ class Probe {
     }
     [DllImport("kernel32", CharSet=CharSet.Unicode)]
     static extern int GetPackageFullName(IntPtr h, ref uint n, StringBuilder name);
+    [DllImport("kernel32", CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder path, ref uint size);
     [DllImport("user32")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32")] static extern bool GetClientRect(IntPtr w, out Rectangle r);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
@@ -92,7 +94,10 @@ class Probe {
                 p=Process.GetProcessById((int)pid);
             } else p=Process.Start(new ProcessStartInfo(args[1],cmd){ UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(args[1]) });
             using (p) {
-                if(!String.Equals(p.MainModule.FileName,args[1],StringComparison.OrdinalIgnoreCase)) throw new Exception("Wrong process");
+                uint size=32768;
+                var actualPath=new StringBuilder((int)size);
+                if(!QueryFullProcessImageName(p.Handle,0,actualPath,ref size)) throw new System.ComponentModel.Win32Exception();
+                if(!String.Equals(actualPath.ToString(),args[1],StringComparison.OrdinalIgnoreCase)) throw new Exception("Wrong image "+actualPath+" expected "+args[1]);
                 uint n=1024;
                 StringBuilder name=new StringBuilder((int)n);
                 int hr=GetPackageFullName(p.Handle,ref n,name);
