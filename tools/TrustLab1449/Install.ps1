@@ -38,7 +38,24 @@ function Test-Installed([string]$build) {
     & $sign.FullName verify /pa $msix
     if ($LASTEXITCODE) { throw 'MSIX test verification failed' }
     Write-Host "PASS VM test signature $build"
-    Add-AppxPackage -Path $msix
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    for ($attempt=1; ; $attempt++) {
+        try { Add-AppxPackage -Path $msix -ErrorAction Stop; break }
+        catch {
+            if (!$upgrade -or $build -ne '1449' -or $_.Exception.Message -notmatch '80073D02' -or
+                $clock.Elapsed.TotalSeconds -ge 125) { throw }
+            # Inspect the previous lab identity and its COM host. Never force
+            # close user applications, the shell or shared COM servers.
+            $hosts = foreach ($process in (Get-Process -Name 'dllhost','ExplorerShortcut','BlinkView','Probe' -ErrorAction SilentlyContinue)) {
+                try {
+                    if ($process.Modules.FileName -like "*\$($old.PackageFullName)\*") { "$($process.ProcessName) $($process.Id)" }
+                } catch {}
+            }
+            Write-Host "P5b package busy after shell use, attempt=$attempt holders=$($hosts -join ',')"
+            Start-Sleep -Seconds 4
+        }
+    }
+    Write-Host "PASS non-forced deployment $build attempt=$attempt elapsedMs=$($clock.ElapsedMilliseconds)"
     $pkg = Get-AppxPackage -Name $name
     if ($pkg.Version -ne "1.0.$build.0" -or $pkg.Status -ne 'Ok' -or $pkg.Publisher -ne $cert.Subject) { throw "Wrong package $build" }
     $bin = "$($pkg.InstallLocation)\BlinkView\BlinkView.exe"
@@ -50,7 +67,9 @@ function Test-Installed([string]$build) {
         & "$work\Probe.exe" $kind $bin "$($pkg.PackageFamilyName)!BlinkView" $pkg.PackageFullName
         if ($LASTEXITCODE) { throw "App activation $build $kind" }
     }
-    & "$PSScriptRoot\Compatibility.ps1" -Install $pkg.InstallLocation -Family $pkg.PackageFamilyName
+    # Loading plug-in assemblies for inspection must not leave the installer holding them open.
+    & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Compatibility.ps1" -Install $pkg.InstallLocation -Family $pkg.PackageFamilyName
+    if ($LASTEXITCODE) { throw 'Compatibility inspection' }
     if ($build -eq '1449') {
         $sources = Join-Path $pkg.InstallLocation 'Sources\BlinkView-source.zip'
         if ((Get-FileHash -LiteralPath $sources).Hash -cne [IO.File]::ReadAllText("$work\source.sha256")) { throw 'Installed source mismatch' }
