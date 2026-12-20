@@ -12,6 +12,12 @@ jobs:
   lab:
     if: github.repository_id == '1502487875' && github.ref == 'refs/heads/codex/msix-lab-1449'
     runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [fresh, upgrade]
+    env:
+      BV_LAB_MODE: ${{ matrix.profile }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803

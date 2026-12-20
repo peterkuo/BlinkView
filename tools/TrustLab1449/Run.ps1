@@ -18,13 +18,15 @@ $exe = @(Get-ChildItem "$work\base" -Filter BlinkView.exe -Recurse)
 if ($exe.Count -ne 1 -or (Get-FileHash $exe[0].FullName).Hash -cne 'BC2C58584996948563B43FDB88FDFFFC375574AFDFB3C390D85049444B050DAA') { throw 'Unexpected EXE' }
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /platform:x64 /r:System.Drawing.dll /r:System.IO.Compression.dll "/out:$work\Probe.exe" "$PSScriptRoot\Probe.cs"
 if ($LASTEXITCODE) { throw 'Compile' }
-foreach ($kind in 'jpg','png','cbz','pdf') {
-    & "$work\Probe.exe" $kind $exe[0].FullName
-    if ($LASTEXITCODE) { throw "Portable $kind failed" }
+if (!$fresh) {
+    foreach ($kind in 'jpg','png','cbz','pdf') {
+        & "$work\Probe.exe" $kind $exe[0].FullName
+        if ($LASTEXITCODE) { throw "Portable $kind failed" }
+    }
+    & "$work\Probe.exe" scope portable $exe[0].FullName
+    Get-Content "$work\portable.result"
+    if ($LASTEXITCODE) { throw 'Portable catalog' }
 }
-& "$work\Probe.exe" scope portable $exe[0].FullName
-Get-Content "$work\portable.result"
-if ($LASTEXITCODE) { throw 'Portable catalog' }
 $sdk = "$work\sdk.nupkg"
 curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o $sdk 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg'
 if ($LASTEXITCODE) { throw 'Download SDK' }
@@ -37,9 +39,11 @@ function New-VerifiedMsix([string]$build,[string]$digest) {
     Copy-Item -LiteralPath $meta.UnsignedPackage -Destination "$work\$build.msix"
 }
 $sha48 = 'F5BA24EE8A41E7922D6D09CF92D18EB331507D98895C413187EE4C044AD00229'
-Get-VerifiedPortable '1448' $sha48
-Expand-Archive -LiteralPath "$work\1448.zip" -DestinationPath "$work\old"
-New-VerifiedMsix 1448 $sha48
+if (!$fresh) {
+    Get-VerifiedPortable '1448' $sha48
+    Expand-Archive -LiteralPath "$work\1448.zip" -DestinationPath "$work\old"
+    New-VerifiedMsix 1448 $sha48
+}
 New-VerifiedMsix 1449 $sha49
 & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
 if ($LASTEXITCODE) { throw 'AppX test failed' }

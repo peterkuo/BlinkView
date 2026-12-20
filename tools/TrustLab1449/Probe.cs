@@ -70,12 +70,12 @@ public sealed class AppCheck : MarshalByRefObject {
         var prefs=assembly.GetType("BlinkView.Settings",true);
         object settings=prefs.GetMethod("Read").Invoke(null,null);
         int width=(int)prefs.GetField("WindowWidth").GetValue(settings);
-        bool packaged=phase!="portable";
+        bool packaged=phase!="portable" && phase!="after";
         if(width!=(packaged?814:788)) throw new Exception("Unexpected settings width "+width);
         foreach(string id in new[]{"pdf-text","photo-info","detail-view","pdf-colors","pdf-fonts","google-translate"})
             if(!(bool)plugs.GetMethod("Installed").Invoke(null,new object[]{id})) throw new Exception("Missing "+id);
         bool enabled=(bool)plugs.GetMethod("Enabled",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{"detail-view"});
-        if(enabled!=(phase=="set" || phase=="portable")) throw new Exception("Unexpected plugin state "+phase+" enabled="+enabled);
+        if(phase!="after" && enabled!=(phase=="set" || phase=="portable")) throw new Exception("Unexpected plugin state "+phase+" enabled="+enabled);
         if(packaged && phase=="set") {
             if((bool)shell.GetMethod("IsContextMenuInstalled").Invoke(null,null) ||
                (bool)shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)) throw new Exception("Unexpected existing registration");
@@ -194,12 +194,14 @@ class Probe {
             } else if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
                        Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID")!="1502487875") return 2;
             if(args[0]=="scope") {
+                if (args.Length==3 && args[1]!="portable" && args[1]!="after") return 2;
+                if (args.Length==4 && args[1]!="set" && args[1]!="read") return 2;
                 string output=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,args[1]+".result");
                 try {
                     uint len=1024;
                     var nameBuf=new StringBuilder((int)len);
                     int status=GetPackageFullName(Process.GetCurrentProcess().Handle,ref len,nameBuf);
-                    if(args[1]=="portable"?status!=15700:status!=0 || nameBuf.ToString()!=args[3])
+                    if(args.Length==3?status!=15700:status!=0 || nameBuf.ToString()!=args[3])
                         throw new Exception("Wrong diagnostic identity "+status);
                     var dom=AppDomain.CreateDomain("check",null,new AppDomainSetup{ApplicationBase=Path.GetDirectoryName(args[2])});
                     var app=(AppCheck)dom.CreateInstanceFromAndUnwrap(Assembly.GetExecutingAssembly().Location,typeof(AppCheck).FullName);
