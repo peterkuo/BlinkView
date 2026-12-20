@@ -41,10 +41,11 @@ foreach ($key in $portableFiles.Keys) {
         ++$shared
     }
 }
-if ($shared -ne 159 -or $sourceFiles.Count -ne 472) {
-    throw "Expected 159 common files and 472 source files. Found $shared and $($sourceFiles.Count)."
+$expected = if ($Candidate) {477} else {472}
+if ($shared -ne 159 -or $sourceFiles.Count -ne $expected) {
+    throw "Expected 159 common files and $expected source files. Found $shared and $($sourceFiles.Count)."
 }
-Write-Host "PASS 1449 source=472 identical=$shared portableRootFiles=$($portableFiles.Count)"
+Write-Host "PASS 1449 source=$expected identical=$shared portableRootFiles=$($portableFiles.Count)"
 
 $build = Join-Path $Work 'src'
 $app = Join-Path $build 'BlinkView'

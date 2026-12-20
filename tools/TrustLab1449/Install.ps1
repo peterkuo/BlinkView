@@ -12,13 +12,13 @@ function Report-LabState([string]$phase) {
     if ($phase -eq 'initial' -and ($context -or $reg -or $disabled -or $active)) { throw 'Pre-existing state' }
 }
 Report-LabState 'initial'
-$aliasPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\BlinkViewLab1449.exe"
+$aliasPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\BlinkViewStore.exe"
 if (Test-Path $aliasPath) { throw 'Alias conflict' }
-function Get-LabHandlerCount([string]$family) {
+function Get-LabHandlerCount([string]$family,[string]$extension='.png') {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $type = [Windows.ApplicationModel.AppInfo,Windows.ApplicationModel,ContentType=WindowsRuntime]
     $list = [System.Collections.Generic.IReadOnlyList[int]].GetGenericTypeDefinition().MakeGenericType($type)
-    $async = [Windows.System.Launcher,Windows.System,ContentType=WindowsRuntime]::FindFileHandlersAsync('.png')
+    $async = [Windows.System.Launcher,Windows.System,ContentType=WindowsRuntime]::FindFileHandlersAsync($extension)
     $convert = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
         $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
     } | Select-Object -First 1
@@ -70,6 +70,15 @@ function Test-Installed([string]$build) {
         $handlers = Get-LabHandlerCount $pkg.PackageFamilyName
         Write-Host "P3 alias launched $build, system PNG handlers for package=$handlers"
         if ($handlers -ne 1) { throw 'PNG not discoverable' }
+        $xml=Get-AppxPackageManifest -Package $pkg.PackageFullName
+        $formats=$xml.SelectNodes("//*[local-name()='SupportedFileTypes']/*[local-name()='FileType']")
+        if ($formats.Count -ne 32 -or (Get-LabHandlerCount $pkg.PackageFamilyName '.zip') -ne 0) { throw 'Association count or ZIP' }
+        foreach ($type in $formats) {
+            if ((Get-LabHandlerCount $pkg.PackageFamilyName $type.InnerText) -ne 1) { throw "File activation $($type.InnerText)" }
+        }
+        if (!$xml.SelectSingleNode("//*[local-name()='StartupTask' and @Enabled='false']")) { throw 'Missing opt-in task' }
+        Write-Host 'PASS 32 registered types without ZIP, startup task off'
+        & "$PSScriptRoot\..\StoreEverything1449\Test.ps1" -AliasPath $aliasPath -Exe $bin -Family $pkg.PackageFamilyName -Version $build
     }
     $phases = if (!$upgrade) { 'set','read' } elseif ($build -eq '1448') { 'set' } else { 'read' }
     foreach ($phase in $phases) {
@@ -80,8 +89,12 @@ function Test-Installed([string]$build) {
         $line = Get-Content -LiteralPath $result -Raw
         Write-Host $line
         if ($line -notlike "PASS context $phase *") { throw "Package diagnostic $phase" }
+        if ($line -notmatch 'contextMenu=True registration=True stale=False helper=True helperAfterStop=False') { throw 'Missing stable integration' }
         if ($line -notmatch 'raw=[0-9A-F]{64}$') { throw 'RAW result missing' }
         if (!$fresh -and ($line -split 'raw=')[-1] -cne ((Get-Content "$work\portable.result" -Raw) -split 'raw=')[-1]) { throw 'RAW bytes differ' }
+    }
+    if ($env:BV_LAB_MODE -eq 'fresh' -or $upgrade) {
+        & "$PSScriptRoot\..\StoreShell1449\Test.ps1" -OutputDir "$work\shell-build" -PackageName $name
     }
 }
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=BlinkView Local Preflight' -KeyUsage DigitalSignature -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}') -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddHours(3)

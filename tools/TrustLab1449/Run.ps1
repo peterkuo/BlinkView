@@ -34,40 +34,54 @@ $sdk = "$work\sdk.nupkg"
 curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o $sdk 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg'
 if ($LASTEXITCODE) { throw 'Download SDK' }
 $tools = "$PSScriptRoot/../MsixPreflight"
-if ($upgrade) {
-    # A separate lab-only template. Never modify the baseline package.
+& "$PSScriptRoot/Candidate.ps1"
+function New-LabTemplate {
     $tools = (New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/tools/TrustLabExtensions").FullName
     Copy-Item "$PSScriptRoot/../MsixPreflight/Check.ps1" -Destination $tools
     $xml = Get-Content "$PSScriptRoot/../MsixPreflight/AppxManifest.template.xml" -Raw
+    $xml = $xml.Replace('<Package xmlns=', '<Package xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4" xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5" IgnorableNamespaces="com desktop4 desktop5" xmlns=')
+    $fragment = [xml](Get-Content -LiteralPath "$work/candidate-source/tools/StoreShell1449/Extensions.xml" -Raw)
+    $verbs = $fragment.DocumentElement.InnerXml
+    $asm = [Reflection.Assembly]::LoadFrom("$work/candidate/BlinkView/BlinkView.exe")
+    $list = $asm.GetType('BlinkView.WindowsIntegration').GetField('DefaultFormats','Static,NonPublic').GetValue($null)
+    if ($list.Count -ne 32 -or $list -contains '.zip' -or ($list|Where-Object {$_ -notmatch '^\.[a-z0-9]+$'})) { throw 'Invalid association list' }
+    $formats = ($list | ForEach-Object { "<uap:FileType>$_</uap:FileType>" }) -join ''
     $extensions = @'
       <Extensions xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
                   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10">
         <uap3:Extension Category="windows.appExecutionAlias" EntryPoint="Windows.FullTrustApplication" Executable="BlinkView\BlinkView.exe">
           <uap3:AppExecutionAlias>
-            <desktop:ExecutionAlias Alias="BlinkViewLab1449.exe"/>
+            <desktop:ExecutionAlias Alias="BlinkViewStore.exe"/>
           </uap3:AppExecutionAlias>
         </uap3:Extension>
         <uap:Extension Category="windows.fileTypeAssociation">
-          <uap:FileTypeAssociation Name="blinkviewlabpng">
-            <uap:SupportedFileTypes><uap:FileType>.png</uap:FileType></uap:SupportedFileTypes>
+          <uap:FileTypeAssociation Name="blinkviewfiles">
+            <uap:SupportedFileTypes>FORMATS</uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
+        <desktop:Extension Category="windows.startupTask" Executable="BlinkView\ExplorerShortcut.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="BlinkViewExplorerShortcut" Enabled="false" DisplayName="BlinkView Ctrl+Q" />
+        </desktop:Extension>
+        SHELL
       </Extensions>
     </Application>
 '@
+    $extensions = $extensions.Replace('FORMATS',$formats).Replace('SHELL',$verbs)
     $xml.Replace('    </Application>',$extensions) | Set-Content "$tools/AppxManifest.template.xml" -Encoding utf8NoBOM
+    return $tools
 }
-& "$PSScriptRoot/Candidate.ps1"
+$tools = New-LabTemplate
+$shellHash = (Get-FileHash "$work/shell-build/BlinkViewShell.dll").Hash
 $digest = (Get-FileHash "$work/candidate.zip").Hash
 $srcDigest = (Get-FileHash "$work/candidate-source.zip").Hash
 [IO.File]::WriteAllText("$work/source.sha256",$srcDigest)
 # Both installation versions contain the exact same 1449 lab build. Only MSIX version changes.
 function New-VerifiedMsix([string]$build) {
-    & "$tools/Check.ps1" -SdkPackage $sdk -PortableZip "$work\candidate.zip" -PortableSha256 $digest -Build 1449 -WrapperBuild $build -KeepRun -AccompanySource "$work/candidate-source.zip" -SourceSha256 $srcDigest
+    & "$tools/Check.ps1" -SdkPackage $sdk -PortableZip "$work\candidate.zip" -PortableSha256 $digest -Build 1449 -WrapperBuild $build -KeepRun -AccompanySource "$work/candidate-source.zip" -SourceSha256 $srcDigest -ShellSha256 $shellHash
     $reports = @(Get-ChildItem "$env:GITHUB_WORKSPACE/tmp/results/msix-$build-*/summary.json")
     if ($reports.Count -ne 1) { throw "No unique preflight $build" }
     $meta = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
-    if ($meta.PortableFilesMatched -ne 180 -or !$meta.BlocksMatched -or $meta.SourceSHA256 -ne $digest) { throw 'Preflight failed' }
+    if ($meta.PortableFilesMatched -ne 181 -or !$meta.BlocksMatched -or $meta.SourceSHA256 -ne $digest) { throw 'Preflight failed' }
     Copy-Item -LiteralPath $meta.UnsignedPackage -Destination "$work\$build.msix"
 }
 if ($upgrade) { New-VerifiedMsix 1448 }

@@ -37,7 +37,9 @@ namespace BlinkView {
         }
 
         // 1. HKCU Context Menu (Files & Folders)
+        static string MenuFlag { get { return Path.Combine(PackagePaths.DataRoot,"ExplorerMenu.enabled"); } }
         public static bool IsContextMenuInstalled() {
+            if (PackagePaths.IsPackaged) return File.Exists(MenuFlag);
             try {
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Directory\shell\BlinkView\command"))
                     return k != null && k.GetValue("") != null;
@@ -45,6 +47,15 @@ namespace BlinkView {
         }
 
         public static void SetContextMenu(bool install) {
+            if (PackagePaths.IsPackaged) {
+                // The packaged COM class is registered by the OS. Its GetState checks this per-user opt-in.
+                if (install) {
+                    Directory.CreateDirectory(PackagePaths.DataRoot);
+                    using (File.Open(MenuFlag,FileMode.OpenOrCreate,FileAccess.Write,FileShare.Read)) { }
+                } else File.Delete(MenuFlag);
+                NotifyShell();
+                return;
+            }
             string exe = ExePath;
             if (install) {
                 WriteShellVerb(@"Software\Classes\Directory\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟"), exe, "\"%1\"");
@@ -81,23 +92,30 @@ namespace BlinkView {
 
         // 2. HKCU Default Photo Viewer Registration (Zero Admin)
         const string RegisteredName = "BlinkView";
-        internal const string DefaultAppsUri = "ms-settings:defaultapps?registeredAppUser=" + RegisteredName;
+        static string AppId { get { return PackagePaths.FamilyName+"!BlinkView"; } }
+        internal static string DefaultAppsUri {
+            get { return PackagePaths.IsPackaged ? "ms-settings:defaultapps?registeredAUMID="+Uri.EscapeDataString(AppId)
+                : "ms-settings:defaultapps?registeredAppUser=" + RegisteredName; }
+        }
+        const int AssocAppId = 21;
         const int AssocExecutable = 2, AssocNoTruncate = 0x20, AssocVerify = 0x40;
 
         [DllImport("shlwapi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
         static extern int AssocQueryStringW(int flags, int key, string association, string verb, StringBuilder result, ref int length);
 
-        static string DefaultExecutable(string extension) {
+        static string AssociationValue(string extension,int key) {
             // Let the shell resolve the effective default verb, including Open With
             // choices that use Applications\BlinkView.exe instead of our ProgIDs.
             int length = 512;
             var path = new StringBuilder(length);
-            int hr = AssocQueryStringW(AssocNoTruncate | AssocVerify, AssocExecutable, extension, null, path, ref length);
+            int flags=AssocNoTruncate | (key==AssocExecutable?AssocVerify:0);
+            int hr = AssocQueryStringW(flags, key, extension, null, path, ref length);
             if (hr == unchecked((int)0x80004003) && length > path.Capacity && length <= 32768) {
                 path = new StringBuilder(length);
-                hr = AssocQueryStringW(AssocNoTruncate | AssocVerify, AssocExecutable, extension, null, path, ref length);
+                hr = AssocQueryStringW(flags, key, extension, null, path, ref length);
             }
             if (hr == unchecked((int)0x80070483)) return null; // ERROR_NO_ASSOCIATION
+            if (key==AssocAppId && (hr==unchecked((int)0x80004005)||hr==unchecked((int)0x80070002))) return null;
             Marshal.ThrowExceptionForHR(hr);
             return path.ToString();
         }
@@ -117,9 +135,23 @@ namespace BlinkView {
                 StringComparison.OrdinalIgnoreCase)).Select(ext => ext.Substring(1).ToUpperInvariant()).ToArray();
         }
 
-        public static string[] GetDefaultFormats() { return ResolveDefaults(DefaultExecutable); }
+        public static string[] GetDefaultFormats() {
+            if(PackagePaths.IsPackaged) return DefaultFormats.Where(ext=>String.Equals(
+                AssociationValue(ext,AssocAppId),AppId,StringComparison.OrdinalIgnoreCase))
+                .Select(ext=>ext.Substring(1).ToUpperInvariant()).ToArray();
+            return ResolveDefaults(ext=>{
+                string exe=AssociationValue(ext,AssocExecutable);
+                // Do not claim the Store app just because it has the same file name.
+                if(String.Equals(Path.GetFileName(exe),"BlinkView.exe",StringComparison.OrdinalIgnoreCase)) {
+                    string id=AssociationValue(ext,AssocAppId);
+                    if(id!=null&&id.EndsWith("!BlinkView",StringComparison.OrdinalIgnoreCase))return null;
+                }
+                return exe;
+            });
+        }
 
         public static bool IsDefaultAppRegistered() {
+            if (PackagePaths.IsPackaged) return true; // Installed and removed with the package.
             try {
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications"))
                     return k != null && k.GetValue(RegisteredName) != null;
@@ -138,6 +170,7 @@ namespace BlinkView {
         }
 
         public static void RegisterDefaultApp() {
+            if (PackagePaths.IsPackaged) return;
             string exe = ExePath;
             RegisterProgId("BlinkView.Image", "BlinkView Image", exe);
             RegisterProgId("BlinkView.Archive", "BlinkView Comic Archive", exe);
@@ -182,6 +215,7 @@ namespace BlinkView {
         }
 
         public static bool IsAnyPathStale() {
+            if (PackagePaths.IsPackaged) return false;
             if (IsContextMenuInstalled() && !CommandContainsPath(@"Software\Classes\Directory\shell\BlinkView\command", "", ExePath)) return true;
             if (IsDefaultAppRegistered() && (!CommandContainsPath(@"Software\Classes\BlinkView.Image\shell\open\command", "", ExePath) || !CommandContainsPath(@"Software\Classes\BlinkView.Archive\shell\open\command", "", ExePath))) return true;
             if (IsExplorerShortcutAutoStart() && !CommandContainsPath(@"Software\Microsoft\Windows\CurrentVersion\Run", "BlinkViewExplorerShortcut", ExplorerShortcutExePath)) return true;
@@ -189,12 +223,14 @@ namespace BlinkView {
         }
 
         public static void RefreshRegisteredPaths() {
+            if (PackagePaths.IsPackaged) return;
             if (IsContextMenuInstalled()) SetContextMenu(true);
             if (IsDefaultAppRegistered()) RegisterDefaultApp();
             if (IsExplorerShortcutAutoStart()) SetExplorerShortcutAutoStart(true);
         }
 
         public static void UnregisterDefaultApp() {
+            if (PackagePaths.IsPackaged) return;
             try {
                 using (var reg = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", true))
                     if (reg != null) reg.DeleteValue(RegisteredName, false);
@@ -224,6 +260,18 @@ namespace BlinkView {
             }
         }
 
+        public static bool OwnsRunningShortcut() {
+            using(var self=Process.GetCurrentProcess()) {
+                bool match=false;
+                foreach(var p in Process.GetProcessesByName("ExplorerShortcut")) {
+                    using(p) try {
+                        if(p.SessionId==self.SessionId && String.Equals(p.MainModule.FileName,ExplorerShortcutExePath,
+                            StringComparison.OrdinalIgnoreCase))match=true;
+                    } catch(InvalidOperationException) { } catch(System.ComponentModel.Win32Exception) { }
+                }
+                return match;
+            }
+        }
         public static void StartExplorerShortcut() {
             string path = ExplorerShortcutExePath;
             if (!File.Exists(path)) throw new FileNotFoundException(I18n.T("找不到 ExplorerShortcut.exe"), path);
@@ -251,6 +299,7 @@ namespace BlinkView {
         const string RunValueName = "BlinkViewExplorerShortcut";
 
         public static bool IsExplorerShortcutAutoStart() {
+            if (PackagePaths.IsPackaged) return false; // The Store UI delegates this choice to Startup Apps.
             try {
                 using (var k = Registry.CurrentUser.OpenSubKey(RunKeyPath))
                     return k != null && k.GetValue(RunValueName) != null;
@@ -258,6 +307,7 @@ namespace BlinkView {
         }
 
         public static void SetExplorerShortcutAutoStart(bool enable) {
+            if (PackagePaths.IsPackaged) return;
             using (var k = Registry.CurrentUser.OpenSubKey(RunKeyPath, true)) {
                 if (k == null) return;
                 if (enable) {
@@ -271,8 +321,15 @@ namespace BlinkView {
         }
 
         // 4. Everything Integration
+        internal static string EverythingTarget {
+            get {
+                if(!PackagePaths.IsPackaged)return ExePath;
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Microsoft","WindowsApps","BlinkViewStore.exe");
+            }
+        }
         public static string EverythingCommand() {
-            return "$exec(\"" + ExePath + "\" \"%1\")";
+            return "$exec(\"" + EverythingTarget + "\" \"%1\")";
         }
 
         public static bool IsEverythingRunning() {
@@ -302,6 +359,9 @@ namespace BlinkView {
         }
 
         public static string ApplyToEverythingIni() {
+            // New backup files can be virtualized separately from the existing external INI.
+            // In the Store build offer only the version-stable command and manual setup.
+            if (PackagePaths.IsPackaged) throw new NotSupportedException();
             if (IsEverythingRunning())
                 throw new InvalidOperationException(I18n.T("偵測到 Everything 正在執行中。因為 Everything 關閉時會覆寫設定檔，請先從系統匣「結束」Everything 後再按一次。"));
             bool is15;

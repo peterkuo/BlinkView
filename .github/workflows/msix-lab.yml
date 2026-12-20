@@ -6,6 +6,8 @@ on:
       - .github/workflows/msix-lab.yml
       - tools/TrustLab1449/**
       - tools/StoreRebuild1449/**
+      - tools/StoreShell1449/**
+      - tools/StoreEverything1449/**
       - BlinkView/**
       - tools/MsixPreflight/**
 permissions:

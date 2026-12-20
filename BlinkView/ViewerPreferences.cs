@@ -500,7 +500,8 @@ namespace BlinkView {
    var defaultsRow=new WrapPanel();
    var defaultAppBtn=new Button {Name="ConfigureDefaults",Content=I18n.T("設定預設開啟格式…"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,6)};
    var unregisterBtn=new Button {Content=I18n.T("移除預設程式註冊"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,0,6)};
-   defaultsRow.Children.Add(defaultAppBtn);defaultsRow.Children.Add(unregisterBtn);
+   defaultsRow.Children.Add(defaultAppBtn);
+   if(!PackagePaths.IsPackaged)defaultsRow.Children.Add(unregisterBtn);
    pages[8].Children.Add(defaultsRow);
    label(pages[8],"在 Windows 選擇格式，返回後清單會自動更新。");
    var integrationStatus=new TextBlock {TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8),Foreground=Foreground};
@@ -513,7 +514,7 @@ namespace BlinkView {
    var ctxRow=new WrapPanel(); pages[8].Children.Add(ctxRow);
    var ctxToggleBtn=new Button {Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,6)};
    ctxRow.Children.Add(ctxToggleBtn);
-   label(pages[8],"Windows 11 的右鍵選單項目位於「顯示其他選項」。");
+   if(!PackagePaths.IsPackaged)label(pages[8],"Windows 11 的右鍵選單項目位於「顯示其他選項」。");
 
    label(pages[8],"檔案總管 Ctrl + Q 快捷鍵");
    var ctrlQStatus=new TextBlock {TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,6),Foreground=Foreground};
@@ -522,6 +523,15 @@ namespace BlinkView {
    var ctrlQToggleBtn=new Button {Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,6)};
    ctrlQRow.Children.Add(ctrlQToggleBtn);
    var ctrlQAutoStart=checkbox(pages[8],"開機自動啟動檔案總管 Ctrl + Q 快捷鍵（HKCU Run）",WindowsIntegration.IsExplorerShortcutAutoStart());
+   if(PackagePaths.IsPackaged) {
+    ctrlQAutoStart.Visibility=Visibility.Collapsed;
+    var startup=new Button {Content=I18n.T("在 Windows 管理 Ctrl+Q 的開機啟動…"),Padding=new Thickness(12,6,12,6)};
+    startup.Click+=delegate {
+     try {System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:startupapps"){UseShellExecute=true});}
+     catch(Exception ex){MessageBox.Show(dialog,ex.Message,I18n.T("開機啟動設定失敗"));}
+    };
+    ctrlQRow.Children.Add(startup);
+   }
 
    label(pages[8],"Everything 快速鍵整合（在 Everything 選取資料夾或圖片直接開啟）");
    var evLinks=new WrapPanel {Margin=new Thickness(0,0,0,2)};
@@ -534,7 +544,8 @@ namespace BlinkView {
    var evRow=new WrapPanel {Margin=new Thickness(0,0,0,8)}; pages[8].Children.Add(evRow);
    var evCopyBtn=new Button {Content=I18n.T("複製 Everything 開啟指令"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,6)};
    var evApplyBtn=new Button {Content=I18n.T("寫入 Everything 1.5a（需先關閉 Everything）"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,0,6)};
-   evRow.Children.Add(evCopyBtn); evRow.Children.Add(evApplyBtn);
+   evRow.Children.Add(evCopyBtn);
+   if(!PackagePaths.IsPackaged)evRow.Children.Add(evApplyBtn);
    label(pages[8],"手動設定方式（Everything 1.5a）：開啟「工具 → 選項 → 進階」將 custom_open_command01 設為上方指令，再到「鍵盤」為 File | Custom Open 1 綁定 Ctrl+Q（結果清單）。");
 
    // A return from Settings supersedes any shell query still in flight.
@@ -565,7 +576,16 @@ namespace BlinkView {
     ctxToggleBtn.Content=ctxOn?I18n.T("移除右鍵選單"):I18n.T("一鍵加入右鍵選單");
     unregisterBtn.IsEnabled=regOn;
     bool qRun=WindowsIntegration.IsExplorerShortcutRunning();
+    bool foreign=qRun&&!WindowsIntegration.OwnsRunningShortcut();
     ctrlQStatus.Text=I18n.T("目前狀態：")+(qRun?I18n.T("執行中（通知區常駐）"):I18n.T("未啟動"));
+    if(foreign)ctrlQStatus.Text=I18n.T("其他版本的 Ctrl+Q 工具正在執行。");
+    ctrlQToggleBtn.IsEnabled=!foreign;
+    if(PackagePaths.IsPackaged) {
+     bool alias=File.Exists(WindowsIntegration.EverythingTarget);
+     evCopyBtn.IsEnabled=alias;
+     evCmdBox.Text=alias?WindowsIntegration.EverythingCommand():I18n.T("請先在 Windows 開啟 BlinkView 的應用程式執行別名。");
+     evCmdBox.ToolTip=I18n.T("Windows 的應用程式執行別名可能已停用或被占用。請先確認 BlinkView 的設定。");
+    }
     ctrlQToggleBtn.Content=qRun?I18n.T("停止 Ctrl + Q 工具"):I18n.T("立即啟動 Ctrl + Q 工具");
     staleRow.Visibility=WindowsIntegration.IsAnyPathStale()?Visibility.Visible:Visibility.Collapsed;
     refreshDefaults();

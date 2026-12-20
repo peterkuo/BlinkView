@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -252,7 +253,124 @@ namespace BlinkView {
             catch(Exception ex) { MessageBox.Show(owner,ex.Message,I18n.T("無法開啟網頁")); }
         }
 
+        static string PackageViewerFolder() {
+            if(!PackagePaths.IsPackaged)throw new InvalidOperationException();
+            // Anchor to the assembly even if the process has a different host or working directory.
+            return Path.GetDirectoryName(typeof(Viewer).Assembly.Location);
+        }
+
+        internal static string ReadPackageNotices() {
+            return File.ReadAllText(Path.Combine(PackageViewerFolder(),"THIRD-PARTY.md"),System.Text.Encoding.UTF8);
+        }
+
+        static void ShowPackageNotices(Window owner) {
+            string folder=PackageViewerFolder();
+            string notices=ReadPackageNotices();
+            var dialog=new Window {
+                Owner=owner,Title=I18n.T("第三方授權 (THIRD-PARTY.md)"),Width=810,Height=620,
+                MaxWidth=SystemParameters.WorkArea.Width,MaxHeight=SystemParameters.WorkArea.Height,
+                Background=owner.Background,WindowStartupLocation=WindowStartupLocation.CenterOwner
+            };
+            var panel=new DockPanel { Margin=new Thickness(14) };
+            var files=new ComboBox { Margin=new Thickness(0,0,0,10) };
+            files.Items.Add("THIRD-PARTY.md");
+            files.Items.Add("LICENSE.txt");
+            foreach(string area in new[]{"licenses","native/pdfium"}) {
+                string root=Path.Combine(folder,area);
+                if(!Directory.Exists(root))continue;
+                foreach(string path in Directory.GetFiles(root,"*",SearchOption.AllDirectories)) {
+                    string name=Path.GetFileName(path);
+                    string ext=Path.GetExtension(path).ToLowerInvariant();
+                    if(ext==".txt" || ext==".md" || ext==".ijg" || name=="COPYRIGHT" ||
+                       name=="LICENSE" || name.StartsWith("LICENSE.",StringComparison.OrdinalIgnoreCase))
+                        files.Items.Add(path.Substring(folder.Length+1));
+                }
+            }
+            files.SelectedIndex=0;
+            DockPanel.SetDock(files,Dock.Top);
+            panel.Children.Add(files);
+            var close=new Button { Content=I18n.T("關閉（Esc）"),IsCancel=true,Padding=new Thickness(16,6,16,6),
+                HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,10,0,0) };
+            DockPanel.SetDock(close,Dock.Bottom);
+            panel.Children.Add(close);
+            // Plain text only. Never launch a registered file handler or interpret markup.
+            var text=new TextBox { Text=notices,IsReadOnly=true,IsUndoEnabled=false,TextWrapping=TextWrapping.Wrap,
+                VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(10),FontSize=14 };
+            panel.Children.Add(text);
+            files.SelectionChanged+=delegate {
+                if(files.SelectedIndex<0)return;
+                try {
+                    text.Text=files.SelectedIndex==0?notices:File.ReadAllText(Path.Combine(folder,(string)files.SelectedItem),System.Text.Encoding.UTF8);
+                    text.Select(0,0);
+                    text.ScrollToHome();
+                } catch(Exception ex) { text.Text=I18n.T("無法讀取")+Environment.NewLine+ex.Message; }
+            };
+            int copyRequest=0;
+            CommandManager.AddPreviewExecutedHandler(text,async delegate(object sender,ExecutedRoutedEventArgs e) {
+                if(e.Command!=ApplicationCommands.Copy)return;
+                e.Handled=true;
+                string selected=text.SelectedText;
+                if(selected.Length==0)return;
+                int request=++copyRequest;
+                var handle=new System.Windows.Interop.WindowInteropHelper(dialog).Handle;
+                var error=await WriteInspectorClipboardAsync(()=>ClipboardText.Write(handle,selected),()=>dialog.IsVisible && request==copyRequest);
+                if(error!=null && dialog.IsVisible && request==copyRequest)
+                    MessageBox.Show(dialog,error.HResult==ClipboardText.CannotOpen?I18n.T("目前無法開啟剪貼簿，請稍後再試。"):I18n.T("複製失敗"));
+            });
+            dialog.Content=panel;
+            dialog.Loaded+=delegate { text.Focus(); };
+            dialog.ShowDialog();
+        }
+
+        internal static void SavePackageSource(string destination) {
+            string folder=Path.Combine(Directory.GetParent(PackageViewerFolder()).FullName,"Sources");
+            string source=Path.Combine(folder,"BlinkView-source.zip");
+            if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0 ||
+               (File.GetAttributes(source)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+            if(!String.Equals(Path.GetExtension(destination),".zip",StringComparison.OrdinalIgnoreCase))
+                throw new IOException(I18n.F("請選擇可儲存的格式：{0}","ZIP"));
+            // null means a new destination only. A racing file is never replaced.
+            AtomicOutput.Write(new[]{source},destination,null,output=>{
+                using(var input=File.OpenRead(source)) {
+                    if(input.Length==0)throw new InvalidDataException();
+                    input.CopyTo(output);
+                }
+            },System.Threading.CancellationToken.None);
+        }
+
+        static Button PackageSourceButton(Window owner) {
+            string title=I18n.T("另存此版本的原始碼…");
+            var button=new Button {Content=title,Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,6)};
+            button.Click+=async delegate {
+                var picker=new Microsoft.Win32.SaveFileDialog {
+                    Title=title,FileName="BlinkView-v"+AppVersion.Display+"-source.zip",
+                    Filter="ZIP (*.zip)|*.zip",DefaultExt=".zip",AddExtension=true,CheckPathExists=true,OverwritePrompt=false
+                };
+                picker.FileOk+=delegate(object sender,System.ComponentModel.CancelEventArgs e) {
+                    if(!String.Equals(Path.GetExtension(picker.FileName),".zip",StringComparison.OrdinalIgnoreCase)) {
+                        e.Cancel=true;
+                        MessageBox.Show(owner,I18n.F("請選擇可儲存的格式：{0}","ZIP"),title);
+                    } else if(File.Exists(picker.FileName) || Directory.Exists(picker.FileName)) {
+                        e.Cancel=true;
+                        MessageBox.Show(owner,I18n.T("請另選檔名以保留原檔。"),title);
+                    }
+                };
+                if(picker.ShowDialog(owner)!=true)return;
+                string path=picker.FileName;
+                button.IsEnabled=false;
+                button.Content=I18n.T("正在另存檔案…");
+                try {
+                    await System.Threading.Tasks.Task.Run(()=>SavePackageSource(path));
+                    if(owner.IsVisible)MessageBox.Show(owner,I18n.F("已另存至：{0}",path),title);
+                } catch(Exception ex) {
+                    if(owner.IsVisible)MessageBox.Show(owner,ex.Message,I18n.T("儲存失敗"));
+                } finally { button.Content=title;button.IsEnabled=true; }
+            };
+            return button;
+        }
+
         void ShowAbout() {
+            bool packaged=PackagePaths.IsPackaged;
             var bgBrush=new SolidColorBrush(Color.FromRgb(22,25,32));
             var fgBrush=new SolidColorBrush(Color.FromRgb(234,238,245));
             var subBrush=new SolidColorBrush(Color.FromRgb(165,175,190));
@@ -265,7 +383,9 @@ namespace BlinkView {
             };
             var root=new StackPanel { Margin=new Thickness(24,20,24,20) };
             root.Children.Add(new TextBlock { Text=I18n.AppName+" v"+AppVersion.Display,FontSize=22,FontWeight=FontWeights.Bold,Foreground=accentBrush });
-            root.Children.Add(new TextBlock { Text="by TaiOne · "+I18n.T("極速 Windows 64-bit 看圖軟體 · 開源免費（MIT）"),FontSize=13,Foreground=subBrush,Margin=new Thickness(0,4,0,14) });
+            root.Children.Add(new TextBlock { Text="by TaiOne · "+(packaged?
+                I18n.T("程式碼採 MIT 授權。品牌和第三方元件各有其授權條款。"):I18n.T("極速 Windows 64-bit 看圖軟體 · 開源免費（MIT）")),
+                TextWrapping=TextWrapping.Wrap,FontSize=13,Foreground=subBrush,Margin=new Thickness(0,4,0,14) });
             root.Children.Add(new TextBlock {
                 Text=I18n.T("為「快」與順手的看圖、挑圖工作流而生——翻頁秒開、多圖並排、中鍵放大檢視，也歡迎你直接用 AI 魔改成最合你手感的專屬版本。"),
                 TextWrapping=TextWrapping.Wrap,FontSize=13,LineHeight=21,Margin=new Thickness(0,0,0,10)
@@ -291,6 +411,12 @@ namespace BlinkView {
             }
             var tpBtn=new Button { Content=I18n.T("第三方授權 (THIRD-PARTY.md)"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,6) };
             tpBtn.Click+=delegate {
+                if(packaged) {
+                    try { ShowPackageNotices(dialog); }
+                    catch(FileNotFoundException) { MessageBox.Show(dialog,I18n.T("找不到 THIRD-PARTY.md。")); }
+                    catch(Exception ex) { MessageBox.Show(dialog,ex.Message,I18n.T("無法讀取")); }
+                    return;
+                }
                 string tp=System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"THIRD-PARTY.md");
                 if(System.IO.File.Exists(tp)) {
                     try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tp) { UseShellExecute=true }); }
@@ -298,11 +424,15 @@ namespace BlinkView {
                 } else MessageBox.Show(dialog,I18n.T("找不到 THIRD-PARTY.md。"));
             };
             linkRow.Children.Add(tpBtn);
+            if(packaged)linkRow.Children.Add(PackageSourceButton(dialog));
             root.Children.Add(linkRow);
             var closeBtn=new Button { Content=I18n.T("關閉（Esc）"),IsCancel=true,Padding=new Thickness(18,6,18,6),HorizontalAlignment=HorizontalAlignment.Right };
             closeBtn.Click+=delegate { dialog.Close(); };
             root.Children.Add(closeBtn);
-            dialog.Content=root;
+            if(packaged) {
+                dialog.MaxHeight=SystemParameters.WorkArea.Height;
+                dialog.Content=new ScrollViewer {VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=root};
+            } else dialog.Content=root;
             dialog.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) { if(e.Key==Key.Escape) { dialog.Close(); e.Handled=true; } };
             dialog.ShowDialog();
         }

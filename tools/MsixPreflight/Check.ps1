@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$PortableSha256,
     [Parameter(Mandatory)][ValidateSet('1448','1449')][string]$Build,
     [string]$AccompanySource,
+    [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ShellSha256,
     [ValidateSet('1448','1449')][string]$WrapperBuild,
     [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$SourceSha256,
     [switch]$KeepRun
@@ -79,7 +80,11 @@ try {
         try { $ref.Add($key,(Get-FileHash -InputStream $stream -Algorithm SHA256).Hash) }
         finally { $stream.Dispose() }
     }
-    if ($ref.Count -ne 180) { throw 'Expected a verified 1448 or 1449 public Portable archive.' }
+    if ($ShellSha256) {
+        if (!$AccompanySource -or $ref.Count -ne 181 -or $ref['BlinkView\BlinkViewShell.dll'] -cne $ShellSha256) {
+            throw 'Unexpected candidate shell DLL'
+        }
+    } elseif ($ref.Count -ne 180) { throw 'Expected a verified 1448 or 1449 public Portable archive.' }
     [IO.Compression.ZipFileExtensions]::ExtractToDirectory($zip,$stage)
 } finally { $zip.Dispose() }
 if ($AccompanySource) {

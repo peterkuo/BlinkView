@@ -105,13 +105,32 @@ public sealed class AppCheck : MarshalByRefObject {
         if(entries.Length!=1||entries[0]!=expected)throw new Exception("Vault crossed package boundary");
         if(packaged && phase=="set") {
             if((bool)shell.GetMethod("IsContextMenuInstalled").Invoke(null,null) ||
-               (bool)shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)) throw new Exception("Unexpected existing registration");
+               !(bool)shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)) throw new Exception("Wrong initial registration");
             // In the disposable VM only. Neither changes UserChoice nor enables login startup.
             shell.GetMethod("SetContextMenu").Invoke(null,new object[]{true});
             shell.GetMethod("RegisterDefaultApp").Invoke(null,null);
         }
         string integration="";
         if(packaged) {
+            const BindingFlags internalStatic=BindingFlags.Static|BindingFlags.NonPublic;
+            var family=(string)paths.GetProperty("FamilyName",internalStatic).GetValue(null,null);
+            var uri=(string)shell.GetProperty("DefaultAppsUri",internalStatic).GetValue(null,null);
+            if(Uri.UnescapeDataString(uri)!="ms-settings:defaultapps?registeredAUMID="+family+"!BlinkView")throw new Exception("Wrong default selector "+uri);
+            var formats=(string[])shell.GetMethod("GetDefaultFormats").Invoke(null,null);
+            if(formats.Length!=0)throw new Exception("Unexpected defaults on new VM");
+            var viewer=assembly.GetType("BlinkView.Viewer",true);
+            string notice=(string)viewer.GetMethod("ReadPackageNotices",internalStatic).Invoke(null,null);
+            if(notice!=File.ReadAllText(Path.Combine(root,"THIRD-PARTY.md")))throw new Exception("Notice mismatch");
+            string export=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".zip");
+            var save=viewer.GetMethod("SavePackageSource",internalStatic);
+            save.Invoke(null,new object[]{export});
+            try {save.Invoke(null,new object[]{export});throw new Exception("Unexpected overwrite");}
+            catch(TargetInvocationException ex) {if(!(ex.InnerException is IOException))throw;}
+            using(var sha=System.Security.Cryptography.SHA256.Create()) {
+                var digest=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(export))).Replace("-","");
+                if(digest!=File.ReadAllText(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),"source.sha256")))
+                    throw new Exception("Wrong source exported");
+            }
             integration=" contextMenu="+shell.GetMethod("IsContextMenuInstalled").Invoke(null,null)+
                 " registration="+shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)+
                 " stale="+shell.GetMethod("IsAnyPathStale").Invoke(null,null);
@@ -128,8 +147,9 @@ public sealed class AppCheck : MarshalByRefObject {
             plugs.GetMethod("SaveEnabledChanges").Invoke(null,new object[]{change});
         }
         string cmd=(string)shell.GetMethod("EverythingCommand").Invoke(null,null);
-        if(!cmd.Contains(assembly.Location)) throw new Exception("Unexpected Everything command");
-        return "PASS context "+phase+" catalog=6 vault=isolated width="+width+" detailEnabled="+enabled+integration+" commandUsesAbsoluteExe=True raw="+Raw(assembly.Location);
+        if(packaged?!cmd.EndsWith("\\Microsoft\\WindowsApps\\BlinkViewStore.exe\" \"%1\")",StringComparison.OrdinalIgnoreCase):!cmd.Contains(assembly.Location))
+            throw new Exception("Unexpected Everything command "+cmd);
+        return "PASS context "+phase+" catalog=6 vault=isolated width="+width+" detailEnabled="+enabled+integration+" alias="+packaged+" raw="+Raw(assembly.Location);
     }
 }
 

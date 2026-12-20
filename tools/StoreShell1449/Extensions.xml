@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merge children under Application/Extensions. Declare the prefixes on
+     Package too, including in its IgnorableNamespaces. Each verb is opt-in. -->
+<Extensions xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+            xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+            xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+            xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5">
+  <com:Extension Category="windows.comServer">
+    <com:ComServer>
+      <com:SurrogateServer DisplayName="BlinkView">
+        <com:Class Id="01a29237-edfc-7fd9-8731-9c4c875b0d19" Path="BlinkView\BlinkViewShell.dll" ThreadingModel="STA" />
+        <com:Class Id="01a29237-ee1b-7876-bf50-dd624203d04d" Path="BlinkView\BlinkViewShell.dll" ThreadingModel="STA" />
+      </com:SurrogateServer>
+    </com:ComServer>
+  </com:Extension>
+  <desktop4:Extension Category="windows.fileExplorerContextMenus">
+    <desktop4:FileExplorerContextMenus>
+      <desktop5:ItemType Type="*">
+        <desktop5:Verb Id="BlinkViewFile" Clsid="01a29237-edfc-7fd9-8731-9c4c875b0d19" />
+      </desktop5:ItemType>
+      <desktop5:ItemType Type="Directory">
+        <desktop5:Verb Id="BlinkViewFolder" Clsid="01a29237-edfc-7fd9-8731-9c4c875b0d19" />
+      </desktop5:ItemType>
+      <desktop5:ItemType Type="Directory\Background">
+        <desktop5:Verb Id="BlinkViewBackground" Clsid="01a29237-ee1b-7876-bf50-dd624203d04d" />
+      </desktop5:ItemType>
+    </desktop4:FileExplorerContextMenus>
+  </desktop4:Extension>
+</Extensions>
