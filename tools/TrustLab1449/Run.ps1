@@ -20,3 +20,17 @@ if ($exe.Count -ne 1 -or (Get-FileHash $exe[0].FullName).Hash -cne 'BC2C58584996
 if ($LASTEXITCODE) { throw 'Compile' }
 & "$work\Probe.exe" $exe[0].FullName
 if ($LASTEXITCODE) { throw 'Portable baseline failed' }
+$sdk = "$work\sdk.nupkg"
+curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o $sdk 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg'
+if ($LASTEXITCODE) { throw 'Download SDK' }
+function New-VerifiedMsix([string]$build,[string]$digest) {
+    & "$PSScriptRoot/../MsixPreflight/Check.ps1" -SdkPackage $sdk -PortableZip "$work\$build.zip" -PortableSha256 $digest -Build $build -KeepRun
+    $reports = @(Get-ChildItem "$env:GITHUB_WORKSPACE/tmp/results/msix-$build-*/summary.json")
+    if ($reports.Count -ne 1) { throw "No unique preflight $build" }
+    $meta = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
+    if ($meta.PortableFilesMatched -ne 180 -or !$meta.BlocksMatched -or $meta.SourceSHA256 -ne $digest) { throw 'Preflight failed' }
+    Copy-Item -LiteralPath $meta.UnsignedPackage -Destination "$work\$build.msix"
+}
+New-VerifiedMsix 1449 $sha49
+& "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
+if ($LASTEXITCODE) { throw 'AppX test failed' }
