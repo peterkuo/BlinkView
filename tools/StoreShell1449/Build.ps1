@@ -29,11 +29,11 @@ try {
     if (!$cl.StartsWith("$vs\VC\Tools\MSVC\",[StringComparison]::OrdinalIgnoreCase) -or $cl -notmatch '\\Hostx64\\x64\\cl\.exe$') {
         throw "Wrong compiler $cl"
     }
-    $common = @('/nologo','/std:c++17','/permissive-','/EHsc','/W4','/utf-8','/O2','/MT','/Zc:__cplusplus',
+    $common = @('/nologo','/std:c++20','/permissive-','/EHsc','/W4','/utf-8','/O2','/MT','/Zc:__cplusplus',
                 '/DUNICODE','/D_UNICODE','/D_WIN32_WINNT=0x0A00','/guard:cf')
     $link = @('/link','/GUARD:CF','/DYNAMICBASE','/NXCOMPAT','/CETCOMPAT','/Brepro',
               'ole32.lib','shell32.lib','shlwapi.lib','uuid.lib','windowsapp.lib','user32.lib')
-    & $cl @common /LD "$PSScriptRoot\BlinkViewShell.cpp" @link /OUT:BlinkViewShell.dll
+    & $cl @common /LD "$PSScriptRoot\BlinkViewShell.cpp" @link /EXPORT:DllCanUnloadNow /EXPORT:DllGetClassObject /OUT:BlinkViewShell.dll
     if ($LASTEXITCODE -ne 0) { throw 'Building BlinkViewShell.dll failed.' }
     & $cl @common "$PSScriptRoot\ShellProbe.cpp" @link /OUT:ShellProbe.exe
     if ($LASTEXITCODE -ne 0) { throw 'Building ShellProbe.exe failed.' }

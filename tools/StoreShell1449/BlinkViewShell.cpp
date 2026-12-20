@@ -178,12 +178,12 @@ public:
 };
 }
 
-extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() {
+STDAPI DllCanUnloadNow() {
     if (winrt::get_module_lock()) return S_FALSE;
     winrt::clear_factory_cache();
     return S_OK;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID id, REFIID iid, void** out) {
+STDAPI DllGetClassObject(REFCLSID id, REFIID iid, void** out) {
     if (!out) return E_POINTER;
     *out=nullptr;
     if (id!=bv::Selection && id!=bv::Background) return CLASS_E_CLASSNOTAVAILABLE;
