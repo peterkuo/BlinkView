@@ -55,7 +55,8 @@ function Test-Command([string]$Mode,[string[]]$Files,[string]$Pixels) {
     }
     $app = $apps[0]
     $expected = '--explorer -- "' + ($Files -join '" "') + '"'
-    if (!$app.CommandLine.EndsWith($expected,[StringComparison]::OrdinalIgnoreCase)) {
+    # The activation manager can append whitespace after the last quoted argument.
+    if (!$app.CommandLine.TrimEnd().EndsWith($expected,[StringComparison]::OrdinalIgnoreCase)) {
         throw "Unexpected argument list $($app.CommandLine), expected $expected"
     }
     & $client verify $app.ProcessId $package.PackageFullName

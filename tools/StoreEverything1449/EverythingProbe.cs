@@ -16,6 +16,7 @@ static class EverythingProbe {
     const int Command=0x111, CustomOpen1=41512, FileExit=40013;
     const int ListCount=0x1004, SelectedCount=0x1032;
     delegate bool Visit(IntPtr hwnd,IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visit visit,IntPtr state);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent,Visit visit,IntPtr state);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder name,int count);
     [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
@@ -25,6 +26,10 @@ static class EverythingProbe {
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Rectangle r);
     [DllImport("user32.dll",SetLastError=true)]
     static extern IntPtr SendMessageTimeout(IntPtr h,int msg,IntPtr w,IntPtr l,uint flags,uint timeout,out IntPtr result);
+    [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",ExactSpelling=true,CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern IntPtr ReadTextTimeout(IntPtr h,int msg,IntPtr length,StringBuilder text,uint flags,uint timeout,out IntPtr result);
+    [DllImport("user32.dll",SetLastError=true)]
+    static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
     static extern int GetPackageFullName(IntPtr handle,ref uint size,StringBuilder name);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
@@ -45,6 +50,39 @@ static class EverythingProbe {
         if(SendMessageTimeout(h,msg,new IntPtr(id),IntPtr.Zero,2,5000,out result)==IntPtr.Zero)
             throw new IOException("Everything message failed: "+msg+"/"+id+" error="+Marshal.GetLastWin32Error());
         return result.ToInt32();
+    }
+    static void PostCommand(Process p,IntPtr main,int id) {
+        if(!Owns(p,main)||!ClassName(main).StartsWith("EVERYTHING_",StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Unexpected Everything command target");
+        if(!PostMessage(main,Command,new IntPtr(id),IntPtr.Zero))
+            throw new IOException("Cannot queue Everything command "+id+" error="+Marshal.GetLastWin32Error());
+        Console.WriteLine("Queued WM_COMMAND {0} on Everything PID={1} HWND={2}",id,p.Id,main);
+    }
+    // Only inspect the generated lab instance. Cross-process GetWindowText
+    // cannot read control text; bound WM_GETTEXT even on a blocked UI thread.
+    static string Caption(Process p,IntPtr h) {
+        if(!Owns(p,h))return "<gone>";
+        var s=new StringBuilder(512);
+        IntPtr result;
+        if(ReadTextTimeout(h,0x000D,new IntPtr(s.Capacity),s,2,200,out result)==IntPtr.Zero)
+            return "<unavailable "+Marshal.GetLastWin32Error()+">";
+        return s.ToString().Replace('\r',' ').Replace('\n',' ');
+    }
+    static void ReportWindows(Process p,IntPtr main) {
+        if(p.HasExited){Console.WriteLine("Everything exited with {0}",p.ExitCode);return;}
+        int remaining=16;
+        EnumWindows(delegate(IntPtr h,IntPtr unused) {
+            if(!Owns(p,h)||!IsWindowVisible(h))return true;
+            Console.WriteLine("Everything window PID={0} HWND={1} class={2} title={3}",p.Id,h,ClassName(h),Caption(p,h));
+            if(h!=main)EnumChildWindows(h,delegate(IntPtr child,IntPtr ignored) {
+                if(!Owns(p,child)||!IsWindowVisible(child))return true;
+                string cls=ClassName(child);
+                if(cls=="Static"||cls=="Button"||cls=="SysLink")
+                    Console.WriteLine("Everything dialog {0} id={1} text={2}",cls,GetDlgCtrlID(child),Caption(p,child));
+                return --remaining>0;
+            },IntPtr.Zero);
+            return --remaining>0;
+        },IntPtr.Zero);
     }
 
     static IntPtr SelectResult(Process p) {
@@ -180,14 +218,17 @@ static class EverythingProbe {
                 "show_setup_wizard=0","check_for_updates_on_startup=0","file_custom_open_1_keys=8529",
                 "custom_open_command01=$exec(\""+args[0]+"\" \"%1\")"},encoding);
             string cmd="-instance BV"+Guid.NewGuid().ToString("N").Substring(0,12)+
-                " -config \""+ini+"\" -no-auto-index -read-only -no-db -filelist \""+efu+"\" -select-top-result";
+                " -config \""+ini+"\" -no-auto-index -read-only -no-db -filelist \""+efu+"\" -select-top-result -focus-results";
             var start=new ProcessStartInfo(Path.Combine(dir,"Everything.exe"),cmd){UseShellExecute=false,WorkingDirectory=dir};
             using(var everything=Process.Start(start)) {
                 IntPtr main=IntPtr.Zero;
+                bool verified=false;
                 try {
                     main=SelectResult(everything);
                     if(Process.GetProcessesByName("BlinkView").Length!=0)throw new IOException("Viewer already running");
-                    Send(everything,main,Command,CustomOpen1);
+                    // The command can enter a nested dialog/message loop. Its
+                    // return is not the success signal: verify the actual app.
+                    PostCommand(everything,main,CustomOpen1);
                     using(var viewer=WaitForViewer(args[1],args[3])) {
                         try {WaitForImage(viewer,file);}
                         finally {
@@ -197,13 +238,16 @@ static class EverythingProbe {
                                 throw new IOException("Unclean viewer exit");
                         }
                     }
+                    verified=true;
                 } finally {
-                    try {if(Owns(everything,main))Send(everything,main,Command,FileExit);}
-                    finally {
-                        if(!everything.WaitForExit(5000)) {
-                            everything.Kill();
-                            throw new IOException("Everything did not exit on request");
-                        }
+                    if(!verified)ReportWindows(everything,main);
+                    if(Owns(everything,main))PostCommand(everything,main,FileExit);
+                    if(!everything.WaitForExit(5000)) {
+                        if(verified)ReportWindows(everything,main);
+                        everything.Kill();
+                        everything.WaitForExit(5000);
+                        if(verified)throw new IOException("Everything did not exit on request");
+                        Console.WriteLine("Stopped the failed Everything lab process after timeout");
                     }
                 }
             }
