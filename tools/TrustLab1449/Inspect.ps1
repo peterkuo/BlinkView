@@ -23,6 +23,12 @@ foreach ($rel in $archives.Keys) {
         try {
             while ($null -ne ($entry=$tar.GetNextEntry())) {
                 $members++
+                # git archive includes a PAX global metadata record (commit id).
+                # Identify it by the parsed type, not by a spoofable file name.
+                if ($entry -is [System.Formats.Tar.PaxGlobalExtendedAttributesTarEntry]) {
+                    if ($null -ne $entry.DataStream) {throw 'Unexpected global PAX data stream'}
+                    continue
+                }
                 if ($entry.EntryType -eq 'Directory') {continue}
                 if ($entry.EntryType -notin 'RegularFile','V7RegularFile') {throw "Review special member $($entry.Name)"}
                 $files++
