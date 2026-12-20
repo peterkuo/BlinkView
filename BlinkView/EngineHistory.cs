@@ -24,9 +24,9 @@ namespace BlinkView {
                 ThreadPool.QueueUserWorkItem(delegate {
                     try {
                         if(Settings.Temporary)return;
-                        string root=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                        if(String.IsNullOrEmpty(root))return;
-                        string path=Path.Combine(root,"BlinkView","engines-"+Fingerprint()+".txt");
+                        string root=PackagePaths.DataRoot;
+                        if(!Path.IsPathRooted(root))return;
+                        string path=Path.Combine(root,"engines-"+Fingerprint()+".txt");
                         restore(Read(path));
                         file=path;
                         Schedule();

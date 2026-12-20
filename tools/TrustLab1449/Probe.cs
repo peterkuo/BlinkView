@@ -75,7 +75,34 @@ public sealed class AppCheck : MarshalByRefObject {
         foreach(string id in new[]{"pdf-text","photo-info","detail-view","pdf-colors","pdf-fonts","google-translate"})
             if(!(bool)plugs.GetMethod("Installed").Invoke(null,new object[]{id})) throw new Exception("Missing "+id);
         bool enabled=(bool)plugs.GetMethod("Enabled",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{"detail-view"});
-        if(phase!="after" && enabled!=(phase=="set" || phase=="portable")) throw new Exception("Unexpected plugin state "+phase+" enabled="+enabled);
+        if(enabled!=(phase!="read")) throw new Exception("Unexpected plugin state "+phase+" enabled="+enabled);
+        var paths=assembly.GetType("BlinkView.PackagePaths",false);
+        if(packaged && paths==null)throw new Exception("Missing path gate");
+        if(paths!=null) {
+            Func<string,string> get=k=>(string)paths.GetProperty(k,BindingFlags.NonPublic|BindingFlags.Static).GetValue(null,null);
+            var family=get("FamilyName");
+            if(packaged!=(family.Length!=0))throw new Exception("Identity mismatch");
+            if(packaged) {
+                string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Packages",family);
+                if(get("Scope")!="."+family||get("SettingsRoot")!=get("DataRoot")||
+                   !String.Equals(get("DataRoot"),Path.Combine(prefix,"LocalCache","BlinkView"),StringComparison.OrdinalIgnoreCase)||
+                   !String.Equals(get("TempRoot").TrimEnd('\\'),Path.Combine(prefix,"TempState"),StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Path mismatch "+get("DataRoot")+" "+get("TempRoot"));
+                string marker=(string)assembly.GetType("BlinkView.WindowPeer",true).GetField("Marker",BindingFlags.NonPublic|BindingFlags.Static).GetValue(null);
+                if(!marker.EndsWith("."+family,StringComparison.Ordinal))throw new Exception("Peer namespace");
+            } else if(get("Scope")!=""||get("SettingsRoot")!=root)throw new Exception("Portable scope changed");
+        }
+        var vaultType=assembly.GetType("BlinkView.PasswordVault",true);
+        var vault=vaultType.GetMethod("WindowsVault").Invoke(null,null);
+        object[] state={false,null};
+        string[] entries=(string[])vaultType.GetMethod("EditCommon").Invoke(vault,state);
+        string expected=packaged?"synthetic-store":"synthetic-portable";
+        if(phase=="set"||phase=="portable"||(!packaged&&entries.Length==0&&Environment.GetEnvironmentVariable("BV_LAB_MODE")=="fresh")) {
+            if(entries.Length!=0)throw new Exception("Vault inherited another copy");
+            vaultType.GetMethod("SetCommon").Invoke(vault,new object[]{new[]{expected},true,state[1]});
+            entries=(string[])vaultType.GetMethod("EditCommon").Invoke(vault,state);
+        }
+        if(entries.Length!=1||entries[0]!=expected)throw new Exception("Vault crossed package boundary");
         if(packaged && phase=="set") {
             if((bool)shell.GetMethod("IsContextMenuInstalled").Invoke(null,null) ||
                (bool)shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)) throw new Exception("Unexpected existing registration");
@@ -102,7 +129,7 @@ public sealed class AppCheck : MarshalByRefObject {
         }
         string cmd=(string)shell.GetMethod("EverythingCommand").Invoke(null,null);
         if(!cmd.Contains(assembly.Location)) throw new Exception("Unexpected Everything command");
-        return "PASS context "+phase+" catalog=6 width="+width+" detailEnabled="+enabled+integration+" commandUsesAbsoluteExe=True raw="+Raw(assembly.Location);
+        return "PASS context "+phase+" catalog=6 vault=isolated width="+width+" detailEnabled="+enabled+integration+" commandUsesAbsoluteExe=True raw="+Raw(assembly.Location);
     }
 }
 

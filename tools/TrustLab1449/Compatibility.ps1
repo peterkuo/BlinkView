@@ -10,6 +10,7 @@ $possible = @("$env:LOCALAPPDATA\BlinkView\BlinkView.ini")
 $possible += @(Get-ChildItem -LiteralPath "$env:LOCALAPPDATA\Packages\$Family" -Filter BlinkView.ini -File -Recurse -Force | ForEach-Object FullName)
 $found = @($possible | Where-Object { (Test-Path -LiteralPath $_) -and (Select-String -LiteralPath $_ -Pattern '^WindowWidth=814$') })
 if ($found.Count -ne 1) { throw "Expected one MSIX settings file, found $($found.Count)" }
+if ($found[0] -ne "$env:LOCALAPPDATA\Packages\$Family\LocalCache\BlinkView\BlinkView.ini") { throw 'Unscoped MSIX settings' }
 Write-Host ('PASS P2 MSIX INI ' + $found[0].Substring($env:LOCALAPPDATA.Length))
 foreach ($id in 'pdf-colors','pdf-text','pdf-fonts','google-translate','detail-view','photo-info') {
     $dir = "$mounted\plugins\$id"

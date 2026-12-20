@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$PortableSha256,
     [Parameter(Mandatory)][ValidateSet('1448','1449')][string]$Build,
     [string]$AccompanySource,
+    [ValidateSet('1448','1449')][string]$WrapperBuild,
     [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$SourceSha256,
     [switch]$KeepRun
 )
@@ -19,7 +20,9 @@ foreach ($parent in 'tmp','tmp/results') {
     if (!(Test-Path -LiteralPath $folder)) { $null = New-Item -ItemType Directory -Path $folder }
     Assert-ReleaseTestPath $folder
 }
-$id = "msix-$Build-" + [guid]::NewGuid().ToString('N')
+if (!$WrapperBuild) { $WrapperBuild = $Build }
+if ($WrapperBuild -ne $Build -and !$AccompanySource) { throw 'Wrapper variation only for source delivery lab' }
+$id = "msix-$WrapperBuild-" + [guid]::NewGuid().ToString('N')
 $results = (New-Item -ItemType Directory -Path "$root/tmp/results/$id").FullName
 $work = (New-Item -ItemType Directory -Path "$root/tmp/$id").FullName
 $tools = (New-Item -ItemType Directory -Path "$work/sdk").FullName
@@ -115,7 +118,7 @@ try {
         finally { $bitmap.Dispose() }
     }
 } finally { $icon.Dispose(); $png.Dispose() }
-$manifest = (Get-Content -LiteralPath "$PSScriptRoot/AppxManifest.template.xml" -Raw).Replace('1.0.BUILD.0',"1.0.$Build.0")
+$manifest = (Get-Content -LiteralPath "$PSScriptRoot/AppxManifest.template.xml" -Raw).Replace('1.0.BUILD.0',"1.0.$WrapperBuild.0")
 [IO.File]::WriteAllText("$stage/AppxManifest.xml",$manifest)
 
 # No /nv or /l. Require MakeAppx semantic validation. Never execute any payload.
@@ -179,7 +182,7 @@ foreach ($item in $map.BlockMap.File) {
 $identity = $manifestOut.Package.Identity
 $app = $manifestOut.Package.Applications.Application
 if ($identity.Name -cne 'BlinkView.LocalPreflight' -or $identity.Publisher -cne 'CN=BlinkView Local Preflight' -or
-    $identity.ProcessorArchitecture -cne 'x64' -or $identity.Version -cne "1.0.$Build.0" -or
+    $identity.ProcessorArchitecture -cne 'x64' -or $identity.Version -cne "1.0.$WrapperBuild.0" -or
     $app.Executable -cne 'BlinkView\BlinkView.exe' -or $app.RuntimeBehavior -cne 'packagedClassicApp' -or
     $app.TrustLevel -cne 'mediumIL' -or $manifestOut.Package.Capabilities.Capability.Name -cne 'runFullTrust' -or
     (Test-Path -LiteralPath "$unpack/AppxSignature.p7x")) { throw 'Unexpected package identity, signature or entry point' }

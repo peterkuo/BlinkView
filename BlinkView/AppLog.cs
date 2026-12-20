@@ -1,19 +1,73 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace BlinkView {
+    // The MSIX filesystem view can include Portable's existing AppData files.
+    // Ask Windows for the package's own folders instead of relying on redirection.
+    internal static class PackagePaths {
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+        static extern int GetCurrentPackageFamilyName(ref uint length, StringBuilder family);
+
+        static readonly Lazy<string> family = new Lazy<string>(ReadFamily);
+        static readonly Lazy<string> cache = new Lazy<string>(()=>Path.Combine(AppFolder("LocalCacheFolder"),"BlinkView"));
+        static readonly Lazy<string> temp = new Lazy<string>(()=>AppFolder("TemporaryFolder"));
+
+        static string ReadFamily() {
+            const int NoPackage=15700, InsufficientBuffer=122;
+            uint length=0;
+            int status;
+            try {status=GetCurrentPackageFamilyName(ref length,null);}
+            catch(EntryPointNotFoundException) {
+                // Package identity is not available before Windows 8.
+                if(Environment.OSVersion.Version < new Version(6,2))return "";
+                throw;
+            }
+            if(status==NoPackage)return "";
+            if(status!=InsufficientBuffer)throw new System.ComponentModel.Win32Exception(status);
+            var value=new StringBuilder(checked((int)length));
+            status=GetCurrentPackageFamilyName(ref length,value);
+            if(status!=0)throw new System.ComponentModel.Win32Exception(status);
+            if(value.Length==0)throw new InvalidDataException();
+            return value.ToString();
+        }
+
+        // Keep the ordinary .NET Framework build independent of the Windows SDK.
+        // Never fall back to Portable on an identity or storage error.
+        static string AppFolder(string property) {
+            var type=Type.GetType("Windows.Storage.ApplicationData, Windows.Storage, ContentType=WindowsRuntime",true);
+            var current=type.GetProperty("Current").GetValue(null,null);
+            var info=type.GetProperty(property);
+            var folder=info.GetValue(current,null);
+            string path=(string)info.PropertyType.GetProperty("Path").GetValue(folder,null);
+            if(String.IsNullOrEmpty(path)||!Path.IsPathRooted(path))throw new InvalidDataException();
+            return path;
+        }
+
+        internal static string FamilyName {get{return family.Value;}}
+        internal static bool IsPackaged {get{return FamilyName.Length!=0;}}
+        internal static string Scope {get{return IsPackaged?"."+FamilyName:"";}}
+        internal static string DataRoot {
+            get {return IsPackaged?cache.Value:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlinkView");}
+        }
+        internal static string TempRoot {get{return IsPackaged?temp.Value:Path.GetTempPath();}}
+        internal static string SettingsRoot {get{return IsPackaged?DataRoot:AppDomain.CurrentDomain.BaseDirectory;}}
+
+        internal static void Initialize() {
+            if(!IsPackaged)return;
+            Directory.CreateDirectory(DataRoot);
+            Directory.CreateDirectory(TempRoot);
+        }
+    }
+
     static class AppLog {
         const long MaxBytes = 512L * 1024;
         static readonly object gate = new object();
 
         public static string LogDirectory {
-            get {
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "BlinkView");
-            }
+            get {return PackagePaths.DataRoot;}
         }
 
         public static string LogPath {

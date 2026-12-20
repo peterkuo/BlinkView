@@ -137,7 +137,7 @@ namespace BlinkView {
             lock(iccGate) {
                 ColorContext ctx;
                 if(iccCache.TryGetValue(key,out ctx))return ctx;
-                string path=Path.Combine(Path.GetTempPath(),"BlinkView-icc-"+key+".icc");
+                string path=Path.Combine(PackagePaths.TempRoot,"BlinkView-icc-"+key+".icc");
                 if(!File.Exists(path))File.WriteAllBytes(path,iccBytes);
                 ctx=new ColorContext(new Uri(path));
                 iccCache[key]=ctx;

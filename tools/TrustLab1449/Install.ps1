@@ -41,7 +41,7 @@ function Test-Installed([string]$build) {
     $pkg = Get-AppxPackage -Name $name
     if ($pkg.Version -ne "1.0.$build.0" -or $pkg.Status -ne 'Ok' -or $pkg.Publisher -ne $cert.Subject) { throw "Wrong package $build" }
     $bin = "$($pkg.InstallLocation)\BlinkView\BlinkView.exe"
-    $source = if ($build -eq '1448') { 'old' } else { 'base' }
+    $source = 'candidate'
     if ((Get-FileHash $bin).Hash -ne (Get-FileHash "$work\$source\BlinkView\BlinkView.exe").Hash) { throw 'Installed EXE differs' }
     Write-Host "PASS installed $build, exact EXE"
     $formats = if (!$upgrade) { 'jpg','png','cbz','pdf' } elseif ($build -eq '1448') { 'jpg' } else { 'png','cbz','pdf','jpg' }
@@ -59,7 +59,7 @@ function Test-Installed([string]$build) {
             $sampleDir = "$env:RUNNER_TEMP\RawInput49"
             & "$suite\GetSamples.ps1" -Work $sampleDir
             Expand-Archive -LiteralPath $sources -DestinationPath "$work\extracted"
-            & "$suite\Rebuild.ps1" -Source "$work\extracted" -Portable "$($pkg.InstallLocation)\BlinkView" -Work "$env:RUNNER_TEMP\Rebuild49" -Samples $sampleDir
+            & "$suite\Rebuild.ps1" -Source "$work\extracted" -Portable "$($pkg.InstallLocation)\BlinkView" -Work "$env:RUNNER_TEMP\Rebuild49" -Samples $sampleDir -Candidate
         }
     }
     [IO.File]::WriteAllText("$work\vm-scope.txt", "$env:COMPUTERNAME|$($pkg.PackageFullName)|$bin")
@@ -112,6 +112,8 @@ try {
     Write-Host 'PASS lab package and certificate entries absent'
 }
 Report-LabState 'removed'
+if ((Test-Path "$env:LOCALAPPDATA\Packages\$($new.PackageFamilyName)\LocalCache\BlinkView\BlinkView.ini") -or
+    (Test-Path "$env:LOCALAPPDATA\BlinkView\BlinkView.plugins.ini")) { throw 'Store data survived removal or escaped into Portable' }
 if ($upgrade) {
     if ((Test-Path $aliasPath) -or (Get-LabHandlerCount $new.PackageFamilyName)) { throw 'Alias or association remains' }
     Write-Host 'PASS P3 lab alias and PNG handler removed'
@@ -125,3 +127,8 @@ if ($LASTEXITCODE) { throw 'Portable did not survive removal' }
 & "$work\Probe.exe" scope after "$work\base\BlinkView\BlinkView.exe"
 Get-Content "$work\after.result"
 if ($LASTEXITCODE) { throw 'Portable recheck failed' }
+& "$work\Probe.exe" jpg "$work\candidate\BlinkView\BlinkView.exe"
+if ($LASTEXITCODE) { throw 'Candidate used outside the package' }
+& "$work\Probe.exe" scope after "$work\candidate\BlinkView\BlinkView.exe"
+Get-Content "$work\after.result"
+if ($LASTEXITCODE) { throw 'Candidate Portable settings' }

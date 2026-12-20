@@ -57,25 +57,20 @@ if ($upgrade) {
 '@
     $xml.Replace('    </Application>',$extensions) | Set-Content "$tools/AppxManifest.template.xml" -Encoding utf8NoBOM
 }
-function New-VerifiedMsix([string]$build,[string]$digest) {
-    $extra = @{}
-    if ($build -eq '1449') {
-        $extra = @{AccompanySource="$work/source.zip"; SourceSha256=$srcDigest}
-        [IO.File]::WriteAllText("$work/source.sha256",$srcDigest)
-    }
-    & "$tools/Check.ps1" -SdkPackage $sdk -PortableZip "$work\$build.zip" -PortableSha256 $digest -Build $build -KeepRun @extra
+& "$PSScriptRoot/Candidate.ps1"
+$digest = (Get-FileHash "$work/candidate.zip").Hash
+$srcDigest = (Get-FileHash "$work/candidate-source.zip").Hash
+[IO.File]::WriteAllText("$work/source.sha256",$srcDigest)
+# Both installation versions contain the exact same 1449 lab build. Only MSIX version changes.
+function New-VerifiedMsix([string]$build) {
+    & "$tools/Check.ps1" -SdkPackage $sdk -PortableZip "$work\candidate.zip" -PortableSha256 $digest -Build 1449 -WrapperBuild $build -KeepRun -AccompanySource "$work/candidate-source.zip" -SourceSha256 $srcDigest
     $reports = @(Get-ChildItem "$env:GITHUB_WORKSPACE/tmp/results/msix-$build-*/summary.json")
     if ($reports.Count -ne 1) { throw "No unique preflight $build" }
     $meta = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
     if ($meta.PortableFilesMatched -ne 180 -or !$meta.BlocksMatched -or $meta.SourceSHA256 -ne $digest) { throw 'Preflight failed' }
     Copy-Item -LiteralPath $meta.UnsignedPackage -Destination "$work\$build.msix"
 }
-$sha48 = 'F5BA24EE8A41E7922D6D09CF92D18EB331507D98895C413187EE4C044AD00229'
-if ($upgrade) {
-    Get-VerifiedPortable '1448' $sha48
-    Expand-Archive -LiteralPath "$work\1448.zip" -DestinationPath "$work\old"
-    New-VerifiedMsix 1448 $sha48
-}
-New-VerifiedMsix 1449 $sha49
+if ($upgrade) { New-VerifiedMsix 1448 }
+New-VerifiedMsix 1449
 & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
 if ($LASTEXITCODE) { throw 'AppX test failed' }

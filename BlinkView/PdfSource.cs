@@ -924,7 +924,7 @@ namespace BlinkView {
 
   static void EnsureRoot() {
    if(root!=null) return;
-   string parent=Path.GetTempPath();
+   string parent=PackagePaths.TempRoot;
    foreach(string old in Directory.GetDirectories(parent,"BlinkView-Pdf-*")) {
     try {
      using(var f=new FileStream(Path.Combine(old,"owner.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {}

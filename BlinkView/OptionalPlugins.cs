@@ -14,7 +14,7 @@ namespace BlinkView {
         static readonly HashSet<string> disabledAtStartup;
         static OptionalPlugins() {disabledAtStartup=ReadDisabled();}
 
-        static string PortableSettings {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,SettingsFile);}}
+        static string PortableSettings {get{return Path.Combine(PackagePaths.SettingsRoot,SettingsFile);}}
         static string UserSettings {get{return Path.Combine(AppLog.LogDirectory,SettingsFile);}}
 
         public static HashSet<string> ReadDisabled() {
@@ -42,8 +42,8 @@ namespace BlinkView {
             try {
                 Settings.WriteIniAtomic(PortableSettings,lines);
                 return;
-            } catch(IOException) {if(File.Exists(PortableSettings))throw;}
-            catch(UnauthorizedAccessException) {if(File.Exists(PortableSettings))throw;}
+            } catch(IOException) {if(PackagePaths.IsPackaged||File.Exists(PortableSettings))throw;}
+            catch(UnauthorizedAccessException) {if(PackagePaths.IsPackaged||File.Exists(PortableSettings))throw;}
             Settings.WriteIniAtomic(UserSettings,lines);
         }
 

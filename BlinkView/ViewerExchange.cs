@@ -81,7 +81,7 @@ namespace BlinkView {
      } else {
       Picture pic;
       using(var scope=new ArchiveScope(true,System.Threading.CancellationToken.None)) pic=Decoder.Read(path,0);
-      string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlinkView");
+      string dir=PackagePaths.DataRoot;
       Directory.CreateDirectory(dir);
       string outFile=Path.Combine(dir,"wallpaper.png");
       string tmpFile=outFile+".tmp";

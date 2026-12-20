@@ -73,7 +73,13 @@ namespace BlinkView {
                 args=new[]{"--new-window"}.Concat(args.Skip(1)).ToArray();
             Settings.Temporary=args.Contains("--safe-settings");if(Settings.Temporary) args=args.Where(a=>a!="--safe-settings").Concat(new[]{"--new-window"}).ToArray();
             LaunchRequest request;try {request=LaunchRequest.Parse(args,Environment.CurrentDirectory);}catch(Exception ex) {MessageBox.Show(ex.Message,"BlinkView 開啟參數");return 2;}
-            using(var startup=new Mutex(false,"Local\\BlinkView48.Start."+Environment.UserName)) {
+            try {PackagePaths.Initialize();}
+            catch(Exception ex) {
+                I18n.Load("auto");
+                MessageBox.Show(I18n.T("無法開啟資料夾")+Environment.NewLine+ex.GetBaseException().Message,I18n.AppName);
+                return 2;
+            }
+            using(var startup=new Mutex(false,"Local\\BlinkView48.Start."+Environment.UserName+PackagePaths.Scope)) {
                 bool owned=false;try {try {owned=startup.WaitOne(8000);}catch(AbandonedMutexException) {owned=true;}
                     if(WindowPeer.ForwardAppend(request)) return 0;
                     bool photo=!request.Append&&!request.ListMode&&request.Paths.Length==1&&
@@ -293,7 +299,7 @@ namespace BlinkView {
         public string CopyFolder="", MoveFolder="", ScanFormats=".png;.jpg;.jpeg;.jfif;.jpe;.heic;.heif;.hif;.avif;.webp;.bmp;.tif;.tiff;.gif;.dng;.cr3;.cr2;.nef;.arw;.raf;.orf;.rw2", Language="auto";
         public Settings Clone() { var copy=(Settings)MemberwiseClone();copy.PluginTargets=new Dictionary<string,string>(PluginTargets);return copy; }
         public HashSet<string> ScanExtensions() { return new HashSet<string>(ScanFormats.Split(';').Where(x=>PhotoCatalog.Extensions.Contains(x.Trim())).Select(x=>x.Trim()),StringComparer.OrdinalIgnoreCase); }
-        static string PortableIniPath() { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"BlinkView.ini"); }
+        static string PortableIniPath() { return Path.Combine(PackagePaths.SettingsRoot,"BlinkView.ini"); }
         static string LocalAppDataIniPath() { return Path.Combine(AppLog.LogDirectory,"BlinkView.ini"); }
         internal static void WriteIniAtomic(string path,string[] lines,string backup=null) {
             string dir=Path.GetDirectoryName(path);
@@ -378,7 +384,7 @@ namespace BlinkView {
                 .Where(k=>k.Length!=0&&(!placementOnly||placementKeys.Contains(k))&&!before[k].SequenceEqual(after[k])));
             string portable=PortableIniPath(),fallback=LocalAppDataIniPath();
             try {
-                using(var mutex=new Mutex(false,"BlinkView.Preferences.Ini")) {
+                using(var mutex=new Mutex(false,"BlinkView.Preferences.Ini"+PackagePaths.Scope)) {
                     try {if(!mutex.WaitOne(3000))return false;}
                     catch(AbandonedMutexException) { /* The interrupted writer used atomic replacement. */ }
                     try {
@@ -409,7 +415,7 @@ namespace BlinkView {
                         string suffix=savePlugins==null?null:"."+Guid.NewGuid().ToString("N")+".bak";
                         try {WriteIniAtomic(portable,merged,suffix==null?null:portable+suffix);}
                         catch(Exception ex) {
-                            if(requireEffectiveWrite&&File.Exists(portable))throw;
+                            if(PackagePaths.IsPackaged||(requireEffectiveWrite&&File.Exists(portable)))throw;
                             AppLog.Write("Settings","Portable BlinkView.ini not writable; falling back to LocalAppData.",ex);
                             written=fallback;
                             WriteIniAtomic(fallback,merged,suffix==null?null:fallback+suffix);

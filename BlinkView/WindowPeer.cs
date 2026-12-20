@@ -1,7 +1,9 @@
 using System;using System.Linq;using System.Collections.Generic;using System.Runtime.InteropServices;using System.Text;using System.Web.Script.Serialization;using System.Windows;using System.Windows.Interop;
 namespace BlinkView {
  static class WindowPeer {
-  const string Marker="BlinkView48.Peer",Active="BlinkView48.Active";const int CopyData=0x004a,Magic=0x535648;const int Limit=4*1024*1024;
+  // Only forward --append inside the same package family or between Portable viewers.
+  static readonly string Marker="BlinkView48.Peer"+PackagePaths.Scope,Active="BlinkView48.Active"+PackagePaths.Scope;
+  const int CopyData=0x004a,Magic=0x535648;const int Limit=4*1024*1024;
   delegate bool EnumProc(IntPtr window,IntPtr state);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr state);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetProp(IntPtr hwnd,string name);

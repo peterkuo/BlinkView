@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)][string]$Source,
     [Parameter(Mandatory)][string]$Portable,
     [Parameter(Mandatory)][string]$Work,
-    [string]$Samples
+    [string]$Samples,
+    [switch]$Candidate
 )
 . "$PSScriptRoot\Lab.ps1"
 $Work = New-RebuildDirectory $Work
@@ -29,7 +30,7 @@ function Get-RebuildTree([string]$Path) {
 Assert-RebuildHash "$Source\BlinkView\Build.cmd" '616BB9841276BF6D5F13A9103EA88CBEC84A5856C3476DECA1C66D963D1F3827'
 Assert-RebuildHash "$Source\BlinkView\Restore-Nvidia.ps1" '33A4E894D95FF169319EF39FDDE15F6378E60EB30D6872C119ED801BC97162FB'
 Assert-RebuildHash "$Source\tools\reuse_shortcut.ps1" '9D9A374B4418609C9A3154368EBFABBA23914D70F0F99BB12BB8DFADA16B6F06'
-Assert-RebuildHash "$Portable\BlinkView.exe" 'BC2C58584996948563B43FDB88FDFFFC375574AFDFB3C390D85049444B050DAA'
+if (!$Candidate) { Assert-RebuildHash "$Portable\BlinkView.exe" 'BC2C58584996948563B43FDB88FDFFFC375574AFDFB3C390D85049444B050DAA' }
 $sourceFiles = Get-RebuildTree $Source
 $portableFiles = Get-RebuildTree $Portable
 $shared = 0
