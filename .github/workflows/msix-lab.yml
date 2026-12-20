@@ -1,0 +1,22 @@
+name: BlinkView 1449 disposable MSIX lab
+on:
+  push:
+    branches: [codex/msix-lab-1449]
+    paths:
+      - .github/workflows/msix-lab.yml
+      - tools/TrustLab1449/**
+      - tools/MsixPreflight/**
+permissions:
+  contents: read
+jobs:
+  lab:
+    if: github.repository_id == '1502487875' && github.ref == 'refs/heads/codex/msix-lab-1449'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Run isolated tests
+        shell: pwsh
+        run: ./tools/TrustLab1449/Run.ps1

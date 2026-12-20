@@ -1,0 +1,22 @@
+#requires -Version 7.2
+. "$PSScriptRoot/Guard.ps1"
+$os = Get-CimInstance Win32_OperatingSystem
+Write-Host "P0 VM $($os.Caption) $($os.Version) image $env:ImageVersion"
+Write-Host "P0 UAC=$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA) identity=$([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+Get-Service AppXSvc,StateRepository | Format-Table Name,Status,StartType
+New-Item -ItemType Directory -Path $work | Out-Null
+function Get-VerifiedPortable([string]$build,[string]$digest) {
+    $zip = "$work\$build.zip"
+    curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o $zip "https://github.com/peterkuo/BlinkView/releases/download/v0.99.$build/BlinkView-v0.99.$build-win64-public-portable.zip"
+    if ($LASTEXITCODE -or (Get-FileHash $zip).Hash -cne $digest) { throw "Unverified Portable $build" }
+    Write-Host "PASS verified $build $digest"
+}
+$sha49 = '3CC70EE29E647848A934FED732257AE65B69FF22CF385850C68466146B652989'
+Get-VerifiedPortable '1449' $sha49
+Expand-Archive -LiteralPath "$work\1449.zip" -DestinationPath "$work\base"
+$exe = @(Get-ChildItem "$work\base" -Filter BlinkView.exe -Recurse)
+if ($exe.Count -ne 1 -or (Get-FileHash $exe[0].FullName).Hash -cne 'BC2C58584996948563B43FDB88FDFFFC375574AFDFB3C390D85049444B050DAA') { throw 'Unexpected EXE' }
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /platform:x64 /r:System.Drawing.dll "/out:$work\Probe.exe" "$PSScriptRoot\Probe.cs"
+if ($LASTEXITCODE) { throw 'Compile' }
+& "$work\Probe.exe" $exe[0].FullName
+if ($LASTEXITCODE) { throw 'Portable baseline failed' }
