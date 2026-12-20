@@ -23,14 +23,16 @@ function Test-Installed([string]$build) {
         if ($LASTEXITCODE) { throw "App activation $build $kind" }
     }
     & "$PSScriptRoot\Compatibility.ps1" -Install $pkg.InstallLocation -Family $pkg.PackageFamilyName
+    [IO.File]::WriteAllText("$work\vm-scope.txt", "$env:COMPUTERNAME|$($pkg.PackageFullName)|$bin")
     foreach ($phase in 'set','read') {
         $result = "$work\$phase.result"
         Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId BlinkView -Command "$work\Probe.exe" -Args ('scope ' + $phase + ' "' + $bin + '" ' + $pkg.PackageFullName)
-        for ($i=0; $i -lt 60 -and !(Test-Path $result); $i++) { Start-Sleep -Milliseconds 150 }
+        for ($i=0; $i -lt 120 -and !(Test-Path $result); $i++) { Start-Sleep -Milliseconds 150 }
         if (!(Test-Path $result)) { throw "No package diagnostic $phase" }
         $line = Get-Content -LiteralPath $result -Raw
         Write-Host $line
         if ($line -notlike "PASS context $phase *") { throw "Package diagnostic $phase" }
+        if (($line -split 'raw=')[-1] -cne ((Get-Content "$work\portable.result" -Raw) -split 'raw=')[-1]) { throw 'RAW bytes differ' }
     }
 }
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=BlinkView Local Preflight' -KeyUsage DigitalSignature -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}') -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddHours(3)

@@ -11,6 +11,36 @@ using System.Collections.Generic;
 using System.Reflection;
 
 public sealed class AppCheck : MarshalByRefObject {
+    // Single uncompressed 16-bit RGGB strip. No embedded preview, no camera or user data.
+    static string Raw(string exe) {
+        string path=Path.Combine(Path.GetTempPath(),"lab-"+Guid.NewGuid().ToString("N")+".dng");
+        using(var b=new BinaryWriter(File.Create(path))) {
+            b.Write((ushort)0x4949); b.Write((ushort)42); b.Write(8); b.Write((ushort)20);
+            Action<int,int,int,int> tag=(id,type,n,value)=>{b.Write((ushort)id); b.Write((ushort)type); b.Write(n); b.Write(value);};
+            tag(254,4,1,0);tag(256,4,1,512);tag(257,4,1,384);tag(258,3,1,16);
+            tag(259,3,1,1);tag(262,3,1,32803);tag(271,2,4,0x42414c);tag(272,2,4,0x574152);
+            tag(273,4,1,512);tag(277,3,1,1);tag(278,4,1,384);tag(279,4,1,512*384*2);
+            tag(284,3,1,1);tag(33421,3,2,0x20002);tag(33422,1,4,0x02010100);
+            tag(50706,1,4,0x401);tag(50707,1,4,0x101);tag(50717,4,1,65535);
+            tag(50721,10,9,256);tag(50778,3,1,21);b.Write(0);
+            b.BaseStream.Position=256;
+            for(int i=0;i<9;i++){b.Write(i%4==0?1:0);b.Write(1);}
+            b.BaseStream.Position=512;
+            for(int y=0;y<384;y++) for(int x=0;x<512;x++) b.Write((ushort)(3000+96*x+12*y));
+        }
+        using(var p=Process.Start(new ProcessStartInfo(exe,"--raw-rgb"){
+                UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,CreateNoWindow=true})) {
+            using(var input=new BinaryWriter(p.StandardInput.BaseStream)) input.Write(path);
+            using(var buffer=new MemoryStream()) {
+                p.StandardOutput.BaseStream.CopyTo(buffer);
+                if(!p.WaitForExit(5000)||p.ExitCode!=0) throw new Exception("RAW diagnostic exit "+p.ExitCode);
+                byte[] bytes=buffer.ToArray();
+                if(bytes.Length!=512*384*3+8||BitConverter.ToInt32(bytes,0)!=512||BitConverter.ToInt32(bytes,4)!=384||
+                    bytes[8]==bytes[bytes.Length-3])throw new Exception("Invalid RAW output");
+                using(var sha=System.Security.Cryptography.SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");
+            }
+        }
+    }
     public string Inspect(string phase) {
         string root=AppDomain.CurrentDomain.BaseDirectory;
         var assembly=Assembly.LoadFrom(Path.Combine(root,"BlinkView.exe"));
@@ -31,7 +61,7 @@ public sealed class AppCheck : MarshalByRefObject {
         }
         string cmd=(string)shell.GetMethod("EverythingCommand").Invoke(null,null);
         if(!cmd.Contains(assembly.Location)) throw new Exception("Unexpected Everything command");
-        return "PASS context "+phase+" catalog=6 width="+width+" detailEnabled="+enabled+" commandUsesAbsoluteExe=True";
+        return "PASS context "+phase+" catalog=6 width="+width+" detailEnabled="+enabled+" commandUsesAbsoluteExe=True raw="+Raw(assembly.Location);
     }
 }
 
@@ -107,8 +137,16 @@ class Probe {
     [STAThread]
     static int Main(string[] args) {
         try {
-            if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
-                Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID")!="1502487875") return 2;
+            // A package-context debug process can have a fresh environment block.
+            // Authorize only this job's throwaway executable, exact package and path.
+            string permit=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"vm-scope.txt");
+            if (args.Length==4 && args[0]=="scope") {
+                if(!File.Exists(permit) || File.ReadAllText(permit)!=Environment.MachineName+"|"+args[3]+"|"+args[2] ||
+                    !args[3].StartsWith("BlinkView.LocalPreflight_1.0.144") ||
+                    !args[2].Equals(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                        "WindowsApps",args[3],"BlinkView","BlinkView.exe"),StringComparison.OrdinalIgnoreCase))return 2;
+            } else if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
+                       Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID")!="1502487875") return 2;
             if(args[0]=="scope") {
                 string output=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,args[1]+".result");
                 try {
