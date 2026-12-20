@@ -76,13 +76,33 @@ public sealed class AppCheck : MarshalByRefObject {
             if(!(bool)plugs.GetMethod("Installed").Invoke(null,new object[]{id})) throw new Exception("Missing "+id);
         bool enabled=(bool)plugs.GetMethod("Enabled",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{"detail-view"});
         if(enabled!=(phase=="set" || phase=="portable")) throw new Exception("Unexpected plugin state "+phase+" enabled="+enabled);
+        if(packaged && phase=="set") {
+            if((bool)shell.GetMethod("IsContextMenuInstalled").Invoke(null,null) ||
+               (bool)shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)) throw new Exception("Unexpected existing registration");
+            // In the disposable VM only. Neither changes UserChoice nor enables login startup.
+            shell.GetMethod("SetContextMenu").Invoke(null,new object[]{true});
+            shell.GetMethod("RegisterDefaultApp").Invoke(null,null);
+        }
+        string integration="";
+        if(packaged) {
+            integration=" contextMenu="+shell.GetMethod("IsContextMenuInstalled").Invoke(null,null)+
+                " registration="+shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)+
+                " stale="+shell.GetMethod("IsAnyPathStale").Invoke(null,null);
+            if((bool)shell.GetMethod("IsExplorerShortcutRunning").Invoke(null,null)) throw new Exception("Another shortcut process");
+            shell.GetMethod("StartExplorerShortcut").Invoke(null,null);
+            Thread.Sleep(1400);
+            bool running=(bool)shell.GetMethod("IsExplorerShortcutRunning").Invoke(null,null);
+            if(running)shell.GetMethod("StopExplorerShortcut").Invoke(null,null);
+            Thread.Sleep(350);
+            integration+=" helper="+running+" helperAfterStop="+shell.GetMethod("IsExplorerShortcutRunning").Invoke(null,null);
+        }
         if(phase=="set") {
             var change=new[]{new KeyValuePair<string,bool>("detail-view",false)};
             plugs.GetMethod("SaveEnabledChanges").Invoke(null,new object[]{change});
         }
         string cmd=(string)shell.GetMethod("EverythingCommand").Invoke(null,null);
         if(!cmd.Contains(assembly.Location)) throw new Exception("Unexpected Everything command");
-        return "PASS context "+phase+" catalog=6 width="+width+" detailEnabled="+enabled+" commandUsesAbsoluteExe=True raw="+Raw(assembly.Location);
+        return "PASS context "+phase+" catalog=6 width="+width+" detailEnabled="+enabled+integration+" commandUsesAbsoluteExe=True raw="+Raw(assembly.Location);
     }
 }
 

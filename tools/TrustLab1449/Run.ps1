@@ -36,6 +36,10 @@ function New-VerifiedMsix([string]$build,[string]$digest) {
     if ($meta.PortableFilesMatched -ne 180 -or !$meta.BlocksMatched -or $meta.SourceSHA256 -ne $digest) { throw 'Preflight failed' }
     Copy-Item -LiteralPath $meta.UnsignedPackage -Destination "$work\$build.msix"
 }
+$sha48 = 'F5BA24EE8A41E7922D6D09CF92D18EB331507D98895C413187EE4C044AD00229'
+Get-VerifiedPortable '1448' $sha48
+Expand-Archive -LiteralPath "$work\1448.zip" -DestinationPath "$work\old"
+New-VerifiedMsix 1448 $sha48
 New-VerifiedMsix 1449 $sha49
 & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
 if ($LASTEXITCODE) { throw 'AppX test failed' }
