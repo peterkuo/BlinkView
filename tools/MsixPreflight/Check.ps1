@@ -9,7 +9,10 @@ param(
     [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ShellSha256,
     [ValidateSet('1448','1449')][string]$WrapperBuild,
     [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$SourceSha256,
-    [switch]$KeepRun
+    [switch]$KeepRun,
+    [hashtable]$ReservedProduct,
+    [string]$BilingualTemplate,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$BilingualTemplateSha256
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or ![Environment]::Is64BitProcess) { throw 'Requires Windows x64 PowerShell 7.' }
@@ -22,6 +25,13 @@ foreach ($parent in 'tmp','tmp/results') {
     Assert-ReleaseTestPath $folder
 }
 if (!$WrapperBuild) { $WrapperBuild = $Build }
+if ($PSBoundParameters.ContainsKey('ReservedProduct') -or $BilingualTemplate -or $BilingualTemplateSha256) {
+    if (!$ReservedProduct -or !$ShellSha256 -or !$AccompanySource -or !$KeepRun -or $WrapperBuild -ne '1449' -or
+        !$BilingualTemplate -or !$BilingualTemplateSha256) {throw 'Incomplete Store packaging inputs'}
+    Assert-ReleaseTestPath $BilingualTemplate
+    if ((Get-FileHash -LiteralPath $BilingualTemplate).Hash -ine $BilingualTemplateSha256) {throw 'Unexpected layout digest'}
+    . "$PSScriptRoot/StoreIdentity.ps1"
+}
 if ($WrapperBuild -ne $Build -and !$AccompanySource) { throw 'Wrapper variation only for source delivery lab' }
 $id = "msix-$WrapperBuild-" + [guid]::NewGuid().ToString('N')
 $results = (New-Item -ItemType Directory -Path "$root/tmp/results/$id").FullName
@@ -30,6 +40,7 @@ $tools = (New-Item -ItemType Directory -Path "$work/sdk").FullName
 $stage = (New-Item -ItemType Directory -Path "$work/layout").FullName
 $unpack = Join-Path $work 'unpacked'
 $msix = Join-Path $work "BlinkView-$Build-local-unsigned.msix"
+if ($ReservedProduct) { $msix=Join-Path $work "BlinkView-$Build-store-unsigned.msix" }
 Write-Host "Results $results"
 
 # NuGet catalog 2026.12.01.23.47.39, Microsoft.Windows.SDK.BuildTools 10.0.28000.3231
@@ -123,7 +134,17 @@ try {
         finally { $bitmap.Dispose() }
     }
 } finally { $icon.Dispose(); $png.Dispose() }
-$manifest = (Get-Content -LiteralPath "$PSScriptRoot/AppxManifest.template.xml" -Raw).Replace('1.0.BUILD.0',"1.0.$WrapperBuild.0")
+$expectedName='BlinkView.LocalPreflight'
+$expectedPublisher='CN=BlinkView Local Preflight'
+if ($ReservedProduct) {
+    [xml]$document = ([IO.File]::ReadAllText((Get-Item -LiteralPath $BilingualTemplate).FullName)).Replace('1.0.BUILD.0',"1.0.$WrapperBuild.0")
+    Set-BlinkStoreIdentity $document $ReservedProduct
+    $manifest = $document.OuterXml
+    $expectedName = $ReservedProduct.Name
+    $expectedPublisher = $ReservedProduct.Publisher
+} else {
+    $manifest = (Get-Content -LiteralPath "$PSScriptRoot/AppxManifest.template.xml" -Raw).Replace('1.0.BUILD.0',"1.0.$WrapperBuild.0")
+}
 [IO.File]::WriteAllText("$stage/AppxManifest.xml",$manifest)
 
 # No /nv or /l. Require MakeAppx semantic validation. Never execute any payload.
@@ -186,7 +207,10 @@ foreach ($item in $map.BlockMap.File) {
 [xml]$manifestOut = Get-Content -LiteralPath "$unpack/AppxManifest.xml" -Raw
 $identity = $manifestOut.Package.Identity
 $app = $manifestOut.Package.Applications.Application
-if ($identity.Name -cne 'BlinkView.LocalPreflight' -or $identity.Publisher -cne 'CN=BlinkView Local Preflight' -or
+if ($ReservedProduct -and ($manifestOut.Package.Properties.PublisherDisplayName -cne $ReservedProduct.PublisherDisplayName -or
+    [BlinkStoreIdentity]::GetFamily($identity.Name,$identity.Publisher) -cne $ReservedProduct.Family -or
+    $manifestOut.OuterXml -cne $document.OuterXml)) {throw 'Product identity or manifest changed in transit'}
+if ($identity.Name -cne $expectedName -or $identity.Publisher -cne $expectedPublisher -or
     $identity.ProcessorArchitecture -cne 'x64' -or $identity.Version -cne "1.0.$WrapperBuild.0" -or
     $app.Executable -cne 'BlinkView\BlinkView.exe' -or $app.RuntimeBehavior -cne 'packagedClassicApp' -or
     $app.TrustLevel -cne 'mediumIL' -or $manifestOut.Package.Capabilities.Capability.Name -cne 'runFullTrust' -or

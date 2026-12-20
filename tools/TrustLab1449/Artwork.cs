@@ -118,8 +118,12 @@ class Artwork {
                     // GetWindowRect returns right/bottom in the last two fields.
                     if(!Owned(p,h) || !GetWindowRect(h,out original) || !GetClientRect(h,out client))
                         throw new Exception("No viewer window");
+                    // Ask Windows for a real client larger than this VM's 1024x768
+                    // desktop without applying the default maximum tracking size.
+                    // Never change display settings, stretch pixels or capture the desktop.
+                    const uint SWP_NOSENDCHANGING=0x0400;
                     if(!SetWindowPos(h,IntPtr.Zero,0,0,Width+original.Width-original.X-client.Width,
-                        Height+original.Height-original.Y-client.Height,20)) throw new Exception("Cannot resize");
+                        Height+original.Height-original.Y-client.Height,20|SWP_NOSENDCHANGING)) throw new Exception("Cannot resize");
                     Thread.Sleep(700);
                     Press(p,h,9); // Tab for file information
                     Capture(p,h,Path.Combine(args[3],"02-single.png"),false);
