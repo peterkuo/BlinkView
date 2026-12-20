@@ -238,15 +238,28 @@ public sealed class AppCheck : MarshalByRefObject {
             var viewer=assembly.GetType("BlinkView.Viewer",true);
             string notice=(string)viewer.GetMethod("ReadPackageNotices",internalStatic).Invoke(null,null);
             if(notice!=File.ReadAllText(Path.Combine(root,"THIRD-PARTY.md")))throw new Exception("Notice mismatch");
-            string export=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".zip");
+            string workRoot=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            string export=Path.Combine(workRoot,phase+"-source.zip");
             var save=viewer.GetMethod("SavePackageSource",internalStatic);
             save.Invoke(null,new object[]{export});
             try {save.Invoke(null,new object[]{export});throw new Exception("Unexpected overwrite");}
             catch(TargetInvocationException ex) {if(!(ex.InnerException is IOException))throw;}
+            var remaining=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(string line in File.ReadAllLines(Path.Combine(workRoot,"allsource.sha256")))
+                remaining.Add(line.Substring(66),line.Substring(0,64));
+            if(remaining.Count!=477)throw new Exception("Incomplete source inventory");
+            using(var zip=new ZipArchive(File.OpenRead(export),ZipArchiveMode.Read))
             using(var sha=System.Security.Cryptography.SHA256.Create()) {
-                var digest=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(export))).Replace("-","");
-                if(digest!=File.ReadAllText(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),"source.sha256")))
-                    throw new Exception("Wrong source exported");
+                foreach(var entry in zip.Entries) {
+                    string name=entry.FullName.Replace('\\','/');
+                    string hash;
+                    if(!remaining.TryGetValue(name,out hash))throw new Exception("Unexpected source "+name);
+                    using(var stream=entry.Open())
+                        if(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!=hash)
+                            throw new Exception("Mismatched source "+name);
+                    remaining.Remove(name);
+                }
+                if(remaining.Count!=0)throw new Exception("Omitted source files "+remaining.Count);
             }
             integration=" contextMenu="+shell.GetMethod("IsContextMenuInstalled").Invoke(null,null)+
                 " registration="+shell.GetMethod("IsDefaultAppRegistered").Invoke(null,null)+
@@ -258,7 +271,7 @@ public sealed class AppCheck : MarshalByRefObject {
             if(running)shell.GetMethod("StopExplorerShortcut").Invoke(null,null);
             Thread.Sleep(350);
             integration+=" helper="+running+" helperAfterStop="+shell.GetMethod("IsExplorerShortcutRunning").Invoke(null,null)
-                +" userChoice=unchanged defaults="+String.Join(",",formats)+" sourceExport=matched";
+                +" userChoice=unchanged defaults="+String.Join(",",formats)+" sourceExport=matched477";
         }
         if(phase=="set") {
             var change=new[]{new KeyValuePair<string,bool>("detail-view",false)};
@@ -287,6 +300,9 @@ class Probe {
     [DllImport("user32")] static extern bool GetClientRect(IntPtr w, out Rectangle r);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr w, out Rectangle r);
+    [DllImport("shcore.dll")] static extern int GetProcessDpiAwareness(IntPtr process, out int awareness);
+    [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
+    [DllImport("user32.dll")] static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
     [DllImport("user32")] static extern bool SetWindowPos(IntPtr w,IntPtr z,int x,int y,int cx,int cy,uint flags);
     [DllImport("user32")] static extern bool ShowWindow(IntPtr w,int state);
     static string TestFile(string kind) {
@@ -414,6 +430,11 @@ class Probe {
                 if(packaged?(hr!=0 || name.ToString()!=args[3]):hr!=15700) throw new Exception("Unexpected identity "+hr+" "+name);
                 Console.WriteLine("PASS process identity "+(packaged?name.ToString():"Portable"));
                 WaitImage(p,kind);
+                int dpiMode;
+                if(GetProcessDpiAwareness(p.Handle,out dpiMode)!=0)throw new Exception("DPI query");
+                int windowMode=GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(p.MainWindowHandle));
+                Console.WriteLine("DPI observed package="+packaged+" process="+dpiMode+" window="+windowMode);
+                if(dpiMode<1||windowMode<1)throw new Exception("Missing DPI awareness");
                 int width=packaged?814:788;
                 if(kind=="jpg") {
                     ShowWindow(p.MainWindowHandle,9);

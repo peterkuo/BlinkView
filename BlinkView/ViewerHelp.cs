@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -323,17 +325,73 @@ namespace BlinkView {
         }
 
         internal static void SavePackageSource(string destination) {
-            string folder=Path.Combine(Directory.GetParent(PackageViewerFolder()).FullName,"Sources");
+            string viewer=PackageViewerFolder();
+            string parent=Directory.GetParent(viewer).FullName;
+            string folder=Path.Combine(parent,"Sources");
             string source=Path.Combine(folder,"BlinkView-source.zip");
-            if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0 ||
-               (File.GetAttributes(source)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+            foreach(string path in new[]{parent,viewer,folder,source})
+                if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
             if(!String.Equals(Path.GetExtension(destination),".zip",StringComparison.OrdinalIgnoreCase))
                 throw new IOException(I18n.F("請選擇可儲存的格式：{0}","ZIP"));
             // null means a new destination only. A racing file is never replaced.
             AtomicOutput.Write(new[]{source},destination,null,output=>{
-                using(var input=File.OpenRead(source)) {
-                    if(input.Length==0)throw new InvalidDataException();
-                    input.CopyTo(output);
+                using(var input=File.OpenRead(source))
+                using(var archive=new ZipArchive(input,ZipArchiveMode.Read,true)) {
+                    const string index="_msix_shared.sha256";
+                    var manifest=archive.GetEntry(index);
+                    if(manifest==null) {
+                        input.Position=0;
+                        input.CopyTo(output);
+                        return;
+                    }
+                    // Store packages share byte-identical files with the installed
+                    // program. Never extract the ZIP or resolve names outside it.
+                    var names=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var invalid=Path.GetInvalidFileNameChars();
+                    Action<string> validate=name=>{
+                        if(!names.Add(name))throw new InvalidDataException();
+                        foreach(string part in name.Split('/'))
+                            if(part.Length==0 || part.EndsWith(".",StringComparison.Ordinal) ||
+                               part.EndsWith(" ",StringComparison.Ordinal) || part.IndexOfAny(invalid)>=0 ||
+                               part.IndexOf(':')>=0 || part.IndexOf('\\')>=0)throw new InvalidDataException();
+                    };
+                    names.Add(index);
+                    using(var result=new ZipArchive(output,ZipArchiveMode.Create,true,System.Text.Encoding.UTF8)) {
+                        foreach(var entry in archive.Entries) {
+                            if(entry==manifest)continue;
+                            string name=entry.FullName.Replace('\\','/');
+                            validate(name.EndsWith("/",StringComparison.Ordinal)?name.Substring(0,name.Length-1):name);
+                            using(var from=entry.Open())
+                            using(var to=result.CreateEntry(name).Open())from.CopyTo(to);
+                        }
+                        const string prefix="BlinkView/";
+                        bool found=false;
+                        using(var reader=new StreamReader(manifest.Open(),new System.Text.UTF8Encoding(true,true),false)) {
+                            string line;
+                            while((line=reader.ReadLine())!=null) {
+                                if(line.Length<=66 || line[64]!=' ' || line[65]!=' ')throw new InvalidDataException();
+                                string name=line.Substring(66);
+                                if(!name.StartsWith(prefix,StringComparison.Ordinal))throw new InvalidDataException();
+                                validate(name);
+                                string path=viewer;
+                                foreach(string part in name.Substring(prefix.Length).Split('/')) {
+                                    path=Path.Combine(path,part);
+                                    if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+                                }
+                                using(var file=File.OpenRead(path))
+                                using(var sha=SHA256.Create())
+                                using(var to=result.CreateEntry(name).Open())
+                                using(var copy=new CryptoStream(file,sha,CryptoStreamMode.Read)) {
+                                    copy.CopyTo(to);
+                                    string digest=BitConverter.ToString(sha.Hash).Replace("-","");
+                                    if(!String.Equals(digest,line.Substring(0,64),StringComparison.OrdinalIgnoreCase))
+                                        throw new InvalidDataException();
+                                }
+                                found=true;
+                            }
+                        }
+                        if(!found)throw new InvalidDataException();
+                    }
                 }
             },System.Threading.CancellationToken.None);
         }

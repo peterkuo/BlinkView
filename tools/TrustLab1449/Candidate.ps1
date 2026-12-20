@@ -55,7 +55,41 @@ foreach ($name in 'ShellCommon.h','BlinkViewShell.cpp','ShellProbe.cpp','Build.p
 & "$shellRoot\Build.ps1" -OutputDir "$work\shell-build"
 Copy-Item -LiteralPath "$work\shell-build\BlinkViewShell.dll" -Destination "$layout\BlinkView"
 $src = "$work\candidate-source.zip"
-[IO.Compression.ZipFile]::CreateFromDirectory($tree,$src)
+# Keep the build tree intact. Files already shipped at the same path and
+# digest can be reconstructed from the MSIX instead of nesting PE files in it.
+$inventory = [Collections.Generic.List[string]]::new()
+$shared = [Collections.Generic.List[string]]::new()
+$utf8 = [Text.UTF8Encoding]::new($false)
+$sourceZip = [IO.Compression.ZipFile]::Open($src,[IO.Compression.ZipArchiveMode]::Create)
+try {
+    $kept = 0
+    foreach ($file in (Get-ChildItem -LiteralPath $tree -Force -File -Recurse | Sort-Object FullName -CaseSensitive)) {
+        $name = [IO.Path]::GetRelativePath($tree,$file.FullName).Replace('\','/')
+        if ($name -match '[\r\n]|^_msix_shared\.sha256$|(^|/)(cudart64_12|nvjpeg64_12)\.dll$') { throw "Unexpected source $name" }
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash
+        $line = "$hash  $name"
+        $inventory.Add($line)
+        $peer = Join-Path $layout $name
+        if ($name.StartsWith('BlinkView/',[StringComparison]::Ordinal) -and [IO.File]::Exists($peer) -and
+            (Get-FileHash -Algorithm SHA256 -LiteralPath $peer).Hash -ceq $hash) {
+            $shared.Add($line)
+            continue
+        }
+        if ($name -match '\.(dll|exe)$') { throw "Unshared source binary $name" }
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($sourceZip,$file.FullName,$name)
+        $kept++
+    }
+    if ($inventory.Count -ne 477 -or $shared.Count -ne 159 -or $kept -ne 318) {
+        throw "Unexpected candidate sources total=$($inventory.Count) shared=$($shared.Count) kept=$kept"
+    }
+    [IO.File]::WriteAllLines("$work\allsource.sha256",$inventory,$utf8)
+    $entry = $sourceZip.CreateEntry('_msix_shared.sha256').Open()
+    try {
+        $bytes = $utf8.GetBytes(($shared -join "`n") + "`n")
+        $entry.Write($bytes,0,$bytes.Length)
+    } finally { $entry.Dispose() }
+} finally { $sourceZip.Dispose() }
+Write-Host "PASS source inventory=$($inventory.Count) shared=$($shared.Count) ZIP=$($kept+1)"
 # Borrow only the two verified dependencies for the build, not the source archive.
 foreach ($f in 'cudart64_12.dll','nvjpeg64_12.dll') {
     Copy-Item -LiteralPath "$layout\BlinkView\native\$f" -Destination "$tree\BlinkView\native"

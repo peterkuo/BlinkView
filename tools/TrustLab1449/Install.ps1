@@ -74,13 +74,6 @@ function Test-Installed([string]$build) {
         $sources = Join-Path $pkg.InstallLocation 'Sources\BlinkView-source.zip'
         if ((Get-FileHash -LiteralPath $sources).Hash -cne [IO.File]::ReadAllText("$work\source.sha256")) { throw 'Installed source mismatch' }
         Write-Host "PASS P5b installed matching source archive bytes=$((Get-Item -LiteralPath $sources).Length)"
-        if ($env:BV_LAB_MODE -eq 'coexist') {
-            $suite = "$PSScriptRoot\..\StoreRebuild1449"
-            $sampleDir = "$env:RUNNER_TEMP\RawInput49"
-            & "$suite\GetSamples.ps1" -Work $sampleDir
-            Expand-Archive -LiteralPath $sources -DestinationPath "$work\extracted"
-            & "$suite\Rebuild.ps1" -Source "$work\extracted" -Portable "$($pkg.InstallLocation)\BlinkView" -Work "$env:RUNNER_TEMP\Rebuild49" -Samples $sampleDir -Candidate
-        }
     }
     [IO.File]::WriteAllText("$work\vm-scope.txt", "$env:COMPUTERNAME|$($pkg.PackageFullName)|$bin")
     if ($upgrade) {
@@ -104,11 +97,12 @@ function Test-Installed([string]$build) {
     foreach ($phase in $phases) {
         $result = "$work\$phase.result"
         Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId BlinkView -Command "$work\Probe.exe" -Args ('scope ' + $phase + ' "' + $bin + '" ' + $pkg.PackageFullName)
-        for ($i=0; $i -lt 120 -and !(Test-Path $result); $i++) { Start-Sleep -Milliseconds 150 }
+        for ($i=0; $i -lt 220 -and !(Test-Path $result); $i++) { Start-Sleep -Milliseconds 150 }
         if (!(Test-Path $result)) { throw "No package diagnostic $phase" }
         $line = Get-Content -LiteralPath $result -Raw
         Write-Host $line
         if ($line -notlike "PASS context $phase *") { throw "Package diagnostic $phase" }
+        if ($line -notmatch 'sourceExport=matched477\b') { throw 'Incomplete source export' }
         if ($line -notmatch 'contextMenu=True registration=True stale=False helper=True helperAfterStop=False') { throw 'Missing stable integration' }
         if ($line -notmatch 'raw=[0-9A-F]{64}$') { throw 'RAW result missing' }
         if ($phase -eq 'read' -and $line -notmatch 'extras=isolated-approved-altered-revoked') { throw 'Missing extra checks' }
@@ -116,6 +110,11 @@ function Test-Installed([string]$build) {
         if (!$fresh -and ($line -split 'raw=')[-1] -cne ((Get-Content "$work\portable.result" -Raw) -split 'raw=')[-1]) { throw 'RAW bytes differ' }
     }
     if ($env:BV_LAB_MODE -eq 'coexist') {
+        $suite = "$PSScriptRoot\..\StoreRebuild1449"
+        $sampleDir = "$env:RUNNER_TEMP\RawInput49"
+        & "$suite\GetSamples.ps1" -Work $sampleDir
+        Expand-Archive -LiteralPath "$work\read-source.zip" -DestinationPath "$work\extracted"
+        & "$suite\Rebuild.ps1" -Source "$work\extracted" -Portable "$($pkg.InstallLocation)\BlinkView" -Work "$env:RUNNER_TEMP\Rebuild49" -Samples $sampleDir -Candidate
         if (Get-Process ExplorerShortcut -ErrorAction SilentlyContinue) { throw 'Existing helper before peer test' }
         $helper = Start-Process -FilePath "$work\candidate\BlinkView\ExplorerShortcut.exe" -ArgumentList '--resume-paused' -WorkingDirectory "$work\candidate\BlinkView" -WindowStyle Hidden -PassThru
         $prefix = "Local\BlinkView.Shortcut.$($helper.Id)."
@@ -180,8 +179,10 @@ try {
             $results=$wack.SelectNodes("//*[local-name()='RESULT']")
             if (!$summary -or !$results.Count) {throw 'Missing WACK result'}
             Write-Host "WACK overall=$summary results=$($results.Count)"
+            $failRequired=0
             foreach ($result in $results) {
                 $node=$result.ParentNode
+                if ($result.InnerText -in 'FAIL','FAILED' -and $node.GetAttribute('OPTIONAL') -ne 'TRUE') { $failRequired++ }
                 $label=($node.SelectNodes("./*[local-name()='NAME' or local-name()='TITLE' or local-name()='TEST_NAME']")|ForEach-Object {$_.InnerText}) -join ' '
                 Write-Host ("WACK "+$result.InnerText+" "+$label+" "+($node.OuterXml -split '>')[0].Substring(0,[Math]::Min(300,($node.OuterXml -split '>')[0].Length)))
                 if ($result.InnerText -notin 'PASS','PASSED') {
@@ -194,6 +195,7 @@ try {
                     }
                 }
             }
+            if ($failRequired -or $summary -in 'FAIL','FAILED') {throw "WACK required failures=$failRequired overall=$summary"}
             if ($summary -notin 'PASS','PASSED' -or $outcome -ne 0 -or @($results|Where-Object {$_.InnerText -in 'FAIL','WARNING','FAILED'}).Count) {
                 Write-Host '::warning::Certification remains blocked. Review individual WACK results even when the tool exits zero.'
             }
