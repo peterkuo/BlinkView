@@ -70,6 +70,71 @@ public sealed class AppCheck : MarshalByRefObject {
             }
         }
     }
+    public void CheckExtras(string phase) {
+        const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Static;
+        var a=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"BlinkView.exe"));
+        var t=a.GetType("BlinkView.PackageExtras",true);
+        Func<string,bool,object> call=(verb,ff)=>t.GetMethod(verb,flags).Invoke(null,new object[]{ff});
+        string plugins=(string)call("Folder",false), native=(string)call("Folder",true);
+        var catalog=a.GetType("BlinkView.OptionalPlugins",true);
+        string manifest=Path.Combine(plugins,"sample49","plugin.json");
+        string exe=Path.Combine(native,"ffprobe.exe");
+        bool setup=phase=="setup", expected=phase=="confirmed";
+        if(setup) {
+            Directory.CreateDirectory(Path.GetDirectoryName(manifest));
+            Directory.CreateDirectory(Path.Combine(plugins,"photo-info"));
+            Directory.CreateDirectory(native);
+            const string example=@"{""api"":1,""id"":""sample49"",""name"":""Lab"",""entries"":[{""kind"":""font"",""key"":""choice"",""families"":[""Arial""]}]}";
+            File.WriteAllText(manifest,example);
+            string module=Directory.CreateDirectory(Path.Combine(plugins,"module49")).FullName;
+            File.WriteAllText(Path.Combine(module,"plugin.json"),@"{""api"":1,""id"":""module49"",""name"":""Test"",""entries"":[{""kind"":""text"",""key"":""echo"",""type"":""LabProvider""}]}");
+            File.Copy(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),"module49.dll"),Path.Combine(module,"module49.dll"));
+            File.WriteAllText(Path.Combine(plugins,"photo-info","plugin.json"),example.Replace("sample49","photo-info"));
+            // Never execute this text marker. The test checks only directory selection.
+            File.WriteAllText(exe,"not-a-binary");
+        }
+        if(phase=="changed") {
+            File.WriteAllText(manifest,File.ReadAllText(manifest).Replace("Arial","Roman"));
+            File.WriteAllText(exe,"NOT-A-BINARY");
+        }
+        var loader=a.GetType("BlinkView.FFmpegPaths",true);
+        string selected=(string)loader.GetProperty("Folder",flags).GetValue(null,null);
+        if(selected!=(expected?native:Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg")))
+            throw new Exception("Wrong FFmpeg directory: "+phase);
+        if((bool)catalog.GetMethod("Installed").Invoke(null,new object[]{"sample49"})!=expected)
+            throw new Exception("Wrong plugin set: "+phase);
+        var bind=catalog.GetMethod("LoadMethod",flags).MakeGenericMethod(typeof(Func<string,string>));
+        var echo=(Func<string,string>)bind.Invoke(null,new object[]{"module49","LabProvider","Echo"});
+        if(expected?(echo==null||echo("49")!="verified:49"):echo!=null)throw new Exception("Wrong DLL approval "+phase);
+        string official=(string)catalog.GetMethod("DirectoryFor").Invoke(null,new object[]{"photo-info"});
+        if(official!=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"plugins","photo-info"))
+            throw new Exception("Official plugin overridden");
+        if(expected) {
+            call("Revoke",true);
+            if((bool)loader.GetMethod("CanLoad",flags).Invoke(null,null))throw new Exception("Revoked FFmpeg still active");
+            if(!(bool)call("Approve",true))throw new Exception("Reapproval failed");
+        }
+        foreach(bool ff in new[]{true,false}) {
+            if((bool)call("Allowed",ff)!=expected)throw new Exception("Consent mismatch: "+phase);
+            if(setup || phase=="changed") {
+                if(!(bool)call("Approve",ff)||!(bool)call("Allowed",ff))throw new Exception("Approval failed");
+                if(phase=="changed")call("Revoke",ff);
+            }
+        }
+    }
+    public string CheckPeer() {
+        var a=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"BlinkView.exe"));
+        var shell=a.GetType("BlinkView.WindowsIntegration",true);
+        Func<string,bool> query=method=>(bool)shell.GetMethod(method).Invoke(null,null);
+        if(!query("IsExplorerShortcutRunning")||query("OwnsRunningShortcut"))throw new Exception("Portable shortcut ownership");
+        shell.GetMethod("StartExplorerShortcut").Invoke(null,null);
+        try {
+            shell.GetMethod("StopExplorerShortcut").Invoke(null,null);
+            throw new Exception("A foreign stop should be refused");
+        } catch(TargetInvocationException ex) { if(!(ex.InnerException is InvalidOperationException))throw; }
+        if(!query("IsExplorerShortcutRunning")||query("OwnsRunningShortcut"))throw new Exception("Foreign shortcut changed");
+        return "PASS foreign helper detected";
+    }
     public string Inspect(string phase) {
         string root=AppDomain.CurrentDomain.BaseDirectory;
         var assembly=Assembly.LoadFrom(Path.Combine(root,"BlinkView.exe"));
@@ -258,7 +323,7 @@ class Probe {
                        Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID")!="1502487875") return 2;
             if(args[0]=="scope") {
                 if (args.Length==3 && args[1]!="portable" && args[1]!="after") return 2;
-                if (args.Length==4 && args[1]!="set" && args[1]!="read") return 2;
+                if (args.Length==4 && args[1]!="set" && args[1]!="read" && args[1]!="peer") return 2;
                 string output=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,args[1]+".result");
                 try {
                     uint len=1024;
@@ -268,7 +333,18 @@ class Probe {
                         throw new Exception("Wrong diagnostic identity "+status);
                     var dom=AppDomain.CreateDomain("check",null,new AppDomainSetup{ApplicationBase=Path.GetDirectoryName(args[2])});
                     var app=(AppCheck)dom.CreateInstanceFromAndUnwrap(Assembly.GetExecutingAssembly().Location,typeof(AppCheck).FullName);
-                    File.WriteAllText(output,app.Inspect(args[1]));
+                    string result=args[1]=="peer"?app.CheckPeer():app.Inspect(args[1]);
+                    if(args.Length==4&&args[1]=="read") {
+                        foreach(string mode in new[]{"setup","confirmed","changed","revoked"}) {
+                            var scope=AppDomain.CreateDomain(mode,null,new AppDomainSetup{ApplicationBase=Path.GetDirectoryName(args[2])});
+                            try {
+                                var check=(AppCheck)scope.CreateInstanceFromAndUnwrap(Assembly.GetExecutingAssembly().Location,typeof(AppCheck).FullName);
+                                check.CheckExtras(mode);
+                            } finally {AppDomain.Unload(scope);GC.Collect();GC.WaitForPendingFinalizers();}
+                        }
+                        result=result.Replace(" raw="," extras=isolated-approved-altered-revoked raw=");
+                    }
+                    File.WriteAllText(output,result);
                     return 0;
                 } catch(Exception ex) { File.WriteAllText(output,"FAIL "+ex.GetBaseException().ToString());return 1; }
             }

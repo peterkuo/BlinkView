@@ -14,6 +14,9 @@ namespace BlinkView {
         public string name {get;set;}
         public string description {get;set;}
         public PluginEntry[] entries {get;set;}
+        // Set by discovery only, never populated by the public manifest.
+        internal string ExternalDirectory;
+        internal Lazy<Assembly> ExternalAssembly;
     }
     sealed class PluginEntry {
         public string kind {get;set;}
@@ -54,6 +57,12 @@ namespace BlinkView {
         static readonly Regex identifier=new Regex(@"^[a-z0-9][a-z0-9-]{0,63}$");
         static readonly Lazy<PluginPackage[]> packages=new Lazy<PluginPackage[]>(Discover);
         internal static PluginPackage[] Packages {get{return packages.Value;}}
+        internal static string BuiltInRoot {
+            get {
+                string folder=PackagePaths.IsPackaged?Path.GetDirectoryName(typeof(PluginCatalog).Assembly.Location):AppDomain.CurrentDomain.BaseDirectory;
+                return Path.Combine(folder,"plugins");
+            }
+        }
         internal static bool Official(string id){return reserved.Contains(id);}
         internal static PluginPackage Find(string id){return Packages.FirstOrDefault(p=>p.id==id);}
         internal static IEnumerable<PluginEntry> Extra(string kind) {
@@ -66,8 +75,18 @@ namespace BlinkView {
         }
         static PluginPackage[] Discover() {
             var result=new List<PluginPackage>();
-            string root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"plugins");
-            if(!Directory.Exists(root))return result.ToArray();
+            Scan(result,BuiltInRoot,null);
+            if(PackagePaths.IsPackaged) {
+                string approval=PackageExtras.ApprovedFingerprint(false);
+                if(approval!=null) {
+                    try {Scan(result,PackageExtras.Folder(false),approval);}
+                    catch(Exception ex) {AppLog.Write("Plugin","Package plug-ins unavailable",ex);}
+                }
+            }
+            return result.ToArray();
+        }
+        static void Scan(List<PluginPackage> result,string root,string approval) {
+            if(!Directory.Exists(root))return;
             try {
                 foreach(string directory in Directory.GetDirectories(root).OrderBy(p=>p,StringComparer.Ordinal)) {
                     string path=Path.Combine(directory,"plugin.json");
@@ -77,6 +96,7 @@ namespace BlinkView {
                         var p=new JavaScriptSerializer().Deserialize<PluginPackage>(File.ReadAllText(path));
                         if(p==null||p.api!=1||!identifier.IsMatch(p.id??"")||p.id!=Path.GetFileName(directory)||
                             String.IsNullOrWhiteSpace(p.name)||p.entries==null||p.entries.Length==0)throw new InvalidDataException("Invalid plug-in package");
+                        if(approval!=null&&(Official(p.id)||result.Any(other=>other.id==p.id)))continue;
                         var keys=new HashSet<string>();
                         foreach(var e in p.entries) {
                             if(e==null||!kinds.Contains(e.kind)||!identifier.IsMatch(e.key??"")||
@@ -86,12 +106,25 @@ namespace BlinkView {
                             e.Package=p;
                             if(Primary(e)&&e.Declarative)throw new InvalidDataException("Official entry requires DLL");
                         }
+                        if(approval!=null) {
+                            p.ExternalDirectory=directory;
+                            p.ExternalAssembly=new Lazy<Assembly>(()=> {
+                                string dll=Path.Combine(directory,p.id+".dll");
+                                // Hold the primary DLL read-only from validation
+                                // through loading. Bind once per package, not per call.
+                                using(File.OpenRead(dll)) {
+                                    if(approval!=PackageExtras.ApprovedFingerprint(false))return null;
+                                    var assembly=Assembly.LoadFrom(dll);
+                                    if(!String.Equals(assembly.Location,dll,StringComparison.OrdinalIgnoreCase))return null;
+                                    return assembly;
+                                }
+                            });
+                        }
                         result.Add(p);
                     } catch(Exception ex){AppLog.Write("Plugin",path,ex);}
                 }
             } catch(IOException ex){AppLog.Write("Plugin",root,ex);}
             catch(UnauthorizedAccessException ex){AppLog.Write("Plugin",root,ex);}
-            return result.ToArray();
         }
     }
 }

@@ -21,6 +21,9 @@ $exe = @(Get-ChildItem "$work\base" -Filter BlinkView.exe -Recurse)
 if ($exe.Count -ne 1 -or (Get-FileHash $exe[0].FullName).Hash -cne 'BC2C58584996948563B43FDB88FDFFFC375574AFDFB3C390D85049444B050DAA') { throw 'Unexpected EXE' }
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /platform:x64 /r:System.Drawing.dll /r:System.IO.Compression.dll "/out:$work\Probe.exe" "$PSScriptRoot\Probe.cs"
 if ($LASTEXITCODE) { throw 'Compile' }
+'public static class LabProvider { public static string Echo(string s){return "verified:"+s;} }' | Set-Content -Encoding ascii "$work\module49.cs"
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /target:library "/out:$work\module49.dll" "$work\module49.cs"
+if ($LASTEXITCODE) { throw 'Compile lab extension' }
 if (!$fresh) {
     foreach ($kind in 'jpg','png','cbz','pdf') {
         & "$work\Probe.exe" $kind $exe[0].FullName

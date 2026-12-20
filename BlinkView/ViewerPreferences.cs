@@ -8,6 +8,41 @@ using System.Windows.Controls;
 using System.Windows.Input;
 namespace BlinkView {
  sealed partial class Viewer {
+  static void PackageFolderControls(Window owner, Panel page, bool ffmpeg) {
+   page.Children.Add(new TextBlock {Text=I18n.T("商店版使用獨立的外掛和 FFmpeg 資料夾。請只加入信任的檔案，確認後重新啟動。移除商店版時，這些檔案也會移除。"),
+    TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
+   var row=new WrapPanel {Margin=new Thickness(0,0,0,8),IsEnabled=!Settings.Temporary};
+   page.Children.Add(row);
+   Func<string,Button> add=text=>{
+    var b=new Button {Content=new TextBlock {Text=text,TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,0,6,6),Padding=new Thickness(10,5,10,5)};
+    row.Children.Add(b);return b;
+   };
+   var folder=add(ffmpeg?I18n.T("開啟 native\\ffmpeg 資料夾"):I18n.T("開啟外掛資料夾"));
+   var approve=add(I18n.T("允許載入目前的檔案"));
+   var revoke=add(I18n.T("停止載入額外檔案"));
+   var status=new TextBlock {TextWrapping=TextWrapping.Wrap};
+   page.Children.Add(status);
+   folder.Click+=delegate {
+    try {
+     var dir=PackageExtras.Folder(ffmpeg);
+     Directory.CreateDirectory(dir);
+     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir){UseShellExecute=true});
+    } catch(Exception e){ MessageBox.Show(owner,e.Message,I18n.T("無法開啟資料夾")); }
+   };
+   RoutedEventHandler update=async delegate(object source,RoutedEventArgs args) {
+    bool grant=source==approve;
+    try {
+     if(grant && MessageBox.Show(owner,PackageExtras.Folder(ffmpeg)+"\n\n"+I18n.T("這些檔案能以你的權限執行程式。確認來源可信並允許載入？"),
+        "BlinkView",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+     row.IsEnabled=false;
+     bool result=await Task.Run(()=>{if(grant)return PackageExtras.Approve(ffmpeg);PackageExtras.Revoke(ffmpeg);return true;});
+     status.Text=result?I18n.T("重新啟動 BlinkView 後生效。"):I18n.T("沒有找到可用的檔案。");
+    } catch(Exception e) { status.Text=e.Message; }
+    finally {row.IsEnabled=!Settings.Temporary;}
+   };
+   approve.Click+=update;
+   revoke.Click+=update;
+  }
   // Poll only while the helper is acquiring its startup mutex. Stopping can
   // wait for a process exit, so keep it off the dispatcher too.
   static async Task ToggleShortcutAsync(Button button,Func<bool> open,Func<bool> running,Action start,Action stop,Action refresh) {
@@ -193,7 +228,8 @@ namespace BlinkView {
    string textSettingsOwner=PreferenceOwner("text",OptionalPlugins.Text);
    string fontSettingsOwner=PreferenceOwner("font",OptionalPlugins.Fonts);
    var pluginPage=pages[9];
-   if(installedPlugins.Count<plugins.Length)
+   if(PackagePaths.IsPackaged)PackageFolderControls(dialog,pluginPage,false);
+   else if(installedPlugins.Count<plugins.Length)
     label(pluginPage,"將外掛 ZIP 解壓到 BlinkView.exe 所在資料夾，再重新啟動 BlinkView。");
    if(installedPlugins.Count>0)
     label(pluginPage,Settings.Temporary?"暫時模式下無法儲存外掛開關。":"外掛開關會在重新啟動 BlinkView 後生效。");
@@ -461,8 +497,9 @@ namespace BlinkView {
    ffHeader.Children.Add(new TextBlock {Text=I18n.T("選配：FFmpeg 極速解碼元件（iPhone 照片 HEIC / AVIF / WebP）"),
     VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap});
    pages[6].Children.Add(ffHeader);
-   string ffDir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg");
+   string ffDir=PackagePaths.IsPackaged?FFmpegPaths.Folder:Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg");
    bool ffInstalled=File.Exists(Path.Combine(ffDir,"avcodec-63.dll"))&&File.Exists(Path.Combine(ffDir,"avutil-61.dll"))&&File.Exists(Path.Combine(ffDir,"swscale-10.dll"));
+   if(PackagePaths.IsPackaged)ffInstalled=ffInstalled&&File.Exists(Path.Combine(ffDir,"swresample-7.dll"))&&FFmpegPaths.CanLoad();
    var ffStatus=new TextBlock {Name="FfmpegStatus",
     Text=ffInstalled?I18n.T("已偵測到 FFmpeg 解碼元件，無須重複安裝。"):I18n.T("尚未偵測到完整的 FFmpeg 解碼元件。"),
     TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,6),Foreground=Foreground
@@ -471,15 +508,16 @@ namespace BlinkView {
    ffHelp.Click+=delegate {
     var paragraphs=new List<string> {
      I18n.T("常看 iPhone 拍的 HEIC 照片嗎？我強烈建議使用 FFmpeg。Windows 缺少 HEIC 解碼器時，BlinkView 仍可用它開啟許多照片。連續翻看大圖時，也有機會更快、更省記憶體。"),
-     I18n.T("完整免安裝版已附 FFmpeg。精簡版為了縮小下載檔案，才需要另外安裝。BlinkView 會直接使用特定版本的 DLL，只下載 ffmpeg.exe 還不夠。")
+     PackagePaths.IsPackaged?I18n.T("商店版使用獨立的外掛和 FFmpeg 資料夾。請只加入信任的檔案，確認後重新啟動。移除商店版時，這些檔案也會移除。"):I18n.T("完整免安裝版已附 FFmpeg。精簡版為了縮小下載檔案，才需要另外安裝。BlinkView 會直接使用特定版本的 DLL，只下載 ffmpeg.exe 還不夠。")
     };
-    if(!ffInstalled)paragraphs.Add(I18n.T("如果使用精簡版，請依偏好設定裡的步驟複製檔案，再重新開啟 BlinkView。只看 JPEG 或 PNG 可以略過。"));
+    if(!ffInstalled&&!PackagePaths.IsPackaged)paragraphs.Add(I18n.T("如果使用精簡版，請依偏好設定裡的步驟複製檔案，再重新開啟 BlinkView。只看 JPEG 或 PNG 可以略過。"));
     ShowPreferenceNote(dialog,"FFmpeg · "+I18n.T("說明"),ffStatus.Text,paragraphs.ToArray());
    };
    var ffRow=new WrapPanel {Margin=new Thickness(0,0,0,6)}; pages[6].Children.Add(ffRow);
    var ffDownloadBtn=new Button {Content=I18n.T("FFmpeg 下載頁（BtbN）…"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,6)};
    var ffFolderBtn=new Button {Content=I18n.T("開啟 native\\ffmpeg 資料夾"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,0,6)};
-   ffRow.Children.Add(ffDownloadBtn); ffRow.Children.Add(ffFolderBtn);
+   ffRow.Children.Add(ffDownloadBtn);
+   if(!PackagePaths.IsPackaged)ffRow.Children.Add(ffFolderBtn);
    ffDownloadBtn.Click+=delegate {
     try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/BtbN/FFmpeg-Builds/releases") { UseShellExecute=true }); }
     catch(Exception ex) { MessageBox.Show(dialog,ex.Message,I18n.T("無法開啟網頁")); }
@@ -488,7 +526,11 @@ namespace BlinkView {
     try { Directory.CreateDirectory(ffDir); System.Diagnostics.Process.Start("explorer.exe",ffDir); }
     catch(Exception ex) { MessageBox.Show(dialog,ex.Message,I18n.T("無法開啟資料夾")); }
    };
-   label(pages[6],"安裝方式：下載含 avcodec-63.dll／avutil-61.dll／swscale-10.dll 的 win64-lgpl-shared.zip 解壓後，將 bin\\ 內的 DLL 與 EXE 複製到 native\\ffmpeg\\ 資料夾，重新開啟 BlinkView 即自動啟用。");
+   if(PackagePaths.IsPackaged) {
+    pages[6].Children.Add(new TextBlock {Text="win64-lgpl-shared.zip   →   bin\\   →   native\\ffmpeg\\\navcodec-63.dll · avutil-61.dll · swscale-10.dll · swresample-7.dll",
+      TextWrapping=TextWrapping.Wrap});
+    PackageFolderControls(dialog,pages[6],true);
+   } else label(pages[6],"安裝方式：下載含 avcodec-63.dll／avutil-61.dll／swscale-10.dll 的 win64-lgpl-shared.zip 解壓後，將 bin\\ 內的 DLL 與 EXE 複製到 native\\ffmpeg\\ 資料夾，重新開啟 BlinkView 即自動啟用。");
    label(pages[4],"同名目的檔自動加編號，不覆蓋。D／Del 移到資源回收桶（無回收桶位置確認後永久刪除）；Ctrl+Z／Y 復原／重做。");
 
    // 系統整合與捷徑 (pages[8]) — HKCU zero-admin integration + Explorer Ctrl+Q + Everything

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace BlinkView {
@@ -60,6 +62,127 @@ namespace BlinkView {
             Directory.CreateDirectory(DataRoot);
             Directory.CreateDirectory(TempRoot);
         }
+    }
+
+    // A consent marker covers one package-local tree only. It is a record of
+    // the user's choice, not a signature or a sandbox for third-party code.
+    internal static class PackageExtras {
+        static readonly object gate = new object();
+
+        static void CheckPath(string path) {
+            try {
+                if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("Reparse point");
+            } catch(FileNotFoundException) {}
+            catch(DirectoryNotFoundException) {}
+        }
+
+        static string Root() {
+            if(!PackagePaths.IsPackaged)throw new InvalidOperationException();
+            string root=PackagePaths.DataRoot;
+            CheckPath(Path.GetDirectoryName(root));
+            CheckPath(root);
+            return root;
+        }
+
+        internal static string Folder(bool ffmpeg) {
+            string path=Root();
+            if(ffmpeg)CheckPath(path=Path.Combine(path,"native"));
+            CheckPath(path=Path.Combine(path,ffmpeg?"ffmpeg":"plugins"));
+            return path;
+        }
+
+        static string Marker(bool ffmpeg) {
+            return Path.Combine(Root(),ffmpeg?".trusted-ffmpeg.sha256":".trusted-plugins.sha256");
+        }
+
+        // Sort each directory and frame every name. Check attributes before
+        // descending so a junction cannot make approval cover another tree.
+        static string Fingerprint(bool ffmpeg) {
+            string root=Folder(ffmpeg);
+            if(!Directory.Exists(root))return null;
+            var pending=new Stack<string>();
+            pending.Push(root);
+            bool found=false;
+            using(var tree=SHA256.Create())
+            using(var file=SHA256.Create())
+            using(var stream=new CryptoStream(Stream.Null,tree,CryptoStreamMode.Write))
+            using(var writer=new BinaryWriter(stream,new UTF8Encoding(false,true))) {
+                writer.Write(ffmpeg);
+                while(pending.Count!=0) {
+                    var children=Directory.GetFileSystemEntries(pending.Pop());
+                    Array.Sort(children,StringComparer.Ordinal);
+                    foreach(string path in children) {
+                        var attributes=File.GetAttributes(path);
+                        if((attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("Reparse point");
+                        bool directory=(attributes&FileAttributes.Directory)!=0;
+                        writer.Write(directory);
+                        writer.Write(path.Substring(root.Length+1));
+                        if(directory) {pending.Push(path);continue;}
+                        using(var input=File.OpenRead(path)) {
+                            writer.Write(input.Length);
+                            writer.Write(file.ComputeHash(input));
+                            found=true;
+                        }
+                    }
+                }
+                writer.Flush();
+                stream.FlushFinalBlock();
+                return found?BitConverter.ToString(tree.Hash).Replace("-",""):null;
+            }
+        }
+
+        internal static bool Approve(bool ffmpeg) {
+            if(!PackagePaths.IsPackaged)return false;
+            lock(gate) {
+                string path=Marker(ffmpeg);
+                // Remove the previous approval first. Interrupted writes and
+                // failed approvals must never leave the old version trusted.
+                File.Delete(path);
+                string digest=Fingerprint(ffmpeg);
+                if(digest==null)return false;
+                using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                    var bytes=Encoding.ASCII.GetBytes(digest);
+                    output.Write(bytes,0,bytes.Length);
+                }
+                return true;
+            }
+        }
+
+        internal static void Revoke(bool ffmpeg) {
+            if(!PackagePaths.IsPackaged)return;
+            lock(gate)File.Delete(Marker(ffmpeg));
+        }
+
+        internal static string ApprovedFingerprint(bool ffmpeg) {
+            if(!PackagePaths.IsPackaged)return null;
+            lock(gate) {
+                try {
+                    string path=Marker(ffmpeg);
+                    CheckPath(path);
+                    if(!File.Exists(path))return null;
+                    if(new FileInfo(path).Length==64) {
+                        string consent=File.ReadAllText(path,Encoding.ASCII);
+                        if(consent==Fingerprint(ffmpeg))return consent;
+                    }
+                } catch(Exception) { /* An unreadable tree is untrusted. */ }
+                try {Revoke(ffmpeg);} catch(Exception) {}
+                return null;
+            }
+        }
+
+        // For an approved FFmpeg binary set already held read-only. A revoked
+        // or replaced marker must stop new helper launches in this process.
+        internal static bool StillApproved(bool ffmpeg,string digest) {
+            if(!PackagePaths.IsPackaged || String.IsNullOrEmpty(digest))return false;
+            lock(gate) {
+                try {
+                    string path=Marker(ffmpeg);
+                    CheckPath(path);
+                    return new FileInfo(path).Length==64 && File.ReadAllText(path,Encoding.ASCII)==digest;
+                } catch(Exception) {return false;}
+            }
+        }
+        internal static bool Allowed(bool ffmpeg) {return ApprovedFingerprint(ffmpeg)!=null;}
     }
 
     static class AppLog {

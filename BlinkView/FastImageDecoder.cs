@@ -19,6 +19,8 @@ namespace BlinkView {
 
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
         static extern IntPtr LoadLibrary(string lpFileName);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+        static extern IntPtr LoadLibraryEx(string lpFileName,IntPtr hFile,uint flags);
         [DllImport("kernel32.dll",CharSet=CharSet.Ansi,SetLastError=true)]
         static extern IntPtr GetProcAddress(IntPtr hModule,string procName);
 
@@ -30,7 +32,8 @@ namespace BlinkView {
         delegate void LibDeflateFreeFn(IntPtr d);
 
         static readonly object deflateGate=new object();
-        static bool deflateInit,deflateReady;
+        static volatile bool deflateInit;
+        static bool deflateReady;
         static LibDeflateAllocFn fnDeflateAlloc;
         static LibDeflateFreeFn fnDeflateFree;
         static LibDeflateZlibDecompressFn fnDeflateZlib;
@@ -52,6 +55,8 @@ namespace BlinkView {
             lock(deflateGate) {
                 if(deflateInit)return deflateReady;
                 try {
+                    // Archive CRCs as well as PNG use this DLL. Approval to use
+                    // external FFmpeg must not also select external libdeflate.
                     string baseDir=AppDomain.CurrentDomain.BaseDirectory;
                     string[] candidates=new[] {
                         Path.Combine(baseDir,"native","libdeflate.dll"),
@@ -61,7 +66,7 @@ namespace BlinkView {
                     };
                     foreach(string p in candidates) {
                         if(!File.Exists(p))continue;
-                        IntPtr mod=LoadLibrary(p);
+                        IntPtr mod=PackagePaths.IsPackaged?LoadLibraryEx(p,IntPtr.Zero,HeicFastDecoder.PackageLibraryFlags):LoadLibrary(p);
                         if(mod==IntPtr.Zero)continue;
                         IntPtr pAlloc=GetProcAddress(mod,"libdeflate_alloc_decompressor");
                         IntPtr pDecomp=GetProcAddress(mod,"libdeflate_zlib_decompress");

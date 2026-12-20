@@ -111,7 +111,33 @@ function Test-Installed([string]$build) {
         if ($line -notlike "PASS context $phase *") { throw "Package diagnostic $phase" }
         if ($line -notmatch 'contextMenu=True registration=True stale=False helper=True helperAfterStop=False') { throw 'Missing stable integration' }
         if ($line -notmatch 'raw=[0-9A-F]{64}$') { throw 'RAW result missing' }
+        if ($phase -eq 'read' -and $line -notmatch 'extras=isolated-approved-altered-revoked') { throw 'Missing extra checks' }
         if (!$fresh -and ($line -split 'raw=')[-1] -cne ((Get-Content "$work\portable.result" -Raw) -split 'raw=')[-1]) { throw 'RAW bytes differ' }
+    }
+    if ($env:BV_LAB_MODE -eq 'coexist') {
+        if (Get-Process ExplorerShortcut -ErrorAction SilentlyContinue) { throw 'Existing helper before peer test' }
+        $helper = Start-Process -FilePath "$work\candidate\BlinkView\ExplorerShortcut.exe" -ArgumentList '--resume-paused' -WorkingDirectory "$work\candidate\BlinkView" -WindowStyle Hidden -PassThru
+        $prefix = "Local\BlinkView.Shortcut.$($helper.Id)."
+        $stop = $null
+        $paused = $null
+        try {
+            for ($i=0; $i -lt 80 -and !$stop -and !$helper.HasExited; $i++) {
+                Start-Sleep -Milliseconds 100
+                $null=[Threading.EventWaitHandle]::TryOpenExisting($prefix+'Stop',[ref]$stop)
+            }
+            $paused = [Threading.EventWaitHandle]::OpenExisting($prefix+'Paused')
+            if (!$paused.WaitOne(3000) -or !$stop -or $helper.Path -ne "$work\candidate\BlinkView\ExplorerShortcut.exe") { throw 'Wrong Portable shortcut' }
+            Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId BlinkView -Command "$work\Probe.exe" -Args ('scope peer "' + $bin + '" ' + $pkg.PackageFullName)
+            for ($i=0; $i -lt 100 -and !(Test-Path "$work\peer.result"); $i++) { Start-Sleep -Milliseconds 100 }
+            $line=Get-Content "$work\peer.result" -Raw
+            if ($line -ne 'PASS foreign helper detected') { throw $line }
+            if ($helper.HasExited -or !$paused.WaitOne(0) -or @(Get-Process ExplorerShortcut).Count -ne 1) { throw 'Wrong shortcut state' }
+            Write-Host 'PASS MSIX ignored the paused Portable shortcut, no duplicate or stop'
+        } finally {
+            if ($stop) { $null=$stop.Set(); $stop.Dispose() }
+            if ($paused) { $paused.Dispose() }
+            if (!$helper.WaitForExit(6500) -or $helper.ExitCode -ne 0) { throw 'Paused helper did not exit' }
+        }
     }
     if ($env:BV_LAB_MODE -eq 'fresh' -or $upgrade) {
         & "$PSScriptRoot\..\StoreShell1449\Test.ps1" -OutputDir "$work\shell-build" -PackageName $name
@@ -129,6 +155,31 @@ try {
     Test-Installed 1449
     Report-LabState '1449'
     $new = Get-AppxPackage -Name $name
+    if ($fresh) {
+        $kit = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\App Certification Kit\appcert.exe'
+        $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+        $available = Test-Path -LiteralPath $kit -PathType Leaf
+        Write-Host "WACK prerequisites installed=$available session=$session interactive=$([Environment]::UserInteractive)"
+        if ($available -and $session -gt 0 -and [Environment]::UserInteractive) {
+            $auth = Get-AuthenticodeSignature -LiteralPath $kit
+            if ($auth.Status -ne 'Valid' -or $auth.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Unexpected kit signer' }
+            # The job is on a clean, disposable server, never run this on the host.
+            function Invoke-Kit([string]$arguments) {
+                $p = Start-Process -FilePath $kit -WorkingDirectory (Split-Path -Parent $kit) -ArgumentList $arguments -WindowStyle Hidden -PassThru
+                if (!$p.WaitForExit(240000)) { throw 'Kit exceeded isolated job time' }
+                return $p.ExitCode
+            }
+            $report = "$work\cert.xml"
+            if ((Invoke-Kit 'reset') -ne 0) { throw 'Cannot initialize kit' }
+            $outcome=Invoke-Kit ('test -packagefullname '+$new.PackageFullName+' -reportoutputpath "'+$report+'"')
+            if (!(Test-Path -LiteralPath $report)) {throw "No WACK report (code $outcome)"}
+            [xml]$wack=Get-Content -Raw -LiteralPath $report
+            Write-Host "WACK lab report $outcome SHA256=$((Get-FileHash -LiteralPath $report).Hash)"
+            Get-Content -LiteralPath $report | Select-String 'FAIL|WARNING|OVERALLRESULT' | Select-Object -First 18 | ForEach-Object {Write-Host $_.Line.Substring(0,[Math]::Min($_.Line.Length,320))}
+        } else {
+            Write-Host 'WACK not run. The kit and an active non-service user session are required.'
+        }
+    }
     if ($upgrade) {
         if ($new.PackageFamilyName -ne $old.PackageFamilyName -or $new.InstallLocation -eq $old.InstallLocation) { throw 'Identity or path transition' }
         Write-Host "PASS P3 family stable, changed executable path, old exe present=$(Test-Path -LiteralPath ($old.InstallLocation+'\BlinkView\BlinkView.exe'))"

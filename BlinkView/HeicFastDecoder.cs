@@ -24,6 +24,9 @@ namespace BlinkView {
         const string SwResample="swresample-7.dll";
         const string SwScale="swscale-10.dll";
         const uint LOAD_WITH_ALTERED_SEARCH_PATH=0x00000008;
+        // LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32.
+        // Never add the approved user folder to the process-wide DLL search path.
+        internal const uint PackageLibraryFlags=0x900;
         const int SWS_BILINEAR=2;
         const int AVERROR_EAGAIN=-11;
         const int AVERROR_EOF=-541478725; // MKTAG('E','O','F',' ')
@@ -32,6 +35,18 @@ namespace BlinkView {
         static extern bool SetDllDirectory(string lpPathName);
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
         static extern IntPtr LoadLibraryEx(string lpFileName,IntPtr hFile,uint dwFlags);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
+        static extern IntPtr GetModuleHandle(string file);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
+        static extern int GetModuleFileName(IntPtr handle,System.Text.StringBuilder file,int size);
+        static bool MatchesModule(string name,string expected,IntPtr loaded) {
+            var module=GetModuleHandle(name);
+            if(module==IntPtr.Zero)return loaded==IntPtr.Zero;
+            if(loaded!=IntPtr.Zero&&loaded!=module)return false;
+            var file=new System.Text.StringBuilder(32768);
+            int n=GetModuleFileName(module,file,file.Capacity);
+            return n>0 && n<file.Capacity && String.Equals(file.ToString(),expected,StringComparison.OrdinalIgnoreCase);
+        }
 
         [DllImport(AvCodec,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Ansi)]
         static extern IntPtr avcodec_find_decoder_by_name(string name);
@@ -183,7 +198,8 @@ namespace BlinkView {
         }
 
         static readonly object initGate=new object();
-        static bool initialized,dllReady,cuvidDisabled,cuvidEverSucceeded,av1CuvidDisabled,av1CuvidEverSucceeded;
+        static volatile bool initialized;
+        static bool dllReady,cuvidDisabled,cuvidEverSucceeded,av1CuvidDisabled,av1CuvidEverSucceeded;
         static bool d3d11Disabled,d3d11EverSucceeded,av1D3d11Disabled,av1D3d11EverSucceeded,d3d11InitAttempted;
         static int cuvidInitFailures,av1CuvidInitFailures,d3d11InitFailures,av1D3d11InitFailures;
         static readonly HeicAdmission hardwareGate=new HeicAdmission(0);
@@ -403,15 +419,21 @@ namespace BlinkView {
             lock(initGate) {
                 if(initialized)return dllReady;
                 try {
-                    string dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg");
-                    if(!Directory.Exists(dir)) { dllError="找不到目錄 "+dir; initialized=true; return false; }
-                    SetDllDirectory(dir);
-                    foreach(string name in new[] { AvUtil,SwResample,SwScale,AvCodec }) {
+                    string dir=FFmpegPaths.Folder;
+                    if(!Directory.Exists(dir) || !FFmpegPaths.CanLoad()) { dllError="找不到目錄 "+dir; initialized=true; return false; }
+                    bool packaged=PackagePaths.IsPackaged;
+                    if(!packaged)SetDllDirectory(dir);
+                    var libraries=new[] { AvUtil,SwResample,SwScale,AvCodec };
+                    if(packaged)foreach(string name in libraries)
+                        if(!MatchesModule(name,Path.Combine(dir,name),IntPtr.Zero))throw new FileLoadException(name);
+                    foreach(string name in libraries) {
                         string full=Path.Combine(dir,name);
-                        if(LoadLibraryEx(full,IntPtr.Zero,LOAD_WITH_ALTERED_SEARCH_PATH)==IntPtr.Zero) {
+                        IntPtr loaded=LoadLibraryEx(full,IntPtr.Zero,packaged?PackageLibraryFlags:LOAD_WITH_ALTERED_SEARCH_PATH);
+                        if(loaded==IntPtr.Zero) {
                             dllError="載入 "+name+" 失敗 (Win32="+Marshal.GetLastWin32Error()+")";
                             initialized=true; return false;
                         }
+                        if(packaged&&!MatchesModule(name,full,loaded))throw new FileLoadException(name);
                     }
                     pixFmtBgra=av_get_pix_fmt("bgra");
                     pixFmtNv12=av_get_pix_fmt("nv12");
