@@ -20,8 +20,16 @@ if (!(Test-Path -LiteralPath $Output -PathType Container) -or (Get-ChildItem -Li
     throw 'Use a separate empty artifact directory'
 }
 $capture = (New-Item -ItemType Directory -Path "$work\art-$([guid]::NewGuid().ToString('N'))").FullName
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /platform:x64 /r:System.Drawing.dll "/out:$capture\Artwork.exe" "$PSScriptRoot\Artwork.cs" "$PSScriptRoot\ArtworkSamples.cs"
+$fx = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
+& "$fx\csc.exe" /nologo /langversion:5 /platform:x64 /r:System.Drawing.dll /r:System.Xaml.dll "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\WindowsBase.dll" "/out:$capture\Artwork.exe" "$PSScriptRoot\Artwork.cs" "$PSScriptRoot\ArtworkSamples.cs"
 if ($LASTEXITCODE) { throw 'Artwork compile' }
+# Compatibility.ps1 verified this VM-only package path and initial window placement.
+$ini = "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)\LocalCache\BlinkView\BlinkView.ini"
+if ((Get-Process -Name BlinkView -ErrorAction SilentlyContinue) -or
+    !(Select-String -LiteralPath $ini -Pattern '^WindowWidth=814$')) { throw 'Unexpected viewer or lab settings' }
+$backup = [IO.File]::ReadAllBytes($ini)
+$originalHash = (Get-FileHash -LiteralPath $ini).Hash
+$settings = @([IO.File]::ReadAllLines($ini) | Where-Object { $_ -cnotmatch '^\s*Language\s*=' })
 # This runs only on the above verified ephemeral hosted Windows Server VM.
 # The WPF compositor can clip an off-desktop HWND even when its client rectangle is correct.
 Add-Type -AssemblyName System.Windows.Forms
@@ -36,8 +44,24 @@ try {
         Start-Sleep -Seconds 1
         Write-Host "Artwork temporary desktop $([Windows.Forms.Screen]::PrimaryScreen.Bounds)"
     }
-    & "$capture\Artwork.exe" $Exe $PackageFullName $Aumid (Get-Item -LiteralPath $Output).FullName
-    if ($LASTEXITCODE) { throw 'Artwork capture' }
+    foreach ($locale in 'en-US','zh-TW') {
+        $language = if ($locale -eq 'en-US') { 'en' } else { 'zh-TW' }
+        $destination = (New-Item -ItemType Directory -Path (Join-Path $Output $locale)).FullName
+        try {
+            [IO.File]::WriteAllLines($ini,[string[]]($settings + "Language=$language"))
+            & "$capture\Artwork.exe" $Exe $PackageFullName $Aumid $destination $locale
+            if ($LASTEXITCODE) { throw "Artwork capture $locale" }
+        } finally {
+            [IO.File]::WriteAllBytes($ini,$backup)
+            if ((Get-FileHash -LiteralPath $ini).Hash -cne $originalHash) { throw "Restore lab settings $locale" }
+            Write-Host "PASS restored original package settings after $locale"
+        }
+    }
+    foreach ($name in '01-grid.png','02-single.png') {
+        if ((Get-FileHash -LiteralPath "$Output\en-US\$name").Hash -ceq (Get-FileHash -LiteralPath "$Output\zh-TW\$name").Hash) {
+            throw "Identical locale screenshots for $name"
+        }
+    }
 } finally {
     if ($restore) {
         Set-DisplayResolution -Width $bounds.Width -Height $bounds.Height -Force
@@ -45,6 +69,6 @@ try {
         if ([Windows.Forms.Screen]::PrimaryScreen.Bounds -ne $bounds) {throw 'VM resolution not restored'}
     }
 }
-foreach ($file in Get-ChildItem -LiteralPath $Output -File -Filter '*.png') {
-    Write-Host "PASS Store artwork $($file.Name) bytes=$($file.Length) SHA256=$((Get-FileHash -LiteralPath $file.FullName).Hash)"
+foreach ($file in Get-ChildItem -LiteralPath $Output -Recurse -File -Filter '*.png') {
+    Write-Host "PASS Store artwork $($file.Directory.Name)/$($file.Name) bytes=$($file.Length) SHA256=$((Get-FileHash -LiteralPath $file.FullName).Hash)"
 }

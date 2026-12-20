@@ -122,3 +122,7 @@ if ($fresh) {
 }
 & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\Install.ps1"
 if ($LASTEXITCODE) { throw 'AppX test failed' }
+if ($fresh -and $env:BV_SEAL -eq 'true') {
+    Copy-Item -LiteralPath "$tools/AppxManifest.template.xml" -Destination "$work/layout.xml"
+    & "$PSScriptRoot/Seal.ps1"
+}

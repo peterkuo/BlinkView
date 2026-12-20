@@ -25,6 +25,7 @@ class Artwork {
     [DllImport("user32")] static extern bool GetClientRect(IntPtr w, out Rectangle r);
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr w, out Rectangle r);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr w,StringBuilder title,int count);
     [DllImport("user32")] static extern bool SetWindowPos(IntPtr w,IntPtr z,int x,int y,int cx,int cy,uint flags);
     [DllImport("user32")] static extern bool PostMessage(IntPtr w, uint msg, int key, int flags);
     [DllImport("user32")] static extern uint MapVirtualKey(uint key, uint mode);
@@ -32,6 +33,30 @@ class Artwork {
     static bool Owned(Process p,IntPtr h) {
         int pid;
         return !p.HasExited && h!=IntPtr.Zero && GetWindowThreadProcessId(h,out pid)!=0 && pid==p.Id;
+    }
+    static void CheckChineseFont() {
+        // Require actual glyph mappings, not just a font name in the registry.
+        foreach(var face in System.Windows.Media.Fonts.SystemTypefaces) {
+            System.Windows.Media.GlyphTypeface glyphs;
+            if(!face.TryGetGlyphTypeface(out glyphs)) continue;
+            bool complete=true;
+            foreach(char code in "\u9583\u8996\u6a94\u6848\u6aa2\u9078\u8a2d\u5b9a") {
+                ushort index;
+                if(!glyphs.CharacterToGlyphMap.TryGetValue(code,out index) || index==0) {complete=false;break;}
+            }
+            if(complete) {
+                Console.WriteLine("PASS Traditional Chinese menu glyphs in "+face.FontFamily.Source);
+                return;
+            }
+        }
+        throw new Exception("VM has no installed WPF font covering the Traditional Chinese menu sample");
+    }
+    static void CheckLanguage(IntPtr h,string locale) {
+        var title=new StringBuilder(512);
+        if(GetWindowText(h,title,title.Capacity)==0 || !title.ToString().Contains("BlinkView") ||
+            title.ToString().Contains("\u9583\u8996 BlinkView")!=(locale=="zh-TW"))
+            throw new Exception("Unexpected BlinkView title language for "+locale);
+        Console.WriteLine("PASS viewer title language "+locale);
     }
     static void Press(Process p,IntPtr h,int vk) {
         int flags=1|((int)MapVirtualKey((uint)vk,0)<<16);
@@ -96,15 +121,18 @@ class Artwork {
     [STAThread]
     static int Main(string[] args) {
         try {
-            if(args.Length!=4 || Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
+            if(args.Length!=5 || (args[4]!="en-US" && args[4]!="zh-TW") ||
+               Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
                Environment.GetEnvironmentVariable("GITHUB_REPOSITORY_ID")!="1502487875" ||
                Environment.GetEnvironmentVariable("BV_LAB_MODE")!="fresh" ||
                !args[1].StartsWith("BlinkView.LocalPreflight_1.0.1449.0_") ||
                !args[2].StartsWith("BlinkView.LocalPreflight_") || !args[2].EndsWith("!BlinkView")) return 2;
             SetProcessDPIAware();
+            if(args[4]=="zh-TW")CheckChineseFont();
             string album=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Alpine Light");
             Directory.CreateDirectory(album);
-            string first=ArtworkSamples.Make(album);
+            string first=args[4]=="en-US"?ArtworkSamples.Make(album):Path.Combine(album,"01 Ember.png");
+            if(!File.Exists(first))throw new Exception("Missing artwork input");
             if(Process.GetProcessesByName("BlinkView").Length!=0) throw new Exception("Existing viewer");
             uint pid;
             var a=(IActivation)new ActivationManager();
@@ -130,13 +158,12 @@ class Artwork {
                     // GetWindowRect returns right/bottom in the last two fields.
                     if(!Owned(p,h) || !GetWindowRect(h,out original) || !GetClientRect(h,out client))
                         throw new Exception("No viewer window");
-                    // Ask Windows for a real client larger than this VM's 1024x768
-                    // desktop without applying the default maximum tracking size.
-                    // Never change display settings, stretch pixels or capture the desktop.
+                    // The wrapper already checked the temporary desktop geometry.
                     const uint SWP_NOSENDCHANGING=0x0400;
                     if(!SetWindowPos(h,IntPtr.Zero,0,0,Width+original.Width-original.X-client.Width,
                         Height+original.Height-original.Y-client.Height,20|SWP_NOSENDCHANGING)) throw new Exception("Cannot resize");
                     Thread.Sleep(700);
+                    CheckLanguage(h,args[4]);
                     Press(p,h,9); // Tab for file information
                     Capture(p,h,Path.Combine(args[3],"02-single.png"),false);
                     Press(p,h,'X'); // pair
