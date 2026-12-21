@@ -24,9 +24,18 @@ class Page(HTMLParser):
 
 
 def check_recordings(doc, lang, url, folder):
-    # No source or preload hint until a visitor chooses one of the six links.
-    video, = doc.attrs("video")
-    assert "src" not in video and "autoplay" not in video and not doc.attrs("source")
+    # The hero is the only automatic clip. Neither player competes for initial load.
+    flip, video = doc.attrs("video")
+    assert not doc.attrs("source")
+    for item in (flip, video):
+        assert "src" not in item and "autoplay" not in item and item["preload"] == "none"
+    assert flip["id"] == "flip" and all(k in flip for k in ("loop", "muted", "playsinline"))
+    assert urljoin(url, flip["poster"]) == SITE + "demos/flip.webp"
+    assert urljoin(url, flip["data-src"]) == SITE + "demos/flip.mp4"
+    assert 0 < (folder / "demos/flip.webp").stat().st_size <= 24 * 1024
+    assert 0 < (folder / "demos/flip.mp4").stat().st_size <= 200 * 1024
+    toggle, = [b for b in doc.attrs("button") if b.get("aria-controls") == "flip"]
+    assert toggle["data-play"] and toggle["data-pause"]
     assert "controls" in video and video["preload"] == "none"
     assert not any(".mp4" in link["href"] for link in doc.attrs("link"))
     links = [a["href"] for a in doc.attrs("a") if a.get("class") == "clip"]
@@ -78,9 +87,13 @@ def check(folder):
         assert [a["href"] for a in doc.attrs("a") if a.get("class")=="cta"] == [zip_url]*(1 if slug else 2)
         if not slug:
             check_recordings(doc, lang, url, folder)
+            assert ("翻頁快到<br><em>像在看影片。" if lang == "zh-TW" else
+                    "Flip through photos<br> <em>like watching a video.") in text
             schema = json.loads(text.split('<script type="application/ld+json">')[1].split('</script>')[0])
             assert schema["downloadUrl"] == zip_url and schema["url"] == url
             assert len([b for b in doc.attrs("button") if "data-shot" in b]) == 4
+        else:
+            assert not doc.attrs("video") and not doc.attrs("template")
         for elements in doc.tags.values():
             for element in elements:
                 for key in ("href","src"):

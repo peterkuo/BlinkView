@@ -17,7 +17,9 @@ python -m http.server 8000 --bind 127.0.0.1 --directory tmp/preview
 
 Open [the English page](http://127.0.0.1:8000/BlinkView/) or [the Traditional Chinese page](http://127.0.0.1:8000/BlinkView/zh-TW/). Pick a shot, switch thumbnails, inspect detail and return. Check each guide at large and small viewport widths.
 
-Each recording has a small WebP preview and a regular MP4 link. The player only receives a source after the viewer activates a link. Keep the clips in `site/assets/demos/`, update `CLIPS` in `site/build.py`, both project READMEs and `tools/public_files.txt` together. Check network requests on a fresh page and after scrolling to the previews. Expect zero MP4 requests until activation. Check playback, Escape, focus return and direct links without JavaScript.
+On a normal first visit, only the short homepage recording `demos/flip.mp4` may play automatically. Its WebP cover reserves the space. Check the network timeline for the MP4 after page load and first paint. The muted loop pauses offscreen, in a hidden tab and while a full recording is open. A manual pause persists. Test manual playback with reduced motion, data saving or a slow connection (where the browser reports these). Check the poster and download button with the MP4 blocked. A browser without JavaScript gets direct links. Keep the cover below 24 KiB and the loop below 200 KiB. The four-photo picker mounts when approached.
+
+The six full recordings still load only when selected. Each has a small WebP preview and a regular MP4 link. Update `CLIPS` in `site/build.py`, both project READMEs and `tools/public_files.txt` together when the gallery changes. Check network requests after scrolling to the previews, then check playback, Escape and focus return.
 
 ## Publishing
 
@@ -39,6 +41,10 @@ The application icon is the project's [reserved branding](../BlinkView/Assets/Br
 ## Video credits
 
 [Watch the six clips](https://peterkuo.github.io/BlinkView/#videos) · [六支實速短片](https://peterkuo.github.io/BlinkView/zh-TW/#videos)
+
+首頁短片使用閃視 0.99.1452 實錄。測具在隔離桌面以方向鍵連翻 12 張照片，再往回兩張。保留實際時間，裁去選單和視窗外圍，縮小後無聲循環播放。照片來自不同攝影作品，出處見下表。這段呈現翻圖操作，沒有用來測量每秒解碼張數。
+
+The 3.8-second homepage loop is a separate capture of BlinkView 0.99.1452 in WPF compatibility mode. A harness on an isolated desktop sent 11 right-arrow presses, then two left-arrow presses. The recording preserves timing, including waits. Only the viewing area is shown. These are independent CC0 photographs from the list below, in order 01, 05, 03, 35, 07, 29, 33, 11, 12, 18, 17, 23. The 30 fps recording contains 114 frames. If replacing it, update the shot boundaries in `viewer.js` and verify the counter against the actual pictures.
 
 影片以閃視 0.99.1449 在隔離桌面實際操作。中英文字幕與快捷鍵提示已嵌入，沒有快轉或剪掉等待。第 4 支從單張模式開始，開啟平滑捲動。第 5 支是為示範製作的《飛羽手記》。第 6 支已預先設定 Everything 的 Ctrl+Q，開圖後瀏覽同資料夾的檔案。漫畫、照片及品牌素材各依原授權使用。
 

@@ -429,6 +429,8 @@ site/assets/demos/05-pdf.mp4
 site/assets/demos/05-pdf.webp
 site/assets/demos/06-everything.mp4
 site/assets/demos/06-everything.webp
+site/assets/demos/flip.mp4
+site/assets/demos/flip.webp
 site/assets/google09c9fb975b26190f.html
 site/assets/style.css
 site/assets/viewer.js

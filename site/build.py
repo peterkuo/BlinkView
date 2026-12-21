@@ -19,6 +19,7 @@ REPO = "https://github.com/peterkuo/BlinkView"
 DOCS = REPO + "/blob/main/docs/"
 TRACE = "adaptive-1375-steps.csv"
 ASSETS = ["style.css", "viewer.js", "bird-1.jpg", "bird-2.jpg", "bird-3.jpg", "bird-4.jpg"]
+ASSETS.extend(["demos/flip.mp4", "demos/flip.webp"])
 CLIPS = [
     ("01-flight", "0:16", ("Fast browsing", "高速連翻"),
      ("Go back three shots to catch two birds in flight.", "翻過頭了？倒回三張，找出兩隻鳥一起飛的瞬間。")),
@@ -168,7 +169,7 @@ def page(lang, slug, info):
       </div>{download}</section>"""
     if not slug:
         title = t("BlinkView — Fast Windows Image Viewer & Free RAW Photo Culling", "閃視 BlinkView｜Windows 高速看圖軟體與免費 RAW 挑片工具")
-        desc = t("Open a folder and compare up to 36 photos side by side. Check RAW focus, rate keepers and browse large photo collections. Free, open source and portable for Windows x64.", "閃視是免費開源的 Windows 免安裝看圖軟體。直接開資料夾，最多 36 張並排比較、同步放大、RAW 判焦和鍵盤評星。依翻圖速度預載，也能讀漫畫與 PDF。")
+        desc = t("Flip through photos like watching a video. Hold the right arrow to browse a folder, compare up to 36 shots and check RAW focus. Free, open source and portable for Windows x64.", "翻頁快到像在看影片。閃視是免費開源的 Windows 免安裝看圖軟體。按住方向鍵連翻，最多 36 張並排比較、同步放大、RAW 判焦和鍵盤評星，也能讀漫畫與 PDF。")
         shots = "".join(f"""<button type="button" data-shot="{n}" aria-label="{t(en,tw)}" aria-pressed="{str(n==1).lower()}">
             <img src="{base}bird-{j}.jpg" alt="" width="116" height="66"></button>"""
             for n,(j,(_,__,en,tw)) in enumerate(zip((1,3,2,4),PHOTOS),1))
@@ -179,29 +180,50 @@ def page(lang, slug, info):
             ("benchmarks", "← &nbsp; →", t("Turn back a frame","突然想看上一張"), t("See how preloading handles a change of direction and what our timings actually measure.", "好照片往往多按了一下才發現。看看回翻的等待怎麼量，什麼時候還是得等。")),
         ]
         guides = "".join(f'<a href="{href(k)}"><span class="keys">{keys}</span><h3>{h}</h3><p>{p}</p><b>{label(k)} <span aria-hidden="true">↗</span></b></a>' for k,keys,h,p in teaser)
-        body = f"""<div class="wrap hero"><div class="pitch">
+        body = f"""<div class="wrap hero"><div class="headline">
           <p class="eyebrow"><span class="dot"></span>{t("Windows image viewer", "Windows 高速看圖軟體")}</p>
-          <h1>{t("Which shot<br>would you <em>keep?</em>", "這四張，<br>你會<em>留哪張？</em>")}</h1>
-          <p class="lead">{t("Browse right from your folders. Compare up to <strong>36 photos</strong> side by side, check RAW focus and mark your picks without leaving the keyboard.", "打開資料夾，按住方向鍵就能連翻。最多 <strong>36 張照片</strong>並排比較，放大看 RAW 對焦，再按空白鍵留下喜歡的那張。")}</p>
+          <h1>{t("Flip through photos<br> <em>like watching a video.</em>", "翻頁快到<br><em>像在看影片。</em>")}</h1>
+          </div>
+          <figure class="reel">
+            <video id="flip" width="768" height="426" muted playsinline loop preload="none"
+              poster="{base}demos/flip.webp" data-src="{base}demos/flip.mp4"
+              aria-label="{t("BlinkView flips through 12 bird photos, then goes back two shots to a pair in flight.", "閃視連翻 12 張鳥類照片，再倒回兩張，停在雙鳥飛翔的畫面。")}"></video>
+            <figcaption><span class="speed">1×</span> {t("Real-time capture", "實速連翻")}
+              <span class="track" aria-hidden="true"></span><span id="position" aria-hidden="true">01 / 12</span>
+              <button type="button" id="toggle-flip" hidden aria-controls="flip"
+                data-play="{t("Play preview", "播放短片")}" data-pause="{t("Pause preview", "暫停短片")}"></button>
+              <noscript><a href="{base}demos/flip.mp4">{t("Play", "播放")} ▶</a></noscript>
+            </figcaption>
+          </figure>
+          <div class="pitch">
+          <p class="lead">{t("Hold <kbd>→</kbd> to fly through a folder.<br>Let go when a photo catches your eye.", "按住 <kbd>→</kbd>，讓照片一張張飛過。<br>放開，慢慢欣賞你喜歡的那一張。")}</p>
           {download}
           <p class="terms">{t("Free &amp; open source · Portable · 18 languages", "免費開源 · 免安裝 · 支援 18 種語言")}</p>
           <div class="shortcuts"><a class="safe" href="#download">{t("Setup &amp; checksum", "啟動方式與檔案驗證")} ↓</a>
           <a class="safe" href="#videos">▶ {t("Watch 6 demos", "看 6 支操作短片")}</a></div>
-          </div><figure id="demo" aria-label="{t("Picking demonstration", "挑片示意")}">
-          <div class="viewer"><div class="bar"><span>BLINKVIEW &nbsp; / &nbsp; {t("PICKING DEMO", "挑片示意")}</span><span id="index" aria-live="polite">01 / 04</span></div>
-          <div class="stage"><button type="button" id="zoom" aria-label="{t("Inspect detail", "放大看細節")}" aria-pressed="false"><img width="1280" height="720" id="main-photo" fetchpriority="high" src="{base}bird-1.jpg" alt="{t(*PHOTOS[0][2:])}"><span class="loupe" aria-hidden="true">＋</span></button>
-          <button type="button" id="pick" aria-pressed="false" aria-label="{t("Pick this photo", "勾選這張照片")}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-          <div class="strip">{shots}</div></div>
-          <figcaption>{t("Select a thumbnail, click the photo to zoom, or tick a favorite.", "點縮圖換照片，點大圖看細節，打勾選出你喜歡的那張。")}</figcaption>
-          </figure></div>
-          {recordings(base, t)}
-          <div class="paper"><section class="wrap quick"><h2>{t("One burst. Three decisions.", "從一整排連拍，挑到最後一張。")}</h2>
-          <div class="columns">{guides}</div></section>
-          <div class="wrap extra"><a href="{href("comics")}">{t("Reading a comic or PDF? Pick up where you left off.", "也用電腦讀漫畫、看 PDF？下次從讀到的那一格繼續。")} →</a></div></div>
+          </div></div>
           <aside class="wrap story"><div><p class="eyebrow">TAIONE &nbsp; / &nbsp; {t("FROM THE AUTHOR","作者的話")}</p>
           <h2>{t("You paid for the hardware.<br>Why wait for the next photo?", "都花錢買硬體了，<br>看張照片還要等？")}</h2></div>
           <div><p>{t("While you’re looking at shot 20, BlinkView can get 21 ready and keep 19 nearby. It adjusts to how you browse and how much memory is available.", "你在看第 20 張的時候，電腦就可以先準備第 21 張，順便把第 19 張留著。閃視會依翻圖方向、速度和可用記憶體調整預載。")}</p>
           <a href="{story}">{t("I used AI to build a viewer that doesn’t need it.", "我用 AI 寫了一套沒用到 AI 的看圖軟體。")} ↗</a></div></aside>
+          <div class="paper"><section class="wrap quick"><h2>{t("One burst. Three decisions.", "從一整排連拍，挑到最後一張。")}</h2>
+          <div class="columns">{guides}</div></section>
+          <div class="wrap extra"><a href="{href("comics")}">{t("Reading a comic or PDF? Pick up where you left off.", "也用電腦讀漫畫、看 PDF？下次從讀到的那一格繼續。")} →</a></div></div>
+          <section class="wrap picking"><div>
+          <p class="eyebrow">{t("Try it here", "試試挑片")}</p>
+          <h2>{t("Which shot would you keep?", "這四張，你會留哪張？")}</h2>
+          <p class="lead">{t("Pick a thumbnail. Click the photo for a closer look, then tick your favorite.", "點縮圖換照片，點大圖看細節，再打勾選出你喜歡的那張。")}</p></div>
+          <figure id="demo" aria-label="{t("Picking demonstration", "挑片示意")}">
+          <template>
+          <div class="viewer"><div class="bar"><span>BLINKVIEW &nbsp; / &nbsp; {t("PICKING DEMO", "挑片示意")}</span><span id="index" aria-live="polite">01 / 04</span></div>
+          <div class="stage"><button type="button" id="zoom" aria-label="{t("Inspect detail", "放大看細節")}" aria-pressed="false"><img width="1280" height="720" id="main-photo" src="{base}bird-1.jpg" alt="{t(*PHOTOS[0][2:])}"><span class="loupe" aria-hidden="true">＋</span></button>
+          <button type="button" id="pick" aria-pressed="false" aria-label="{t("Pick this photo", "勾選這張照片")}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+          <div class="strip">{shots}</div></div>
+          </template>
+          <noscript><img src="{base}bird-1.jpg" loading="lazy" alt="{t(*PHOTOS[0][2:])}">
+          <p>{t("Enable JavaScript to try the photo picker.", "開啟 JavaScript 即可試用挑片示意。")}</p></noscript>
+          </figure></section>
+          {recordings(base, t)}
           {install}
           <p class="wrap credits" id="credits">{t("Demo only. Four separate photographs on Wikimedia Commons", "挑片操作示意，採用四張不同的實拍作品。照片來自維基共享資源")} (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>) · {credits}</p>"""
     else:
