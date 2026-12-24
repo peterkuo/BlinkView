@@ -238,18 +238,60 @@ def page(lang, slug, info):
           <p class="eyebrow">{label(slug)}</p><h1>{escape(heading)}</h1><p class="lead">{escape(lead)}</p></div>
           <div class="paper"><article class="wrap">{rows}<nav class="more" aria-label="{t("Further reading","延伸閱讀")}">{related}</nav></article></div>{install}"""
     alternates = "".join(f'<link rel="alternate" hreflang="{code}" href="{SITE + route(loc,slug)}">\n' for code,loc in (("en","en"),("zh-TW","zh-TW"),("x-default","en")))
-    structured = {"@context":"https://schema.org","@type":"SoftwareApplication", "name":"BlinkView", "alternateName":"閃視", "applicationCategory":"MultimediaApplication", "operatingSystem":"Windows x64", "softwareVersion":tag[1:], "url":here, "description":desc, "image":SITE+"bird-1.jpg", "downloadUrl":zip_url, "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}, "author":{"@type":"Person","name":"TaiOne"}}
-    markup = '<script type="application/ld+json">'+json.dumps(structured,ensure_ascii=False)+'</script>\n<script defer src="'+base+'viewer.js"></script>' if not slug else ""
+    keywords = t(
+        "BlinkView, fast Windows image viewer, free RAW photo culling, portable photo viewer, side-by-side image comparison, open source, HEIC AVIF WebP, comic PDF reader, TaiOne",
+        "閃視, BlinkView, Windows 高速看圖軟體, 免費 RAW 挑片工具, 多圖並排比較, 免安裝看圖軟體, 開源, 漫畫 PDF 閱讀器, TaiOne",
+    )
+    if not slug:
+        structured = {
+            "@context": "https://schema.org",
+            "@type": "SoftwareApplication",
+            "name": "BlinkView",
+            "alternateName": "閃視",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Windows 10, Windows 11 (x64)",
+            "softwareVersion": tag[1:],
+            "url": here,
+            "description": desc,
+            "image": SITE + "bird-1.jpg",
+            "downloadUrl": zip_url,
+            "isAccessibleForFree": True,
+            "license": REPO + "/blob/main/LICENSE",
+            "inLanguage": ["en", "zh-TW", "zh-CN", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "tr", "ar", "hi", "bn", "id", "vi", "th"],
+            "featureList": t(
+                "Adaptive preloading, up to 36 side-by-side photo comparisons, RAW focus checking, keyboard photo culling, comics and PDF reading, portable x64 ZIP, 18 languages, free and open source",
+                "自適應預載、最多 36 張並排同步比較、RAW 判焦、鍵盤快速挑片評星、漫畫與 PDF 閱讀、免安裝 x64 單一壓縮檔、18 種語言、免費開源",
+            ),
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            "author": {"@type": "Person", "name": "TaiOne", "url": "https://peterkuo.github.io/"},
+        }
+        markup = '<script type="application/ld+json">'+json.dumps(structured,ensure_ascii=False)+'</script>\n<script defer src="'+base+'viewer.js"></script>'
+    else:
+        article = {
+            "@context": "https://schema.org",
+            "@type": "TechArticle",
+            "headline": heading,
+            "description": desc,
+            "url": here,
+            "inLanguage": lang,
+            "image": SITE + "bird-1.jpg",
+            "author": {"@type": "Person", "name": "TaiOne", "url": "https://peterkuo.github.io/"},
+            "about": {"@type": "SoftwareApplication", "name": "BlinkView", "url": SITE},
+        }
+        markup = '<script type="application/ld+json">'+json.dumps(article,ensure_ascii=False)+'</script>'
     return f"""<!doctype html>
 <html lang="{lang}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="TaiOne">
 <title>{escape(title)}</title>
-<meta name="description" content="{escape(desc)}"><link rel="canonical" href="{here}">
+<meta name="description" content="{escape(desc)}">
+<meta name="keywords" content="{escape(keywords)}"><link rel="canonical" href="{here}">
 {alternates}<meta property="og:site_name" content="BlinkView"><meta property="og:type" content="{'article' if slug else 'website'}">
-<meta property="og:locale" content="{t('en_US','zh_TW')}"><meta property="og:url" content="{here}">
+<meta property="og:locale" content="{t('en_US','zh_TW')}"><meta property="og:locale:alternate" content="{t('zh_TW','en_US')}"><meta property="og:url" content="{here}">
 <meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc)}">
 <meta property="og:image" content="{SITE}bird-1.jpg"><meta property="og:image:alt" content="{t(*PHOTOS[0][2:])}">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(title)}">
+<meta name="twitter:description" content="{escape(desc)}"><meta name="twitter:image" content="{SITE}bird-1.jpg"><meta name="twitter:image:alt" content="{t(*PHOTOS[0][2:])}">
 <link rel="icon" href="{base}BlinkView.ico"><link rel="stylesheet" href="{base}style.css">
 {markup}</head><body><a class="skip" href="#main">{t("Skip to content","直接看內容")}</a>
 {header}<main id="main">{body}</main>{footer}</body></html>
