@@ -163,15 +163,17 @@ namespace BlinkView {
    var message=new TextBlock();panel.Children.Add(message);
    var originalList=files;
    int target=0;
-   var contents=pdf==null&&!IsSample?ArchiveSource.Chapters(originalList).ToArray():null;
+   var contents=pdf!=null&&!IsSample&&PdfAnnotator.IsAvailable?PdfAnnotator.ReadBookmarks(pdf):
+    pdf==null&&!IsSample?ArchiveSource.Chapters(originalList).ToArray():null;
    if(contents!=null&&contents.Length>0) {
-    dialog.Title=I18n.T("跳到頁面…");
+    if(pdf==null)dialog.Title=I18n.T("跳到頁面…");
     panel.Children.Add(new TextBlock {Text=I18n.T("書內目錄"),Margin=new Thickness(0,4,0,4)});
     var chapters=new BookChapterList {Tag="BookChapters",Width=306,MaxHeight=Math.Min(230,Math.Max(78,ActualHeight*0.4)),
      HorizontalContentAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(0,0,0,10),ItemsSource=contents};
     ScrollViewer.SetHorizontalScrollBarVisibility(chapters,ScrollBarVisibility.Disabled);
     panel.Children.Add(chapters);
-    chapters.SelectedIndex=Array.FindLastIndex(contents,pair=>pair.Key<=index);
+    int currentZero=pdf!=null?Math.Max(0,PdfTextSearch.PageNumber(current)-1):index;
+    chapters.SelectedIndex=Array.FindLastIndex(contents,pair=>pair.Key<=currentZero);
     chapters.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
      if(e.Key!=Key.Enter||chapters.SelectedIndex<0)return;
      e.Handled=true;

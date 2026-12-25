@@ -130,7 +130,7 @@ namespace BlinkView {
 
         static readonly object initGate=new object();
         static bool codecInit,codecReady;
-        static IntPtr codecWebp,codecPng;
+        static IntPtr codecWebp,codecPng,codecJxl;
         static int fmtBgra=-1,fmtRgba=-1,fmtRgb24=-1,fmtYuva420p=-1,fmtArgb=-1,fmtAbgr=-1;
 
         static bool EnsureCodecs() {
@@ -141,13 +141,14 @@ namespace BlinkView {
                 try {
                     codecWebp=avcodec_find_decoder_by_name("webp");
                     codecPng=avcodec_find_decoder_by_name("png");
+                    codecJxl=avcodec_find_decoder_by_name("libjxl");
                     fmtBgra=av_get_pix_fmt("bgra");
                     fmtRgba=av_get_pix_fmt("rgba");
                     fmtRgb24=av_get_pix_fmt("rgb24");
                     fmtYuva420p=av_get_pix_fmt("yuva420p");
                     fmtArgb=av_get_pix_fmt("argb");
                     fmtAbgr=av_get_pix_fmt("abgr");
-                    codecReady=fmtBgra>=0&&(codecWebp!=IntPtr.Zero||codecPng!=IntPtr.Zero);
+                    codecReady=fmtBgra>=0&&(codecWebp!=IntPtr.Zero||codecPng!=IntPtr.Zero||codecJxl!=IntPtr.Zero);
                 } catch {
                     codecReady=false;
                 }
@@ -157,13 +158,13 @@ namespace BlinkView {
         }
 
         sealed class Slot {
-            public IntPtr WebpCtx,PngCtx,Pkt,Frame,Sws;
+            public IntPtr WebpCtx,PngCtx,JxlCtx,Pkt,Frame,Sws;
             public int SwsSrcW,SwsSrcH,SwsDstW,SwsDstH,SwsFmt;
 
-            public IntPtr GetCtx(bool isPng) {
-                IntPtr ctx=isPng?PngCtx:WebpCtx;
+            public IntPtr GetCtx(int kind) {
+                IntPtr ctx=kind==1?PngCtx:kind==2?JxlCtx:WebpCtx;
                 if(ctx!=IntPtr.Zero)return ctx;
-                IntPtr codec=isPng?codecPng:codecWebp;
+                IntPtr codec=kind==1?codecPng:kind==2?codecJxl:codecWebp;
                 if(codec==IntPtr.Zero)return IntPtr.Zero;
                 ctx=avcodec_alloc_context3(codec);
                 if(ctx==IntPtr.Zero)return IntPtr.Zero;
@@ -173,7 +174,7 @@ namespace BlinkView {
                     avcodec_free_context(ref ctx);
                     return IntPtr.Zero;
                 }
-                if(isPng)PngCtx=ctx; else WebpCtx=ctx;
+                if(kind==1)PngCtx=ctx; else if(kind==2)JxlCtx=ctx; else WebpCtx=ctx;
                 if(Pkt==IntPtr.Zero)Pkt=av_packet_alloc();
                 if(Frame==IntPtr.Zero)Frame=av_frame_alloc();
                 return ctx;
@@ -202,6 +203,7 @@ namespace BlinkView {
             if(s.Frame!=IntPtr.Zero)av_frame_free(ref s.Frame);
             if(s.Pkt!=IntPtr.Zero)av_packet_free(ref s.Pkt);
             if(s.PngCtx!=IntPtr.Zero)avcodec_free_context(ref s.PngCtx);
+            if(s.JxlCtx!=IntPtr.Zero)avcodec_free_context(ref s.JxlCtx);
             if(s.WebpCtx!=IntPtr.Zero)avcodec_free_context(ref s.WebpCtx);
         }
 
@@ -371,6 +373,28 @@ namespace BlinkView {
                 } catch { }
             }
             return false;
+        }
+
+        // =========================================================================
+        // 2b. In-process Resident FFmpeg JPEG XL (libjxl) Decoder
+        // =========================================================================
+        public static bool TryReadJxl(string path,int edge,out Picture picture) {
+            picture=null;
+            if(!EnsureCodecs()||codecJxl==IntPtr.Zero)return false;
+            try {
+                var sw=Stopwatch.StartNew();
+                byte[] data=FileBytes.Read(path);
+                long readMs=sw.ElapsedMilliseconds; sw.Restart();
+                if(data.Length<2)return false;
+                bool codestream=data[0]==0xFF&&data[1]==0x0A;
+                bool container=data.Length>=12&&data[0]==0x00&&data[1]==0x00&&data[2]==0x00&&data[3]==0x0C&&
+                    data[4]==0x4A&&data[5]==0x58&&data[6]==0x4C&&data[7]==0x20;
+                if(!codestream&&!container)return false;
+                long probeMs=sw.ElapsedMilliseconds; sw.Restart();
+                return DecodeWithAvCodec(data,2,edge,1,readMs,probeMs,"CPU 常駐 / JPEG XL","JXL",out picture);
+            } catch {
+                return false;
+            }
         }
 
         // =========================================================================
@@ -752,11 +776,15 @@ namespace BlinkView {
         }
 
         static unsafe bool DecodeWithAvCodec(byte[] data,bool isPng,int edge,int orientation,long readMs,long probeMs,string engineLabel,string formatLabel,out Picture picture) {
+            return DecodeWithAvCodec(data,isPng?1:0,edge,orientation,readMs,probeMs,engineLabel,formatLabel,out picture);
+        }
+
+        static unsafe bool DecodeWithAvCodec(byte[] data,int codecKind,int edge,int orientation,long readMs,long probeMs,string engineLabel,string formatLabel,out Picture picture) {
             picture=null;
             var sw=Stopwatch.StartNew();
             if(threadSlot==null)threadSlot=new Slot();
             var slot=threadSlot;
-            IntPtr ctx=slot.GetCtx(isPng);
+            IntPtr ctx=slot.GetCtx(codecKind);
             if(ctx==IntPtr.Zero)return false;
 
             avcodec_flush_buffers(ctx);

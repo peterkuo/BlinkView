@@ -93,9 +93,9 @@ namespace BlinkView {
         static Dictionary<string,FontFamily> FindInstalledReadingFamilies() {
             var result=new Dictionary<string,FontFamily>(StringComparer.OrdinalIgnoreCase);
             foreach(var family in Fonts.SystemFontFamilies) {
-                result[family.Source]=family;
+                AddReadingFamily(result,family.Source,family);
                 foreach(string name in family.FamilyNames.Values)
-                    if(!result.ContainsKey(name))result.Add(name,family);
+                    AddReadingFamily(result,name,family);
             }
             // PDFs can name the same face by its PostScript name instead of its Windows family.
             FontFamily kai,song;
@@ -104,6 +104,54 @@ namespace BlinkView {
             if(!result.ContainsKey("STSong-Light")&&result.TryGetValue("STSong",out song))
                 result.Add("STSong-Light",song);
             return result;
+        }
+
+        static void AddReadingFamily(Dictionary<string,FontFamily> map,string name,FontFamily family) {
+            if(String.IsNullOrEmpty(name))return;
+            if(!map.ContainsKey(name))map.Add(name,family);
+            string compact=name.Replace(" ",String.Empty);
+            if(compact.Length!=name.Length&&!map.ContainsKey(compact))map.Add(compact,family);
+        }
+
+        internal static bool TryResolveReadingFamily(Dictionary<string,FontFamily> installed,string name,out FontFamily family) {
+            family=null;
+            if(installed==null||String.IsNullOrEmpty(name))return false;
+            if(installed.TryGetValue(name,out family))return true;
+            string candidate=name.Trim();
+            int comma=candidate.IndexOf(',');
+            if(comma>0)candidate=candidate.Substring(0,comma).Trim();
+            if(installed.TryGetValue(candidate,out family))return true;
+            string compact=candidate.Replace(" ",String.Empty);
+            if(installed.TryGetValue(compact,out family))return true;
+            int dash=compact.LastIndexOf('-');
+            if(dash>0&&IsPdfFontStyleSuffix(compact.Substring(dash+1))) {
+                string stem=compact.Substring(0,dash);
+                if(installed.TryGetValue(stem,out family))return true;
+                compact=stem;
+            }
+            if(compact.EndsWith("PSMT",StringComparison.OrdinalIgnoreCase)&&compact.Length>4&&
+                installed.TryGetValue(compact.Substring(0,compact.Length-4),out family))return true;
+            if(compact.EndsWith("PS",StringComparison.OrdinalIgnoreCase)&&compact.Length>2&&
+                installed.TryGetValue(compact.Substring(0,compact.Length-2),out family))return true;
+            if(compact.EndsWith("MT",StringComparison.OrdinalIgnoreCase)&&compact.Length>2&&
+                installed.TryGetValue(compact.Substring(0,compact.Length-2),out family))return true;
+            return false;
+        }
+
+        static bool IsPdfFontStyleSuffix(string suffix) {
+            if(String.IsNullOrEmpty(suffix))return false;
+            string s=suffix;
+            if(s.EndsWith("MT",StringComparison.OrdinalIgnoreCase)&&s.Length>2)s=s.Substring(0,s.Length-2);
+            return s.Equals("Regular",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("Bold",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("Italic",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("Oblique",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("BoldItalic",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("BoldOblique",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("Light",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("Medium",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("Semibold",StringComparison.OrdinalIgnoreCase)||
+                s.Equals("DemiBold",StringComparison.OrdinalIgnoreCase);
         }
 
         static string PdfFontName(IntPtr font,bool family) {
@@ -120,15 +168,30 @@ namespace BlinkView {
             if(font==IntPtr.Zero)return null;
             FontFamily family;
             var installed=installedReadingFamilies.Value;
-            if(!installed.TryGetValue(PdfFontName(font,true),out family)&&
-                !installed.TryGetValue(PdfFontName(font,false),out family))return null;
+            if(!TryResolveReadingFamily(installed,PdfFontName(font,true),out family)&&
+                !TryResolveReadingFamily(installed,PdfFontName(font,false),out family))return null;
             int angle;
             var style=FPDFFont_GetItalicAngle(font,out angle)!=0&&angle!=0?FontStyles.Italic:FontStyles.Normal;
             int weight=FPDFFont_GetWeight(font);
             return new Typeface(family,style,weight>=600?FontWeights.Bold:FontWeights.Normal,FontStretches.Normal);
         }
 
-        static bool UseOriginalReadingFaces(IntPtr page,TextRun[] runs,CancellationToken token) {
+        static readonly object fallbackLogGate=new object();
+        static readonly HashSet<string> fallbackLogged=new HashSet<string>(StringComparer.Ordinal);
+        static void RecordReadingFallback(ReadingPage result,string reason,string detail=null) {
+            if(String.IsNullOrEmpty(reason))return;
+            string key=String.IsNullOrEmpty(detail)?reason:reason+":"+detail;
+            if(result!=null&&String.IsNullOrEmpty(result.FallbackReason))result.FallbackReason=key;
+            bool emit;
+            lock(fallbackLogGate) {
+                if(fallbackLogged.Count>=128)fallbackLogged.Clear();
+                emit=fallbackLogged.Add(key);
+            }
+            if(emit)AppLog.Write("PDF reading","Fallback ("+key+")");
+        }
+
+        static bool UseOriginalReadingFaces(IntPtr page,TextRun[] runs,CancellationToken token,out string missingFont) {
+            missingFont=null;
             var sources=new Dictionary<IntPtr,Tuple<Typeface,GlyphTypeface>>();
             bool any=false;
             foreach(var run in runs) {
@@ -139,6 +202,11 @@ namespace BlinkView {
                     var face=OriginalReadingFace(font);
                     GlyphTypeface glyph;
                     if(face!=null&&face.TryGetGlyphTypeface(out glyph))source=Tuple.Create(face,glyph);
+                    else if(missingFont==null&&font!=IntPtr.Zero) {
+                        string name=PdfFontName(font,true);
+                        if(String.IsNullOrEmpty(name))name=PdfFontName(font,false);
+                        missingFont=String.IsNullOrEmpty(name)?"unknown":name;
+                    }
                     sources.Add(font,source);
                 }
                 if(source!=null&&run.Converted.All(c=>Char.IsWhiteSpace(c)||source.Item2.CharacterToGlyphMap.ContainsKey(c))) {
@@ -232,6 +300,7 @@ namespace BlinkView {
         internal sealed class ReadingPage {
             public bool HasText;
             public bool MissingRuntime;
+            public string FallbackReason;
             public PagePlan Plan;
             public BitmapSource Bitmap;
             public int LogicalWidth,LogicalHeight;
@@ -243,6 +312,7 @@ namespace BlinkView {
             List<TextLine> lines=null;
             var decorations=new List<Decoration>();
             var box=new PdfBounds();
+            string readFallback=null;
             var result=WithDocumentPage(entry,token,(doc,page,number)=>{
                 if(!CanCopyText(doc))return null;
                 IntPtr textPage=FPDFText_LoadPage(page);
@@ -250,7 +320,7 @@ namespace BlinkView {
                 try {
                     if(!HasVisibleTextOnPage(textPage,token))return null;
                     if(stamp!=null) {
-                        try {lines=ReadPlanLines(page,textPage,font!=null,decorations,token,out box);}
+                        try {lines=ReadPlanLines(page,textPage,font!=null,decorations,token,out box,out readFallback);}
                         catch(OperationCanceledException) {throw;}
                         catch(OutOfMemoryException) {throw;}
                         catch(Exception ex) {AppLog.Write("PDF reading","Could not read page text",ex);}
@@ -258,6 +328,7 @@ namespace BlinkView {
                 } finally {FPDFText_ClosePage(textPage);}
                 return new ReadingPage {HasText=true};
             });
+            if(result!=null&&!String.IsNullOrEmpty(readFallback))RecordReadingFallback(result,readFallback);
             if(result==null||lines==null||lines.Count==0)return result;
 
             // No native page or object handle leaves a WithDocumentPage callback.
@@ -832,14 +903,16 @@ namespace BlinkView {
         }
 
         static List<TextLine> ReadPlanLines(IntPtr page,IntPtr textPage,bool replaceFont,List<Decoration> decorations,
-            CancellationToken token,out PdfBounds box) {
+            CancellationToken token,out PdfBounds box,out string fallbackReason) {
             box=new PdfBounds();
-            if(FPDFPage_GetRotation(page)!=0||(!replaceFont&&FPDFPage_HasTransparency(page)!=0)||
-                FPDF_GetPageBoundingBox(page,out box)==0)return null;
+            fallbackReason=null;
+            if(FPDFPage_GetRotation(page)!=0) {fallbackReason="rotation";return null;}
+            if(!replaceFont&&FPDFPage_HasTransparency(page)!=0) {fallbackReason="transparency";return null;}
+            if(FPDF_GetPageBoundingBox(page,out box)==0) {fallbackReason="bbox";return null;}
             double pw=box.Right-box.Left,ph=box.Top-box.Bottom;
-            if(pw<1||ph<1||Math.Max(pw,ph)/Math.Min(pw,ph)>=TallImagePolicy.LongImageAspectRatioThreshold)return null;
-            if(!CollectReadingAnnotations(page,decorations,replaceFont))return null;
-            return ReadLines(page,textPage,box,decorations,replaceFont,token);
+            if(pw<1||ph<1||Math.Max(pw,ph)/Math.Min(pw,ph)>=TallImagePolicy.LongImageAspectRatioThreshold) {fallbackReason="aspect";return null;}
+            if(!CollectReadingAnnotations(page,decorations,replaceFont)) {fallbackReason="annotations";return null;}
+            return ReadLines(page,textPage,box,decorations,replaceFont,token,out fallbackReason);
         }
 
         static PagePlan PreparePage(string entry,FileStamp stamp,PdfBounds box,List<TextLine> lines,List<Decoration> decorations,
@@ -850,7 +923,13 @@ namespace BlinkView {
             if(font==null&&!textChanged)return null;
             var changed=runs.Where(run=>!run.KeepNative&&(font==null?run.Text!=run.Converted:!String.IsNullOrWhiteSpace(run.Text))).ToArray();
             if(changed.Length==0)return null;
-            if(font==null&&!WithPage(entry,token,page=>FileStamp.Same(stamp,FileStamp.Read(entry))&&UseOriginalReadingFaces(page,changed,token)))return null;
+            if(font==null) {
+                string missingFont=null;
+                bool matched=WithPage(entry,token,page=>FileStamp.Same(stamp,FileStamp.Read(entry))&&
+                    UseOriginalReadingFaces(page,changed,token,out missingFont));
+                if(missingFont!=null)RecordReadingFallback(result,"font-miss",missingFont);
+                if(!matched)return null;
+            }
             return new PagePlan {Box=box,ChangedRuns=changed,Decorations=decorations.ToArray(),Entry=entry,Stamp=stamp,
                 Text=String.Join(Environment.NewLine,lines.Select(line=>textChanged?line.Converted:line.Text)),
                 Font=font,IsTextConverted=textChanged,Rule=textChanged?conversion.Rule:PdfTextRule.Original};
@@ -919,13 +998,16 @@ namespace BlinkView {
                     double available=(run.Right-run.X)*sx+size*0.15;
                     Rect ink=formatted.BuildGeometry(new Point()).Bounds;
                     if(ink.IsEmpty) {
-                        if(kept==null||plan.Font==null)return null;
+                        if(kept==null)return null;
                         kept.Add(run);continue;
                     }
                     double compress;
                     if(plan.Font==null) {
                         compress=Math.Min(1,available/Math.Max(1,formatted.Width));
-                        if(compress<0.7||x<0||y<0||y+formatted.Height>height+size*0.2)return null;
+                        if(compress<0.7||x<0||y<0||y+formatted.Height>height+size*0.2) {
+                            if(kept==null)return null;
+                            kept.Add(run);continue;
+                        }
                     } else if(run.Text.Length==1&&IsCjk(run.Text[0])&&
                         (!plan.IsTextConverted||(run.Converted.Length==1&&IsCjk(run.Converted[0])))) {
                         // A separately positioned ideograph uses its own text origin and horizontal em.
@@ -1001,16 +1083,17 @@ namespace BlinkView {
             return result;
         }
 
-        static List<TextLine> ReadLines(IntPtr page,IntPtr textPage,PdfBounds box,List<Decoration> decorations,bool replaceFont,CancellationToken token) {
+        static List<TextLine> ReadLines(IntPtr page,IntPtr textPage,PdfBounds box,List<Decoration> decorations,bool replaceFont,CancellationToken token,out string fallbackReason) {
+            fallbackReason=null;
             int count=FPDFPage_CountObjects(page),length=0,formBudget=16384;
-            if(count<1||count>(replaceFont?16384:4096))return null;
+            if(count<1||count>16384) {fallbackReason=count>16384?"object-limit":null;return null;}
             var runs=new List<TextRun>();
             for(int i=0;i<count;i++) {
                 token.ThrowIfCancellationRequested();
                 var obj=FPDFPage_GetObject(page,i);
                 int type=FPDFPageObj_GetType(obj);
                 PdfMatrix matrix;float size,left,bottom,right,top;uint r,g,b,a;
-                if(FPDFPageObj_GetBounds(obj,out left,out bottom,out right,out top)==0||right<left||top<bottom)return null;
+                if(FPDFPageObj_GetBounds(obj,out left,out bottom,out right,out top)==0||right<left||top<bottom) {fallbackReason="bad-bounds";return null;}
                 var bounds=new Rect(left,bottom,right-left,top-bottom);
                 bool keepNative=type==5;
                 PdfMatrix placement=default(PdfMatrix);
@@ -1020,12 +1103,12 @@ namespace BlinkView {
                     IntPtr child=FPDFFormObj_CountObjects(obj)==1?FPDFFormObj_GetObject(obj,0):IntPtr.Zero;
                     if(child==IntPtr.Zero||FPDFPageObj_GetType(child)!=1||FPDFPageObj_GetMatrix(obj,out placement)==0||
                         placement.A!=1||placement.D!=1||placement.B!=0||placement.C!=0) {
-                        if(!replaceFont)return null;
                         decorations.Add(new Decoration {Order=i,Bounds=bounds});
+                        if(!replaceFont&&decorations.Count>4096) {fallbackReason="decoration-limit";return null;}
                         var nativeText=new StringBuilder();
                         ReadFormText(obj,textPage,nativeText,0,ref formBudget,token);
                         length+=nativeText.Length;
-                        if(length>64000)return null;
+                        if(length>64000) {fallbackReason="text-length-limit";return null;}
                         if(nativeText.Length>0)runs.Add(new TextRun {Order=i,KeepNative=true,X=left,Right=right,
                             Baseline=bottom,Size=12,Bottom=bottom,Top=top,Text=nativeText.ToString()});
                         continue;
@@ -1033,9 +1116,12 @@ namespace BlinkView {
                     obj=child;
                     decorations.Add(new Decoration {Order=i,Bounds=bounds});
                 } else if(type!=1) {
-                    if(!replaceFont&&type!=2&&type!=3)return null;
+                    if(!replaceFont&&type!=2&&type!=3) {fallbackReason="object-type";return null;}
                     bounds=IntersectClipBounds(obj,bounds);
-                    if(!bounds.IsEmpty)decorations.Add(new Decoration {Order=i,Bounds=bounds});
+                    if(!bounds.IsEmpty) {
+                        decorations.Add(new Decoration {Order=i,Bounds=bounds});
+                        if(!replaceFont&&decorations.Count>4096) {fallbackReason="decoration-limit";return null;}
+                    }
                     continue;
                 }
                 if(right==left||top==bottom||FPDFTextObj_GetTextRenderMode(obj)==3)continue;
@@ -1048,7 +1134,6 @@ namespace BlinkView {
                 readable=readable&&Math.Abs(matrix.B)<=0.01&&Math.Abs(matrix.C)<=0.01&&matrix.A>0&&matrix.D>0&&
                     hasSize&&hasColor&&em>=4&&em<=120&&matrix.F>=box.Bottom&&matrix.F<=box.Top&&left>=box.Left-1&&right<=box.Right+1;
                 if(!readable) {
-                    if(keepNative&&!replaceFont)return null;
                     decorations.Add(new Decoration {Order=i,Bounds=bounds});
                     if(!replaceFont)continue;
                     keepNative=true;
@@ -1057,20 +1142,17 @@ namespace BlinkView {
                 uint bytes=FPDFTextObj_GetText(obj,textPage,null,0);
                 if(bytes==2)continue;
                 if(bytes<4||bytes>65536||bytes%2!=0) {
-                    if(!replaceFont)return null;
                     decorations.Add(new Decoration {Order=i,Bounds=bounds});
                     continue;
                 }
                 var utf16=new byte[(int)bytes];
                 if(FPDFTextObj_GetText(obj,textPage,utf16,bytes)!=bytes) {
-                    if(!replaceFont)return null;
                     decorations.Add(new Decoration {Order=i,Bounds=bounds});continue;
                 }
                 string text=Encoding.Unicode.GetString(utf16,0,utf16.Length-2);
                 length+=text.Length;
-                if(length>(replaceFont?64000:24000))return null;
+                if(length>(replaceFont?64000:24000)) {fallbackReason="text-length-limit";return null;}
                 if(text.Any(ch=>Char.IsControl(ch)||Char.IsSurrogate(ch)||ch=='\ufffd'||(ch>='\ue000'&&ch<='\uf8ff'))) {
-                    if(!replaceFont)return null;
                     keepNative=true;decorations.Add(new Decoration {Order=i,Bounds=bounds});
                 }
                 IntPtr font=FPDFTextObj_GetFont(obj);
@@ -1087,16 +1169,16 @@ namespace BlinkView {
                 }
                 line.Runs.Add(run);
             }
-            if(!replaceFont&&lines.Count>180)return null;
+            if(!replaceFont&&lines.Count>180) {fallbackReason="line-limit";return null;}
             foreach(var line in lines) {
                 line.Runs.Sort((a,b)=>a.X.CompareTo(b.X));
                 var text=new StringBuilder();TextRun last=null;
                 foreach(var run in line.Runs) {
                     if(last!=null) {
                         double gap=run.X-last.Right;
-                        if(!replaceFont&&gap<(-Math.Min(run.Size,last.Size)*0.35))return null;
-                        bool inBody=run.Baseline>box.Bottom+run.Size*3&&run.Baseline<box.Top-run.Size*3;
-                        if(!replaceFont&&inBody&&gap>Math.Max(run.Size,last.Size)*3&&run.Text.Count(IsCjk)>=4&&last.Text.Count(IsCjk)>=4)return null;
+                        if(!replaceFont&&gap<(-Math.Min(run.Size,last.Size)*0.35)) {
+                            run.KeepNative=true;last.KeepNative=true;
+                        }
                         if(gap>line.First.Size*0.35)text.Append(' ');
                     }
                     run.LineOffset=text.Length;

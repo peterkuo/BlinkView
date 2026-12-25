@@ -217,6 +217,7 @@ BlinkView/PathAvailability.cs
 BlinkView/PdfSelectionLayout.cs
 BlinkView/PdfSource.cs
 BlinkView/PdfTextSearch.cs
+BlinkView/PdfAnnotator.cs
 BlinkView/PdfTraditional.cs
 BlinkView/PhotoCatalog.cs
 BlinkView/PhotoCatalogChecks.cs
@@ -366,6 +367,7 @@ BlinkView/ViewerPages.cs
 BlinkView/ViewerPdfPalette.cs
 BlinkView/ViewerPdfSearch.cs
 BlinkView/ViewerPdfSelection.cs
+BlinkView/ViewerPdfAnnotate.cs
 BlinkView/ViewerPdfTraditional.cs
 BlinkView/ViewerPhotoCompare.cs
 BlinkView/ViewerPhotoInfo.cs
@@ -399,6 +401,7 @@ docs/measurements/adaptive-1375-steps.csv
 docs/preview.jpg
 docs/RAW-PUBLIC-BUILD.md
 docs/RELEASE-NOTES-1452.md
+docs/RELEASE-NOTES-1456.md
 docs/SHORTCUTS.md
 docs/STORY.md
 docs/STORY.zh-TW.md

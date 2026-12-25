@@ -1394,12 +1394,14 @@ namespace BlinkView {
         internal static Picture ReadAfterGpu(string path,int edge,byte[] encoded,long io) {
             string ext=Path.GetExtension(path)??"";
             bool webp=ext.Equals(".webp",StringComparison.OrdinalIgnoreCase);
+            bool jxl=ext.Equals(".jxl",StringComparison.OrdinalIgnoreCase);
             bool heic=ext.Equals(".heic",StringComparison.OrdinalIgnoreCase)||ext.Equals(".heif",StringComparison.OrdinalIgnoreCase)||ext.Equals(".hif",StringComparison.OrdinalIgnoreCase);
             bool png=ext.Equals(".png",StringComparison.OrdinalIgnoreCase);
             bool bmp=ext.Equals(".bmp",StringComparison.OrdinalIgnoreCase);
             Picture fast;
             if(bmp && FastImageDecoder.TryReadBmp(path,edge,out fast)) return fast;
             if(webp && FastImageDecoder.TryReadWebp(path,edge,out fast)) return fast;
+            if(jxl && FastImageDecoder.TryReadJxl(path,edge,out fast)) return fast;
             if(png && FastImageDecoder.TryReadPng(path,edge,out fast)) return fast;
             try {
                 var picture=encoded==null?ReadCore(path,edge):ReadWicBytes(path,edge,encoded,io);
@@ -1840,7 +1842,7 @@ namespace BlinkView {
         bool HasPreloads { get { return singleQueued || preloads!=null || focusRetry; } }
 
         static readonly HashSet<string> singleFormats=new HashSet<string>(new[]{
-            ".jpg",".jpeg",".jpe",".jfif",".png",".bmp",".webp",".tif",".tiff",".heic",".heif",".hif",".avif"
+            ".jpg",".jpeg",".jpe",".jfif",".png",".bmp",".webp",".tif",".tiff",".heic",".heif",".hif",".avif",".jxl"
         },StringComparer.OrdinalIgnoreCase);
         internal static bool CatalogRaster(string path,bool fitOnly=false) {
             if(String.IsNullOrEmpty(path))return false;
@@ -2232,6 +2234,9 @@ namespace BlinkView {
                 int initial=visibleWorkers+(cellMode==ResourcePolicy.Performance?poolSize:0);
                 cells=new DecodeConcurrency(Math.Min(availableCpus,initial));
                 cellMemory=new DecodeFootprint();
+                if(!String.IsNullOrEmpty(focus.Path)) {
+                    try { cellMemory.SeedFromFileBytes(new FileInfo(focus.Path).Length); } catch {}
+                }
             } else if(step!=0) {
                 if(Math.Abs(step)>Math.Max(cellCount,page.Length)||Math.Sign(step)*cellStep<0)
                     cells.Interrupt(Seconds,false);
@@ -2258,7 +2263,8 @@ namespace BlinkView {
             int pixels=(int)Math.Min(threads,visibleBusy+spare/bytes);
             // Capacity forecasts the entire cell cohort, including current cells.
             long other=Interlocked.Read(ref activeEstimate)-cellScratch+2*focus;
-            int room=cellMemory.Capacity(systemSpare,other,bytes*2,pixels);
+            long transientPool=cellGpu?systemSpare:Math.Min(systemSpare,Math.Max(cache.Budget,512L<<20));
+            int room=cellMemory.Capacity(transientPool,other,bytes*2,pixels);
             if(HeicRoute(cellRoute))room=Math.Min(room,HardwarePipeline(cellRoute));
             if(cellRoute==Route.GpuJpeg)room=Math.Min(room,GpuJpeg.GridSlots);
             return Math.Max(1,room);
@@ -4363,7 +4369,7 @@ namespace BlinkView {
         WindowState oldState;
         WindowStyle oldStyle;
         ResizeMode oldResizeMode;
-        static readonly HashSet<string> Extensions=new HashSet<string>(new [] { ".png",".jpg",".jpeg",".jfif",".jpe",".heic",".heif",".hif",".avif",".webp",".bmp",".tif",".tiff",".gif",".dng",".cr3",".cr2",".nef",".arw",".raf",".orf",".rw2" },StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> Extensions=new HashSet<string>(new [] { ".png",".jpg",".jpeg",".jfif",".jpe",".heic",".heif",".hif",".avif",".webp",".jxl",".bmp",".tif",".tiff",".gif",".dng",".cr3",".cr2",".nef",".arw",".raf",".orf",".rw2" },StringComparer.OrdinalIgnoreCase);
         static Brush ColorBrush(byte r,byte g,byte b) { return new SolidColorBrush(Color.FromRgb(r,g,b)); }
         public Viewer(string initial,bool? recursiveInitial=null):this(initial,recursiveInitial,null) {}
         internal Viewer(string initial,bool? recursiveInitial,Settings prepared) {

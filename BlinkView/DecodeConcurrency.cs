@@ -106,13 +106,20 @@ namespace BlinkView {
     // Reuse the current headroom measurement; do not charge the cache again.
     sealed class DecodeFootprint {
         long recent;
+        internal void SeedFromFileBytes(long fileBytes) {
+            if(recent>0||fileBytes<=12L*1024*1024)return;
+            // Large compressed images (e.g. 40-60 MB 100MP progressive JPEGs) allocate
+            // ~1.0-1.6 GiB transiently on CPU WIC before the first decode finishes.
+            recent=fileBytes>long.MaxValue/24?long.MaxValue:fileBytes*24L;
+        }
         internal void Record(int width,int height,long input,bool gpu) {
             if(width<=0||height<=0)return;
             // CPU: allow for progressive coefficients, intermediate and output.
             // GPU workspace is checked separately by GpuJpeg on the device.
             long pixels=(long)width*height;
-            long cost=pixels>(long.MaxValue-Math.Max(0,input))/12?long.MaxValue:
-                Math.Max(0,input)+pixels*(gpu?4:12);
+            long bytesPerPixel=gpu?4:(pixels>24000000L&&input>8L*1024*1024?16:12);
+            long cost=pixels>(long.MaxValue-Math.Max(0,input))/bytesPerPixel?long.MaxValue:
+                Math.Max(0,input)+pixels*bytesPerPixel;
             recent=Math.Max(cost,recent-recent/4);
         }
         internal int Capacity(long available,long reserved,long minimum,int processors) {

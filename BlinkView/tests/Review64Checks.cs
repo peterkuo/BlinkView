@@ -1010,6 +1010,114 @@ static class Review64Checks {
                         default(PdfSource.RasterViewport),true,out hasVisibleText,out logicalSize);
                     widgetFrame.CopyPixels(new System.Windows.Int32Rect(92,145,1,1),annotationPixel,4,0);
                     Check(annotationPixel[2]>200&&annotationPixel[1]<80,"Native form fallback draws the saved widget appearance");
+
+                    var fontMap=new Dictionary<string,System.Windows.Media.FontFamily>(StringComparer.OrdinalIgnoreCase);
+                    var yaheiUi=new System.Windows.Media.FontFamily("Microsoft YaHei UI");
+                    var arial=new System.Windows.Media.FontFamily("Arial");
+                    var times=new System.Windows.Media.FontFamily("Times New Roman");
+                    var calibri=new System.Windows.Media.FontFamily("Calibri");
+                    var simSun=new System.Windows.Media.FontFamily("SimSun");
+                    fontMap["Microsoft YaHei UI"]=yaheiUi;
+                    fontMap["MicrosoftYaHeiUI"]=yaheiUi;
+                    fontMap["Arial"]=arial;
+                    fontMap["Times New Roman"]=times;
+                    fontMap["TimesNewRoman"]=times;
+                    fontMap["Calibri"]=calibri;
+                    fontMap["SimSun"]=simSun;
+                    System.Windows.Media.FontFamily resolved;
+                    Check(PdfTraditional.TryResolveReadingFamily(fontMap,"MicrosoftYaHeiUI",out resolved)&&resolved==yaheiUi,
+                        "Compact PostScript font name resolves to Windows family");
+                    Check(PdfTraditional.TryResolveReadingFamily(fontMap,"Calibri-Bold",out resolved)&&resolved==calibri,
+                        "PostScript style suffix resolves to base font family");
+                    Check(PdfTraditional.TryResolveReadingFamily(fontMap,"ArialMT",out resolved)&&resolved==arial,
+                        "PostScript MT suffix resolves to base font family");
+                    Check(PdfTraditional.TryResolveReadingFamily(fontMap,"Arial-BoldMT",out resolved)&&resolved==arial,
+                        "PostScript BoldMT suffix resolves to base font family");
+                    Check(PdfTraditional.TryResolveReadingFamily(fontMap,"TimesNewRomanPSMT",out resolved)&&resolved==times,
+                        "PostScript PSMT suffix resolves to compact Windows family");
+                    Check(PdfTraditional.TryResolveReadingFamily(fontMap,"TimesNewRomanPS-BoldMT",out resolved)&&resolved==times,
+                        "PostScript PS-BoldMT suffix resolves to compact Windows family");
+                    Check(PdfTraditional.TryResolveReadingFamily(fontMap,"SimSun,Bold",out resolved)&&resolved==simSun,
+                        "Comma style suffix resolves to base font family");
+                    Check(!PdfTraditional.TryResolveReadingFamily(fontMap,"UnknownNonexistentFont-Bold",out resolved)&&resolved==null,
+                        "Unknown PostScript font name stays unresolved");
+
+                    // PdfAnnotator end-to-end: Ink stroke + Traditional Chinese Stamp text + save + reload
+                    string annotSrc=Path.Combine(pdfDir,"annot_source.pdf");
+                    File.WriteAllBytes(annotSrc,BuildAnnotatedPdf(false,false));
+                    string annotOut=Path.Combine(pdfDir,"annotated_saved.pdf");
+                    var inkStroke=new PdfInkStroke {
+                        Color=System.Windows.Media.Color.FromRgb(220,20,20),
+                        WidthPt=4.0,
+                        Highlighter=false
+                    };
+                    inkStroke.Points.Add(new System.Windows.Point(0.15,0.20));
+                    inkStroke.Points.Add(new System.Windows.Point(0.55,0.20));
+                    var textNote=new PdfTextNote {
+                        NormX=0.15,
+                        NormY=0.60,
+                        Text="繁體測試123",
+                        FontSizePt=22.0,
+                        Color=System.Windows.Media.Color.FromRgb(20,60,230),
+                        Bold=true
+                    };
+                    PdfAnnotator.SaveAnnotated(annotSrc,0,new[]{inkStroke},new[]{textNote},annotOut,false);
+                    Check(File.Exists(annotOut)&&new FileInfo(annotOut).Length>100,"PdfAnnotator writes valid annotated PDF");
+                    var annotEntries=PdfSource.Read(annotOut,System.Threading.CancellationToken.None,false);
+                    Check(annotEntries.Length==1,"Annotated PDF preserves page count");
+                    var annotFrame=PdfTraditional.RenderOriginalPage(annotEntries[0],4096,400,0,0,0,false,
+                        System.Threading.CancellationToken.None,default(PdfSource.RasterViewport),false,out hasVisibleText,out logicalSize);
+                    Check(annotFrame!=null,"BlinkView renders annotated PDF via PDFium");
+                    int aW=annotFrame.PixelWidth,aH=annotFrame.PixelHeight,aStride=aW*4;
+                    byte[] aBuf=new byte[aStride*aH];
+                    annotFrame.CopyPixels(aBuf,aStride,0);
+                    int aRed=0,aBlue=0;
+                    for(int k=0;k<aBuf.Length;k+=4) {
+                        if(aBuf[k+2]>180&&aBuf[k+1]<80&&aBuf[k]<80)aRed++;
+                        if(aBuf[k]>180&&aBuf[k+2]<80&&aBuf[k+1]<100)aBlue++;
+                    }
+                    Check(aRed>50,"Annotated PDF renders saved Ink stroke pixels (red="+aRed+")");
+                    Check(aBlue>50,"Annotated PDF renders saved Traditional Chinese Stamp text pixels (blue="+aBlue+")");
+
+                    // PdfAnnotator: Redact box + Image stamp + ExtractPages + PageRange validation
+                    var redact=new PdfRedactRect {NormX=0.10,NormY=0.10,NormW=0.25,NormH=0.15,Color=System.Windows.Media.Color.FromRgb(10,160,40)};
+                    byte[] sigPx=new byte[32*32*4];
+                    for(int s=0;s<sigPx.Length;s+=4) { sigPx[s]=220; sigPx[s+1]=220; sigPx[s+2]=20; sigPx[s+3]=255; } // cyan
+                    var sigBmp=System.Windows.Media.Imaging.BitmapSource.Create(32,32,96,96,System.Windows.Media.PixelFormats.Bgra32,null,sigPx,32*4);
+                    sigBmp.Freeze();
+                    var imgStamp=new PdfImageStamp {NormX=0.60,NormY=0.10,NormW=0.25,NormH=0.25,Image=sigBmp};
+                    string annotOut2=Path.Combine(pdfDir,"annotated_redact_sig.pdf");
+                    PdfAnnotator.SaveAnnotated(annotSrc,0,null,null,annotOut2,false,new[]{redact},new[]{imgStamp});
+                    var annotEntries2=PdfSource.Read(annotOut2,System.Threading.CancellationToken.None,false);
+                    var annotFrame2=PdfTraditional.RenderOriginalPage(annotEntries2[0],4096,400,0,0,0,false,
+                        System.Threading.CancellationToken.None,default(PdfSource.RasterViewport),false,out hasVisibleText,out logicalSize);
+                    Check(annotFrame2!=null,"BlinkView renders PDF with Redact box and Image stamp");
+                    byte[] aBuf2=new byte[annotFrame2.PixelWidth*4*annotFrame2.PixelHeight];
+                    annotFrame2.CopyPixels(aBuf2,annotFrame2.PixelWidth*4,0);
+                    int aGreen=0,aCyan=0;
+                    for(int k=0;k<aBuf2.Length;k+=4) {
+                        if(aBuf2[k+1]>130&&aBuf2[k+2]<50&&aBuf2[k]<80)aGreen++;
+                        if(aBuf2[k]>180&&aBuf2[k+1]>180&&aBuf2[k+2]<60)aCyan++;
+                    }
+                    Check(aGreen>100,"Annotated PDF renders saved Redact rectangle (green="+aGreen+")");
+                    Check(aCyan>100,"Annotated PDF renders saved Image signature stamp (cyan="+aCyan+")");
+
+                    string normRange;int selPages;
+                    Check(PdfAnnotator.TryNormalizePageRange("1, 3-5, 2",6,out normRange,out selPages)&&normRange=="1,3-5,2"&&selPages==5,
+                        "TryNormalizePageRange parses valid ranges");
+                    Check(!PdfAnnotator.TryNormalizePageRange("0-2",6,out normRange,out selPages)&&
+                        !PdfAnnotator.TryNormalizePageRange("4-2",6,out normRange,out selPages)&&
+                        !PdfAnnotator.TryNormalizePageRange("1-9",6,out normRange,out selPages),
+                        "TryNormalizePageRange rejects out-of-range or inverted ranges");
+
+                    string extractedOut=Path.Combine(pdfDir,"extracted_p1.pdf");
+                    PdfAnnotator.ExtractPages(annotOut,"1",extractedOut);
+                    Check(PdfTraditional.TryGetPageCount(extractedOut,System.Threading.CancellationToken.None)==1,
+                        "ExtractPages creates a valid 1-page PDF");
+                    string unlockedOut=Path.Combine(pdfDir,"unlocked_copy.pdf");
+                    PdfAnnotator.SaveUnlockedCopy(annotOut,unlockedOut);
+                    Check(PdfTraditional.TryGetPageCount(unlockedOut,System.Threading.CancellationToken.None)==1,
+                        "SaveUnlockedCopy creates a valid readable PDF");
                 }
                 byte[] samplePx=new byte[4];
                 rendered.CopyPixels(new System.Windows.Int32Rect(rw/4,rh/4,1,1),samplePx,4,0);
