@@ -73,6 +73,21 @@ https://github.com/ebiggers/libdeflate
 Notice: licenses/libdeflate-LICENSE.txt.
 SHA-256: 4D027BA4267AD402508DE6C31E6B387BA1FAE87790E3C4B57AE36943D1093935.
 
+## FlashRaw
+
+FlashRaw 0.7.1 (MIT OR Apache-2.0, including `flashraw-gpu` via `wgpu`), optional Windows x64 shared library (`native/flashraw/bv_flashraw.dll`):
+https://github.com/ybouane/flashraw
+Notice: licenses/flashraw/LICENSE.txt.
+DLL SHA-256: BCD568BFACC042D52DAB637979A16829A4CA69F20CA9AE04A36EB134E1052138.
+
+## libwebp
+
+libwebp 1.6.0 (BSD 3-Clause), Windows x64 decoder & demuxer shared library (`native/bv_webp.dll`):
+https://chromium.googlesource.com/webm/libwebp
+Notice: licenses/libwebp/COPYING.
+Source archive SHA-256: E4AB7009BF0629FD11982D4C2AA83964CF244CFFBA7347ECD39019A9E38C4564.
+DLL SHA-256: F8F72427B77EEB1A27367658F09B841CCC358B7866B560A296AA2495052FB0BA.
+
 ## libjpeg-turbo
 
 This software is based in part on the work of the Independent JPEG Group.

@@ -281,10 +281,17 @@ namespace BlinkView {
                     byte[] data=FileBytes.Read(path);
                     readMs=sw.ElapsedMilliseconds; sw.Restart();
                     if(!ExtractPreview(data,edge,out jpeg,out rawOrient)||jpeg==null||jpeg.Length<128) {
+                        if(RawDevelopment.TryFlashRawHalfPreview(path,useGpu,display,out picture))
+                            return true;
                         reason="找不到內嵌 JPEG 預覽";
                         return false;
                     }
                     extractMs=0;
+                }
+                int pw,ph;
+                if((edge==0||edge>=1024)&&ReadJpegSize(jpeg,0,jpeg.Length,out pw,out ph)&&Math.Max(pw,ph)>0&&Math.Max(pw,ph)<1024) {
+                    if(RawDevelopment.TryFlashRawHalfPreview(path,useGpu,display,out picture))
+                        return true;
                 }
                 int jpegOrient=JpegOrientation.Read(jpeg);
                 int orientation=jpegOrient>1?jpegOrient:(rawOrient>=1&&rawOrient<=8?rawOrient:1);

@@ -409,6 +409,7 @@ namespace BlinkView {
             int maxFrames = Math.Max(0, options.MaxFrames);
             int maxDim = Math.Max(32, options.MaxDimension);
             if (!IsWebpHeader(data) || token.IsCancellationRequested || maxBytes <= 0 || maxFrames <= 1) return false;
+            if (WebpNativeDecoder.TryDecodeAnimated(data, token, options, out sequence)) return true;
 
             int canvasW = 0, canvasH = 0;
             bool hasAnimFlag = false;

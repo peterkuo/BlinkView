@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -82,11 +83,11 @@ namespace BlinkViewPlugins {
                 int bottom=Math.Min(height,output.Y+first+rows+margin);
                 source.CopyPixels(new Int32Rect(left,top,columns,bottom-top),input,sourceStride,0);
                 if(luma!=null)for(int i=0;i<(bottom-top)*columns;i++)luma[i]=(float)Luma(input,i*4);
-                for(int row=0;row<rows;row++) {
-                    token.ThrowIfCancellationRequested();
+                var po=new ParallelOptions { CancellationToken=token };
+                Parallel.For(0,rows,po,row=>{
                     int y=output.Y+first+row,line=(y-top)*sourceStride;
                     Buffer.BlockCopy(input,line+4*(output.X-left),pixels,row*stride,stride);
-                    if(y<selection.Y||y>=selection.Y+selection.Height)continue;
+                    if(y<selection.Y||y>=selection.Y+selection.Height)return;
                     for(int x=startX;x<endX;x++) {
                         int column=4*(x-left),i=line+column,dst=row*stride+4*(x-output.X);
                         if(input[i+3]==0)continue;
@@ -119,7 +120,7 @@ namespace BlinkViewPlugins {
                         }
                         pixels[dst]=Clamp(input[i]+delta+cb);pixels[dst+1]=Clamp(input[i+1]+delta+cg);pixels[dst+2]=Clamp(input[i+2]+delta+cr);
                     }
-                }
+                });
                 result.WritePixels(new Int32Rect(0,first,output.Width,rows),pixels,stride,0);
             }
             result.Freeze();return result;

@@ -76,7 +76,7 @@ namespace BlinkViewPlugins {
         public static BitmapSource RenderVariant(BitmapSource source,Int32Rect output,Int32Rect selection,
                 int[] settings,double dx,double dy,CancellationToken token) {
             ValidateVariant(settings,variantSize);
-            return RenderCore(source,output,selection,settings,dx,dy,token);
+            return RenderCore(source,output,selection,settings,dx,dy,0,token);
         }
         static void ValidateVariant(int[] settings,int size) {
             if(settings==null||settings.Length!=size||settings[10]<0||settings[10]>100||
@@ -91,7 +91,15 @@ namespace BlinkViewPlugins {
             if(settings[16]<25||settings[16]>400||settings[17]<0||settings[17]>1||
                settings[18]<-100||settings[18]>100||settings[19]<0||settings[19]>6||
                (settings[15]>0&&settings[14]==0))throw new ArgumentException("settings");
-            return RenderCore(source,output,selection,settings,dx,dy,token);
+            return RenderCore(source,output,selection,settings,dx,dy,0,token);
+        }
+        public static BitmapSource RenderRecipeV2(BitmapSource source,Int32Rect output,Int32Rect selection,
+                int[] settings,double dx,double dy,int blurModel,CancellationToken token) {
+            ValidateVariant(settings,recipeSize);
+            if(settings[16]<25||settings[16]>400||settings[17]<0||settings[17]>1||
+               settings[18]<-100||settings[18]>100||settings[19]<0||settings[19]>6||
+               (settings[15]>0&&settings[14]==0)||(blurModel!=0&&blurModel!=1))throw new ArgumentException("settings");
+            return RenderCore(source,output,selection,settings,dx,dy,blurModel,token);
         }
 
         static byte[] RecipeCurve(int[] settings) {

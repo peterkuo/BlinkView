@@ -427,6 +427,9 @@ namespace BlinkView {
    var extraGpu=checkbox(pages[3],"連翻時增加 GPU 並行解碼",settings.GpuExtraParallel);
    extraGpu.Name="GpuExtraParallel";
    explainExperiment(extraGpu,I18n.T("同方向快翻且顯存充裕時可多預載。需開啟效能模式、GPU 解碼和背景預載，突然回翻可能要等。"));
+   var useFlashRaw=checkbox(pages[3],"使用 FlashRaw 加速 RAW 顯影（GPU／AVX2，失敗自動回退 LibRaw）",settings.UseFlashRaw);
+   useFlashRaw.Name="UseFlashRaw";
+   explainExperiment(useFlashRaw,I18n.T("透過 Vulkan／DX12 GPU 與 AVX2 加速多廠牌 RAW 與富士 X-Trans 顯影。不支援或失敗時自動回退原有 LibRaw 路徑。"));
    var hugeRegions=checkbox(pages[3],"超過 2.56 億像素時只讀取可見區域的原圖",settings.HugePhotoRegions);
    hugeRegions.Name="HugePhotoRegions";
    explainExperiment(hugeRegions,I18n.T("檢查超大圖局部時可節省記憶體。僅限支援的單張圖片在 100% 顯示，平移可能要等。"));
@@ -747,6 +750,7 @@ namespace BlinkView {
      value.JpegScaledDecode=jpegScaled.IsChecked==true;
      value.JpegScaleLimited=jpegLimited.IsChecked==true;
      value.GpuExtraParallel=extraGpu.IsChecked==true;
+     value.UseFlashRaw=useFlashRaw.IsChecked==true;
      value.HugePhotoRegions=hugeRegions.IsChecked==true;
      value.PhotoRegionFirst=regionFirst.IsChecked==true;
      value.GridDrawing=gridDrawing.SelectedIndex;
@@ -768,7 +772,7 @@ namespace BlinkView {
      bool singleChanged=trimChanged || settings.SingleGpuDisplay!=value.SingleGpuDisplay ||
       settings.JpegScaledDecode!=value.JpegScaledDecode || (value.JpegScaledDecode&&settings.JpegScaleLimited!=value.JpegScaleLimited) ||
       settings.HugePhotoRegions!=value.HugePhotoRegions || settings.PhotoRegionFirst!=value.PhotoRegionFirst;
-     bool langChanged=!String.Equals(settings.Language,value.Language,StringComparison.OrdinalIgnoreCase);settings.CopyFrom(value);ResetReadingIdle();if(langChanged){I18n.Load(value.Language);RefreshMenuHeaders();}loader.PreloadNextCloudPhoto=value.PreloadNextCloudPhoto;UpdateResourceState();surface.ScalingMode=value.ScalingMode;surface.FastEnabled=value.FastEnabled;surface.FastStrength=value.FastStrength;surface.FlowFirst=value.FlowFirst;
+     bool langChanged=!String.Equals(settings.Language,value.Language,StringComparison.OrdinalIgnoreCase);settings.CopyFrom(value);Decoder.UseFlashRaw=settings.UseFlashRaw;ResetReadingIdle();if(langChanged){I18n.Load(value.Language);RefreshMenuHeaders();}loader.PreloadNextCloudPhoto=value.PreloadNextCloudPhoto;UpdateResourceState();surface.ScalingMode=value.ScalingMode;surface.FastEnabled=value.FastEnabled;surface.FastStrength=value.FastStrength;surface.FlowFirst=value.FlowFirst;
      if(singleChanged) {
       singleBypass=null;
       if(!stripMode && surface.Picture!=null && surface.Picture.Region!=null)longRows.Reset();

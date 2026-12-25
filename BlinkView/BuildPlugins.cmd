@@ -11,7 +11,7 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 "%FX%\csc.exe" /nologo /langversion:5 /codepage:65001 /target:library /unsafe+ /out:plugins\pdf-colors\pdf-colors.dll PluginSources\PdfPalette.cs
 if errorlevel 1 exit /b 1
-"%FX%\csc.exe" /nologo /langversion:5 /codepage:65001 /target:library /optimize+ /out:plugins\detail-view\detail-view.dll /reference:"%FX%\WPF\WindowsBase.dll" /reference:"%FX%\WPF\PresentationCore.dll" PluginSources\DetailView.cs PluginSources\DetailFilters.cs PluginSources\DetailVariants.cs
+"%FX%\csc.exe" /nologo /langversion:5 /codepage:65001 /target:library /optimize+ /unsafe+ /out:plugins\detail-view\detail-view.dll /reference:"%FX%\WPF\WindowsBase.dll" /reference:"%FX%\WPF\PresentationCore.dll" PluginSources\DetailView.cs PluginSources\DetailFilters.cs PluginSources\DetailVariants.cs
 if errorlevel 1 exit /b 1
 "%FX%\csc.exe" /nologo /langversion:5 /codepage:65001 /target:library /optimize+ /out:plugins\photo-info\photo-info.dll /reference:"%FX%\WPF\WindowsBase.dll" /reference:"%FX%\WPF\PresentationCore.dll" /reference:"%FX%\System.Xaml.dll" PluginSources\PhotoInfo.cs
 exit /b %ERRORLEVEL%

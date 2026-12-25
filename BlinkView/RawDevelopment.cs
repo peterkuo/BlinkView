@@ -380,8 +380,9 @@ namespace BlinkView {
                 ReleaseIdle();
             }
             void Connect(bool omp,bool xtrans) {
-                if(child!=null && !bayerChild && ompChild==omp && xtransChild==xtrans && !child.HasExited)return;
+                if(child!=null && !flashRawChild && !bayerChild && ompChild==omp && xtransChild==xtrans && !child.HasExited)return;
                 Disconnect();
+                flashRawChild=false;
                 bayerChild=false;
                 ompChild=omp;
                 xtransChild=xtrans;
@@ -409,11 +410,12 @@ namespace BlinkView {
                 serial.Wait(token);
                 try {
                     if(disposed)throw new ObjectDisposedException("RAW");
-                    if(!File.Exists(Library))throw new FileNotFoundException(Dll);
                     var stamp=FileStamp.ReadPhysical(path);
                     if(stamp==null)throw new IOException();
                     bool fast=source==null||!source.MemoryPressure;
                     string ext=Path.GetExtension(path);
+                    bool flashRaw=fast && Stopwatch.GetTimestamp()>=flashRawRetry && CanFlashRaw(ext);
+                    if(!flashRaw && !File.Exists(Library))throw new FileNotFoundException(Dll);
                     bool bayer=fast && source!=null && source.AllowBayer &&
                         Stopwatch.GetTimestamp()>=bayerRetry && CanAccelerate(ext);
                     bool xtrans=fast && !xtransUnavailable && Environment.ProcessorCount>1 &&
@@ -427,8 +429,8 @@ namespace BlinkView {
                         token.ThrowIfCancellationRequested();
                         if(disposed)throw new ObjectDisposedException("RAW");
                         try {
-                            TraceStep(path,bayer?"bayer":"standard");
-                            if(bayer)ConnectBayer();else Connect(omp || xtrans,xtrans);
+                            TraceStep(path,flashRaw?"flashraw":bayer?"bayer":"standard");
+                            if(flashRaw)ConnectFlashRaw();else if(bayer)ConnectBayer();else Connect(omp || xtrans,xtrans);
                             Picture frame;
                             if(demand!=null)demand.Enter(child);
                             try {frame=Exchange(path,colors,token,source,fast,ref started,demand,stamp);}
@@ -440,6 +442,16 @@ namespace BlinkView {
                             return frame;
                         } catch(Exception error) {
                             token.ThrowIfCancellationRequested();
+                            if(flashRaw && !disposed && !(error is InsufficientMemoryException) && !(error is OutOfMemoryException)) {
+                                TraceStep(path,"flashraw-fallback");
+                                EndFailedFlashRaw();
+                                if(demand!=null && demand.Discard)throw;
+                                if(!FileStamp.Same(stamp,FileStamp.ReadPhysical(path)))throw;
+                                flashRaw=false;
+                                if(!File.Exists(Library))throw new FileNotFoundException(Dll);
+                                fast=source==null||!source.MemoryPressure;
+                                continue;
+                            }
                             if(bayer && !disposed && !(error is InsufficientMemoryException) && !(error is OutOfMemoryException)) {
                                 // Never reuse a partially transformed plane, even after a driver crash.
                                 TraceStep(path,"fallback");
@@ -504,6 +516,23 @@ namespace BlinkView {
                         request.CancelAfter(TimeSpan.FromMinutes(2));
                         int id=++sequence;
                         input.Write(id);
+                        if(flashRawChild) {
+                            lastGpu=Decoder.UseGpu;
+                            input.Write(lastGpu);
+                            input.Write(false);
+                            input.Write(path);input.Flush();
+                            TraceStep(path,"sent");
+                            int usedGpu=output.ReadInt32();
+                            var frFrame=ReceivePixels(output,colors,request.Token,source,started,demand,null,path);
+                            if(output.ReadInt32()!=id)throw new InvalidDataException();
+                            if(demand!=null && demand.Discard) {
+                                TraceStep(path,"drained");
+                                return null;
+                            }
+                            frFrame.RawRoute=usedGpu!=0?"FlashRaw+GPU":"FlashRaw+CPU";
+                            TraceStep(path,frFrame.RawRoute);
+                            return frFrame;
+                        }
                         if(bayerChild) {
                             lastGpu=Decoder.UseGpu;
                             input.Write(lastGpu);

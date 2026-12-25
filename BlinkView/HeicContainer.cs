@@ -31,6 +31,12 @@ namespace BlinkView {
                     (!HasNclx || MatrixCoefficients==1 || MatrixCoefficients==5 || MatrixCoefficients==6);
             }
         }
+        public bool SupportsAv1 {
+            get {
+                return CanFastDecode && IsAv1 && !RequiresWic && Av1Main420Eight &&
+                    (!HasNclx || MatrixCoefficients==1 || MatrixCoefficients==5 || MatrixCoefficients==6);
+            }
+        }
         public bool HasNclx;
         public int MatrixCoefficients;
         public bool FullRange=true;
@@ -532,6 +538,8 @@ namespace BlinkView {
                         info.Rotation=(360-ccw)%360;
                     } else if(prop.Type=="imir") {
                         info.HasMirror=true;
+                    } else if(prop.Type=="clap") {
+                        info.RequiresWic=true;
                     } else if(prop.Type=="colr"&&len>=4) {
                         string ctype=Encoding.ASCII.GetString(meta,p,4);
                         if(ctype=="nclx"&&len>=10) {

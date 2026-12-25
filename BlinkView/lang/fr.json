@@ -1790,5 +1790,8 @@
   "白底": "Fond blanc",
   "文字標註加半透明白底，在雜亂或深色背景上更清晰": "Ajoute un fond blanc semi-opaque derrière le texte pour une meilleure lisibilité",
   "{0} / {1}": "{0} / {1}",
-  "{0}  ｜  本頁 {1} 筆（共 {2} 頁 {3} 筆）": "{0}  |  Page : {1} (Total : {3} sur {2} pages)"
+  "{0}  ｜  本頁 {1} 筆（共 {2} 頁 {3} 筆）": "{0}  |  Page : {1} (Total : {3} sur {2} pages)",
+  "使用 FlashRaw 加速 RAW 顯影（GPU／AVX2，失敗自動回退 LibRaw）": "Accélérer le développement RAW avec FlashRaw (GPU / AVX2, repli auto sur LibRaw)",
+  "透過 Vulkan／DX12 GPU 與 AVX2 加速多廠牌 RAW 與富士 X-Trans 顯影。不支援或失敗時自動回退原有 LibRaw 路徑。": "Accélère le développement RAW multimarque et Fujifilm X-Trans via GPU Vulkan/DX12 et AVX2. Revient automatiquement à LibRaw en cas d'erreur ou d'incompatibilité.",
+  "自然去模糊（高斯反卷積＋無鬼影手震）": "Défloutage naturel (RL gaussien + mouvement sans halo)"
 }

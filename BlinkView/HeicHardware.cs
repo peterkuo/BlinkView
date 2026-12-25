@@ -247,7 +247,7 @@ namespace BlinkView {
                     probeMs=clock.ElapsedMilliseconds;
                 }
 
-                if(!container.IsAv1&&!container.SupportsHevc) {
+                if(!container.SupportsAv1&&!container.SupportsHevc) {
                     reason=I18n.T("WIC CPU 路徑");
                     return false;
                 }

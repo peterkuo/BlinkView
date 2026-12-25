@@ -37,13 +37,14 @@ namespace BlinkView {
                 Disconnect();
             }
             internal void TrimBayer(bool keep) {
-                if((!bayerChild && !xtransChild) || (keep && (!lastGpu || Decoder.UseGpu)) || !serial.Wait(0))return;
-                try {if((bayerChild || xtransChild) && (!keep || (lastGpu && !Decoder.UseGpu)))Disconnect();}
+                if((!bayerChild && !xtransChild && !flashRawChild) || (keep && (!lastGpu || Decoder.UseGpu)) || !serial.Wait(0))return;
+                try {if((bayerChild || xtransChild || flashRawChild) && (!keep || (lastGpu && !Decoder.UseGpu)))Disconnect();}
                 finally {serial.Release();}
             }
             void ConnectBayer() {
                 if(child!=null && bayerChild && !child.HasExited)return;
                 Disconnect();
+                flashRawChild=false;
                 bayerChild=true;
                 var start=new ProcessStartInfo(typeof(RawDevelopment).Assembly.Location,"--raw-bayer") {
                     CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,UseShellExecute=false,

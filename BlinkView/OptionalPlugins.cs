@@ -138,8 +138,11 @@ namespace BlinkView {
         internal static readonly Lazy<Func<BitmapSource,Int32Rect,CancellationToken,int[][]>> Recipes=new Lazy<Func<BitmapSource,Int32Rect,CancellationToken,int[][]>>(()=>OptionalPlugins.Bind<Func<BitmapSource,Int32Rect,CancellationToken,int[][]>>(OptionalPlugins.Details,"DetailView","AnalyzeRecipes"));
         static readonly Lazy<Func<BitmapSource,Int32Rect,CancellationToken,int[][]>> Gallery=new Lazy<Func<BitmapSource,Int32Rect,CancellationToken,int[][]>>(()=>OptionalPlugins.Bind<Func<BitmapSource,Int32Rect,CancellationToken,int[][]>>(OptionalPlugins.Details,"DetailView","AnalyzeGallery"));
         internal static readonly Lazy<Func<BitmapSource,Int32Rect,CancellationToken,int[]>> Axis=new Lazy<Func<BitmapSource,Int32Rect,CancellationToken,int[]>>(()=>OptionalPlugins.Bind<Func<BitmapSource,Int32Rect,CancellationToken,int[]>>(OptionalPlugins.Details,"DetailView","MeasureColorAxis"));
+        internal delegate BitmapSource BlurModelRender(BitmapSource source,Int32Rect output,Int32Rect selection,int[] settings,double dx,double dy,int blurModel,CancellationToken token);
         static readonly Lazy<AdvancedRender> recipeRender=new Lazy<AdvancedRender>(()=>OptionalPlugins.Bind<AdvancedRender>(OptionalPlugins.Details,"DetailView","RenderRecipe"));
+        static readonly Lazy<BlurModelRender> recipeRenderV2=new Lazy<BlurModelRender>(()=>OptionalPlugins.Bind<BlurModelRender>(OptionalPlugins.Details,"DetailView","RenderRecipeV2"));
         internal static bool HasRecipes {get{return Recipes.Value!=null&&recipeRender.Value!=null&&Axis.Value!=null;}}
+        internal static bool HasBlurModels {get{return HasRecipes&&recipeRenderV2.Value!=null;}}
         internal static bool HasVariants {get{return Variants.Value!=null&&variantRender.Value!=null;}}
         public static bool HasFilters {get{return advanced.Value!=null&&Measure.Value!=null;}}
         // Keep gallery positions stable even with an older optional DLL.
@@ -163,10 +166,20 @@ namespace BlinkView {
             return slots;
         }
         public static BitmapSource Apply(BitmapSource source,Int32Rect output,Int32Rect selection,int[] levels,double dx,double dy,CancellationToken token) {
+            return ApplyWithModel(source,output,selection,levels,dx,dy,0,token);
+        }
+        internal static BitmapSource ApplyWithModel(BitmapSource source,Int32Rect output,Int32Rect selection,int[] levels,double dx,double dy,int blurModel,CancellationToken token) {
+            if(levels.Length==20&&HasBlurModels&&blurModel!=0)return recipeRenderV2.Value(source,output,selection,levels,dx,dy,blurModel,token);
             if(levels.Length==20&&HasRecipes)return recipeRender.Value(source,output,selection,levels,dx,dy,token);
             if(levels.Length>10&&HasVariants)return variantRender.Value(source,output,selection,levels,dx,dy,token);
             if(HasFilters)return advanced.Value(source,output,selection,levels,dx,dy,token);
             return Render(source,output,selection,levels[0],levels[1],levels[2],dx,dy,levels[3],token);
+        }
+        internal static AdvancedRender RendererFor(int blurModel) {
+            if(blurModel==0||!HasBlurModels)return Apply;
+            return delegate(BitmapSource s,Int32Rect o,Int32Rect sel,int[] lv,double dx,double dy,CancellationToken ct) {
+                return ApplyWithModel(s,o,sel,lv,dx,dy,blurModel,ct);
+            };
         }
     }
 

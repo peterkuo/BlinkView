@@ -192,6 +192,16 @@ namespace BlinkView {
                 detailMotionInfo=DetailHint(blur,"");
                 detailNoise=AddDetailSlider(blur,"抑制雜訊",3);
                 detailNoiseHint=DetailHint(blur,"");
+                if(DetailViewPlugin.HasBlurModels) {
+                    detailNaturalBlur=new CheckBox {
+                        Content=I18n.T("自然去模糊（高斯反卷積＋無鬼影手震）"),IsChecked=true,
+                        Foreground=Brushes.White,Margin=new Thickness(0,6,0,2)
+                    };
+                    detailBlurModel=1;
+                    detailNaturalBlur.Checked+=delegate {detailBlurModel=1;ChangeDetailEffect();};
+                    detailNaturalBlur.Unchecked+=delegate {detailBlurModel=0;ChangeDetailEffect();};
+                    blur.Children.Add(detailNaturalBlur);
+                }
             }
             var background=ColorBrush(26,32,42);
             detailDock=new DockPanel {Background=background};
@@ -241,7 +251,8 @@ namespace BlinkView {
         }
         static readonly string[] detailChannels={"彩色","紅色版","綠色版","藍色版"};
         readonly Slider[] detailFilterSliders=new Slider[20];
-        CheckBox detailAutoLevels,detailInvert;
+        CheckBox detailAutoLevels,detailInvert,detailNaturalBlur;
+        volatile int detailBlurModel=1;
         Button detailChannelButton,detailRestoreButton,detailResetButton;
         bool syncingDetailFilters;
         CancellationTokenSource detailMeasure;
@@ -541,7 +552,9 @@ namespace BlinkView {
         void OpenDetailView(bool pick) {OpenImageProvider(null,pick);}
         async void OpenImageProvider(PluginEntry entry,bool pick) {
             if(!DetailSingleImage||!HasPresentedView||cropActive)return;
-            DetailViewPlugin.AdvancedRender render=entry==null?new DetailViewPlugin.AdvancedRender(DetailViewPlugin.Apply):
+            DetailViewPlugin.AdvancedRender render=entry==null?new DetailViewPlugin.AdvancedRender(delegate(BitmapSource s,Int32Rect o,Int32Rect sel,int[] lv,double dx,double dy,CancellationToken ct) {
+                    return DetailViewPlugin.ApplyWithModel(s,o,sel,lv,dx,dy,detailBlurModel,ct);
+                }):
                 entry.Bind<DetailViewPlugin.AdvancedRender>("RenderAdvanced");
             if(render==null||(entry==null&&!CanOpenDetailView))return;
             if(entry==detailProvider&&detailPathActive==current){if(pick)BeginDetailPick();return;}

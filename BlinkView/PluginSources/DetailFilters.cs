@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -133,8 +134,8 @@ namespace BlinkViewPlugins {
 
         static void Denoise(byte[] pixels,int width,int height,int chroma,int luminance,CancellationToken token) {
             var input=(byte[])pixels.Clone();
-            for(int y=0;y<height;y++) {
-                token.ThrowIfCancellationRequested();
+            var po=new ParallelOptions { CancellationToken=token };
+            Parallel.For(0,height,po,y=>{
                 for(int x=0;x<width;x++) {
                     int i=4*(y*width+x);
                     if(input[i+3]==0)continue;
@@ -153,28 +154,45 @@ namespace BlinkViewPlugins {
                     pixels[i+1]=Clamp(input[i+1]+shift+green*chroma/100);
                     pixels[i+2]=Clamp(input[i+2]+shift+red*chroma/100);
                 }
-            }
+            });
         }
 
         // A uniform disk PSF. Row prefixes keep the cost linear in radius.
-        static void DiskSum(float[] input,float[] output,double[] prefix,int width,int height,int[] spans,CancellationToken token) {
+        static unsafe void DiskSum(float[] input,float[] output,double[] prefix,int width,int height,int[] spans,CancellationToken token) {
             int stride=width+1,radius=spans.Length/2;
-            for(int y=0;y<height;y++) {
-                token.ThrowIfCancellationRequested();
-                double sum=0;
-                for(int x=0;x<width;x++)prefix[y*stride+x+1]=(sum+=input[y*width+x]);
-            }
-            for(int y=0;y<height;y++) {
-                token.ThrowIfCancellationRequested();
-                for(int x=0;x<width;x++) {
+            var po=new ParallelOptions { CancellationToken=token };
+            Parallel.For(0,height,po,y=>{
+                fixed(float* pIn=input)
+                fixed(double* pPre=prefix) {
+                    float* src=pIn+y*width;
+                    double* dst=pPre+y*stride;
+                    dst[0]=0;
                     double sum=0;
-                    for(int dy=Math.Max(-radius,-y);dy<=Math.Min(radius,height-y-1);dy++) {
-                        int span=spans[radius+dy],row=(y+dy)*stride;
-                        sum+=prefix[row+Math.Min(width,x+span+1)]-prefix[row+Math.Max(0,x-span)];
+                    for(int x=0;x<width;x++) {
+                        sum+=src[x];
+                        dst[x+1]=sum;
                     }
-                    output[y*width+x]=(float)sum;
                 }
-            }
+            });
+            Parallel.For(0,height,po,y=>{
+                int yMin=Math.Max(-radius,-y),yMax=Math.Min(radius,height-y-1);
+                fixed(double* pPre=prefix)
+                fixed(float* pOut=output)
+                fixed(int* pSpans=spans) {
+                    float* dst=pOut+y*width;
+                    for(int x=0;x<width;x++) {
+                        double sum=0;
+                        for(int dy=yMin;dy<=yMax;dy++) {
+                            int span=pSpans[radius+dy];
+                            double* row=pPre+(y+dy)*stride;
+                            int x1=x+span+1; if(x1>width)x1=width;
+                            int x0=x-span; if(x0<0)x0=0;
+                            sum+=row[x1]-row[x0];
+                        }
+                        dst[x]=(float)sum;
+                    }
+                }
+            });
         }
         const int iterations=4;
         static void RestoreFocus(byte[] pixels,int width,int height,int radius,int noise,CancellationToken token) {
@@ -201,39 +219,172 @@ namespace BlinkViewPlugins {
             }
         }
 
+        static unsafe void GaussianSum(float[] input,float[] temp,float[] output,int width,int height,float[] kernel,CancellationToken token) {
+            int rad=kernel.Length/2;
+            var po=new ParallelOptions { CancellationToken=token };
+            Parallel.For(0,height,po,y=>{
+                fixed(float* pIn=input,pTmp=temp,pK=kernel) {
+                    float* src=pIn+y*width;
+                    float* dst=pTmp+y*width;
+                    for(int x=0;x<width;x++) {
+                        float sum=0;
+                        for(int dx=-rad;dx<=rad;dx++) {
+                            int sx=x+dx;
+                            if(sx<0)sx=0; else if(sx>=width)sx=width-1;
+                            sum+=src[sx]*pK[dx+rad];
+                        }
+                        dst[x]=sum;
+                    }
+                }
+            });
+            Parallel.For(0,height,po,y=>{
+                fixed(float* pTmp=temp,pOut=output,pK=kernel) {
+                    float* dst=pOut+y*width;
+                    for(int x=0;x<width;x++) {
+                        float sum=0;
+                        for(int dy=-rad;dy<=rad;dy++) {
+                            int sy=y+dy;
+                            if(sy<0)sy=0; else if(sy>=height)sy=height-1;
+                            sum+=pTmp[sy*width+x]*pK[dy+rad];
+                        }
+                        dst[x]=sum;
+                    }
+                }
+            });
+        }
+
+        static void RestoreFocusGaussian(byte[] pixels,int width,int height,int radius,int noise,CancellationToken token) {
+            int n=checked(width*height);
+            double sigma=Math.Max(0.6,radius*0.55);
+            int rad=Math.Max(1,(int)Math.Ceiling(2.5*sigma));
+            var kernel=new float[2*rad+1];
+            double ksum=0;
+            for(int i=-rad;i<=rad;i++) {
+                double v=Math.Exp(-(i*i)/(2.0*sigma*sigma));
+                kernel[i+rad]=(float)v;
+                ksum+=v;
+            }
+            for(int i=0;i<kernel.Length;i++)kernel[i]=(float)(kernel[i]/ksum);
+
+            var observed=new float[n];var estimate=new float[n];var work=new float[n];
+            var temp=new float[n];var blurred=new float[n];var area=new float[n];
+            for(int i=0;i<n;i++){observed[i]=estimate[i]=(float)Luma(pixels,4*i);work[i]=pixels[4*i+3]/255f;}
+            GaussianSum(work,temp,area,width,height,kernel,token);
+            double gain=1.0-0.0075*noise;
+            const int gaussIters=6;
+            for(int pass=0;pass<gaussIters;pass++) {
+                for(int i=0;i<n;i++)work[i]=estimate[i]*(pixels[4*i+3]/255f);
+                GaussianSum(work,temp,blurred,width,height,kernel,token);
+                for(int i=0;i<n;i++)work[i]=(float)((observed[i]+1.0)/(blurred[i]/Math.Max(0.001f,area[i])+1.0))*(pixels[4*i+3]/255f);
+                GaussianSum(work,temp,blurred,width,height,kernel,token);
+                for(int i=0;i<n;i++)if(area[i]>0.001f)
+                    estimate[i]=(float)Math.Min(255.0,Math.Max(0.0,(estimate[i]+1.0)*(1.0+gain*(blurred[i]/area[i]-1.0))-1.0));
+            }
+            for(int i=0;i<n;i++)if(pixels[4*i+3]!=0) {
+                double delta=estimate[i]-observed[i];
+                for(int k=0;k<3;k++)pixels[4*i+k]=Clamp(pixels[4*i+k]+delta);
+            }
+        }
+
+        static unsafe void MotionLineSum(float[] input,float[] output,int width,int height,float[] offX,float[] offY,CancellationToken token) {
+            int count=offX.Length;
+            float inv=1.0f/count;
+            var po=new ParallelOptions { CancellationToken=token };
+            Parallel.For(0,height,po,y=>{
+                fixed(float* pIn=input,pOut=output,pOx=offX,pOy=offY) {
+                    float* dst=pOut+y*width;
+                    for(int x=0;x<width;x++) {
+                        float sum=0;
+                        for(int s=0;s<count;s++) {
+                            float sx=x+pOx[s],sy=y+pOy[s];
+                            int ix=(int)Math.Floor(sx),iy=(int)Math.Floor(sy);
+                            float fx=sx-ix,fy=sy-iy;
+                            int x0=ix<0?0:(ix>=width?width-1:ix);
+                            int x1=ix+1<0?0:(ix+1>=width?width-1:ix+1);
+                            int y0=iy<0?0:(iy>=height?height-1:iy);
+                            int y1=iy+1<0?0:(iy+1>=height?height-1:iy+1);
+                            float v00=pIn[y0*width+x0],v10=pIn[y0*width+x1];
+                            float v01=pIn[y1*width+x0],v11=pIn[y1*width+x1];
+                            sum+=(v00*(1-fx)+v10*fx)*(1-fy)+(v01*(1-fx)+v11*fx)*fy;
+                        }
+                        dst[x]=sum*inv;
+                    }
+                }
+            });
+        }
+
+        static void RestoreMotionRL(byte[] pixels,int width,int height,double dx,double dy,int noise,CancellationToken token) {
+            double len=Math.Sqrt(dx*dx+dy*dy);
+            if(len<1.5)return;
+            int samples=Math.Max(3,Math.Min(65,(int)Math.Ceiling(len)+1));
+            var fwdX=new float[samples];var fwdY=new float[samples];
+            var adjX=new float[samples];var adjY=new float[samples];
+            for(int s=0;s<samples;s++) {
+                double t=(double)s/(samples-1)-0.5;
+                fwdX[s]=(float)(t*dx);fwdY[s]=(float)(t*dy);
+                adjX[s]=-fwdX[s];adjY[s]=-fwdY[s];
+            }
+            int n=checked(width*height);
+            var observed=new float[n];var estimate=new float[n];var work=new float[n];
+            var blurred=new float[n];var area=new float[n];
+            for(int i=0;i<n;i++){observed[i]=estimate[i]=(float)Luma(pixels,4*i);work[i]=pixels[4*i+3]/255f;}
+            MotionLineSum(work,area,width,height,fwdX,fwdY,token);
+            double gain=1.0-0.0075*noise;
+            const int motionIters=6;
+            for(int pass=0;pass<motionIters;pass++) {
+                for(int i=0;i<n;i++)work[i]=estimate[i]*(pixels[4*i+3]/255f);
+                MotionLineSum(work,blurred,width,height,fwdX,fwdY,token);
+                for(int i=0;i<n;i++)work[i]=(float)((observed[i]+1.0)/(blurred[i]/Math.Max(0.001f,area[i])+1.0))*(pixels[4*i+3]/255f);
+                MotionLineSum(work,blurred,width,height,adjX,adjY,token);
+                for(int i=0;i<n;i++)if(area[i]>0.001f)
+                    estimate[i]=(float)Math.Min(255.0,Math.Max(0.0,(estimate[i]+1.0)*(1.0+gain*(blurred[i]/area[i]-1.0))-1.0));
+            }
+            for(int i=0;i<n;i++)if(pixels[4*i+3]!=0) {
+                double delta=estimate[i]-observed[i];
+                for(int k=0;k<3;k++)pixels[4*i+k]=Clamp(pixels[4*i+k]+delta);
+            }
+        }
+
         // settings: tone, color, sharpness, regularization, chroma noise, luma noise,
         // defocus radius, channel, black point and white point.
         public static BitmapSource RenderAdvanced(BitmapSource source,Int32Rect output,Int32Rect selection,
                 int[] settings,double dx,double dy,CancellationToken token) {
             if(settings==null||settings.Length!=10)throw new ArgumentException("settings");
-            return RenderCore(source,output,selection,settings,dx,dy,token);
+            return RenderCore(source,output,selection,settings,dx,dy,0,token);
         }
         static BitmapSource RenderCore(BitmapSource source,Int32Rect output,Int32Rect selection,
-                int[] settings,double dx,double dy,CancellationToken token) {
+                int[] settings,double dx,double dy,int blurModel,CancellationToken token) {
             token.ThrowIfCancellationRequested();
             for(int i=0;i<6;i++)if(settings[i]<0||settings[i]>100)throw new ArgumentOutOfRangeException("settings");
             int radius=settings[6],channel=settings[7],black=settings[8],white=settings[9];
             if(radius<0||radius>6||channel<0||channel>3||black<0||white>255||white<=black)throw new ArgumentOutOfRangeException("settings");
-            if(settings.Length==10&&radius==0&&channel==0&&black==0&&white==255&&settings[4]+settings[5]==0)
+            bool naturalBlur=blurModel==1;
+            if(settings.Length==10&&radius==0&&channel==0&&black==0&&white==255&&settings[4]+settings[5]==0&&!naturalBlur)
                 return RenderStack(source,output,selection,settings[0],settings[1],settings[2],dx,dy,settings[3],token);
             if(source.Format!=PixelFormats.Bgra32)source=new FormatConvertedBitmap(source,PixelFormats.Bgra32,null,0);
-            bool denoise=settings[4]+settings[5]>0,legacy=settings[0]+settings[1]+settings[2]>0||dx!=0||dy!=0;
+            bool hasMotion=dx!=0||dy!=0;
+            bool denoise=settings[4]+settings[5]>0,legacy=settings[0]+settings[1]+settings[2]>0||(hasMotion&&!naturalBlur);
             int motionMargin=0;
-            if(dx!=0||dy!=0)MotionKernel(dx,dy,settings[3],out motionMargin);
-            int halo=(denoise?1:0)+2*iterations*radius+Math.Max(motionMargin,legacy?5:0);
+            if(hasMotion) {
+                if(naturalBlur)motionMargin=(int)Math.Ceiling(Math.Sqrt(dx*dx+dy*dy)*1.5);
+                else MotionKernel(dx,dy,settings[3],out motionMargin);
+            }
+            int blurHalo=radius>0?(naturalBlur?Math.Max(1,(int)Math.Ceiling(2.5*Math.Max(0.6,radius*0.55)))*12:2*iterations*radius):0;
+            int halo=(denoise?1:0)+blurHalo+Math.Max(motionMargin,legacy?5:0);
             bool separate=settings.Length>10&&settings[15]>0,levels=channel!=0||black!=0||white!=255;
             LocalContrast local=null;
             if(settings.Length>10&&settings[10]>0&&selection.Width>0&&selection.Height>0)
                 local=new LocalContrast(source,selection,new Int32Rect(output.X-halo,output.Y,output.Width+2*halo,output.Height),
                     settings[10],separate&&settings.Length==recipeSize?settings:null,token);
-            bool filters=denoise||radius>0||separate||local!=null||levels||legacy;
+            bool filters=denoise||radius>0||(hasMotion&&naturalBlur)||separate||local!=null||levels||legacy;
             var curve=RecipeCurve(settings);
             var result=new WriteableBitmap(output.Width,output.Height,96,96,PixelFormats.Bgra32,null);
             int stride=checked(output.Width*4);
-            var band=new byte[checked(stride*Math.Min(64,output.Height))];
-            for(int first=output.Y;first<output.Y+output.Height;first+=64) {
+            int stripStep=halo>0&&output.Width>0&&((long)output.Width*output.Height<=4L*1024*1024)?output.Height:(halo>0?256:64);
+            var band=new byte[checked(stride*Math.Min(stripStep,output.Height))];
+            for(int first=output.Y;first<output.Y+output.Height;first+=stripStep) {
                 token.ThrowIfCancellationRequested();
-                int rows=Math.Min(64,output.Y+output.Height-first);
+                int rows=Math.Min(stripStep,output.Y+output.Height-first);
                 var strip=new Int32Rect(output.X,first,output.Width,rows);
                 source.CopyPixels(strip,band,stride,0);
                 int x=Math.Max(output.X,selection.X),y=Math.Max(first,selection.Y);
@@ -244,7 +395,11 @@ namespace BlinkViewPlugins {
                     var input=new byte[checked(4*w*h)];
                     source.CopyPixels(new Int32Rect(left,top,w,h),input,w*4,0);
                     if(denoise)Denoise(input,w,h,settings[4],settings[5],token);
-                    if(radius>0)RestoreFocus(input,w,h,radius,settings[3],token);
+                    if(radius>0) {
+                        if(naturalBlur)RestoreFocusGaussian(input,w,h,radius,settings[3],token);
+                        else RestoreFocus(input,w,h,radius,settings[3],token);
+                    }
+                    if(hasMotion&&naturalBlur)RestoreMotionRL(input,w,h,dx,dy,settings[3],token);
                     if(separate)Separate(input,input.Length,settings,token);
                     if(local!=null)local.Apply(input,w,h,left,top);
                     if(levels)for(int i=0;i<input.Length;i+=4) {
@@ -256,7 +411,7 @@ namespace BlinkViewPlugins {
                     var area=new Int32Rect(x-left,y-top,right-x,end-y);
                     if(legacy) {
                         var patch=BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,input,w*4);
-                        var filtered=RenderStack(patch,area,area,settings[0],settings[1],settings[2],dx,dy,settings[3],token);
+                        var filtered=RenderStack(patch,area,area,settings[0],settings[1],settings[2],naturalBlur?0:dx,naturalBlur?0:dy,settings[3],token);
                         w=area.Width;input=new byte[checked(w*area.Height*4)];filtered.CopyPixels(input,w*4,0);
                         top=y;left=x;
                     }

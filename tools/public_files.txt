@@ -108,6 +108,10 @@ BlinkView/lang/zh-TW.json
 BlinkView/LICENSE.txt
 BlinkView/licenses/dotnet-maintenance-LICENSE.txt
 BlinkView/licenses/libdeflate-LICENSE.txt
+BlinkView/licenses/flashraw/LICENSE.txt
+BlinkView/licenses/libwebp/COPYING
+BlinkView/native/bv_webp.dll
+BlinkView/native/flashraw/bv_flashraw.dll
 BlinkView/licenses/libjpeg-turbo/LICENSE.md
 BlinkView/licenses/libjpeg-turbo/README.ijg
 BlinkView/licenses/libraw/bayer/LLVM-LICENSE.txt
@@ -281,6 +285,7 @@ BlinkView/RawFocus.cs
 BlinkView/RawGpuAhd.cs
 BlinkView/RawPreviewDecoder.cs
 BlinkView/RawDevelopment.cs
+BlinkView/RawFlashRaw.cs
 BlinkView/RawWorkWindow.cs
 BlinkView/ReadingMetrics.cs
 BlinkView/ReadingSignals.cs
@@ -390,6 +395,7 @@ BlinkView/ViewerWork.cs
 BlinkView/ViewerWorkflow.cs
 BlinkView/ViewportPlan.cs
 BlinkView/WebpDirectionWriter.cs
+BlinkView/WebpNativeDecoder.cs
 BlinkView/WindowPeer.cs
 BlinkView/WindowsIntegration.cs
 BlinkView/ZipVolumeReader.cs
@@ -402,6 +408,7 @@ docs/preview.jpg
 docs/RAW-PUBLIC-BUILD.md
 docs/RELEASE-NOTES-1452.md
 docs/RELEASE-NOTES-1456.md
+docs/RELEASE-NOTES-1459.md
 docs/SHORTCUTS.md
 docs/STORY.md
 docs/STORY.zh-TW.md
@@ -458,6 +465,11 @@ tools/Raw/BayerNative/Build.ps1
 tools/Raw/BayerNative/Experiment.cpp
 tools/Raw/BayerNative/Passes.ps1
 tools/Raw/BayerPackage.ps1
+tools/Raw/FlashRaw/Cargo.toml
+tools/Raw/FlashRaw/Cargo.lock
+tools/Raw/FlashRaw/REBUILD.md
+tools/Raw/FlashRaw/src/lib.rs
+tools/Webp/bv_webp.c
 tools/Raw/Cuda1438/Build.ps1
 tools/Raw/Cuda1438/Generate.cs
 tools/Raw/GpuAhd/Ahd.cu

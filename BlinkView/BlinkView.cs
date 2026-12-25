@@ -58,6 +58,7 @@ namespace BlinkView {
             return settings;
         }
         [STAThread] public static int Main(string[] args) {
+            if(args.Length==1 && args[0]=="--raw-flashraw")return RawDevelopment.FlashRawWorker();
             if(args.Length==1 && args[0]=="--raw-bayer")return RawDevelopment.BayerWorker();
             if(args.Length==1 && args[0]=="--raw-session-xtrans")return RawDevelopment.Worker(false,true,true);
             if(args.Length==1 && (args[0]=="--raw-rgb" || args[0]=="--raw-session" || args[0]=="--raw-session-raf"))
@@ -276,7 +277,7 @@ namespace BlinkView {
         public int GridModes=252,InfoFields=8192,LastPreferenceTab=7,CanvasBgMode=0;
         public void CopyFrom(Settings other) {foreach(var field in typeof(Settings).GetFields()) field.SetValue(this,field.GetValue(other));savedLines=other.savedLines;}
         public int ScalingMode=1; public bool FlowFirst=true,SeparateFolders=false;
-        public bool UseGpuJpeg=true;public bool RememberFolder=true;
+        public bool UseGpuJpeg=true;public bool UseFlashRaw=true;public bool RememberFolder=true;
         public bool OpenImageBooksContinuous=true,OpenOtherPdfsContinuous=true;
         public bool StripSmoothScroll=StripPlan.DefaultSmoothScroll,StripUniformWidth=false,MangaRtl=true,MangaAutoDirection=true,MangaSoloWide=true;
         public bool ComicAutoTrim;
@@ -331,7 +332,7 @@ namespace BlinkView {
                 "DisableBackgroundPreload="+(DisableBackgroundPreload?1:0),"KeepGridTextures="+(KeepGridTextures?1:0),"SingleGpuDisplay="+(SingleGpuDisplay?1:0),
                 "JpegHistory="+(JpegHistory?1:0),"PreparePhotoOriginal="+(PreparePhotoOriginal?1:0),"GridComparisonPreload="+(GridComparisonPreload?1:0)})
                 .Concat(new[]{"JpegScaledDecode="+(JpegScaledDecode?1:0),"JpegScaleLimited="+(JpegScaleLimited?1:0),
-                    "GpuExtraParallel="+(GpuExtraParallel?1:0),"HugePhotoRegions="+(HugePhotoRegions?1:0),
+                    "GpuExtraParallel="+(GpuExtraParallel?1:0),"UseFlashRaw="+(UseFlashRaw?1:0),"HugePhotoRegions="+(HugePhotoRegions?1:0),
                     "PhotoRegionFirst="+(PhotoRegionFirst?1:0),"PreviousPhotoChoices="+PreviousPhotoChoices})
                 .Concat(PluginTargets.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>"PluginTargets."+p.Key+"="+p.Value)).ToArray();
             if(PdfGoogleTargets!=null) lines=lines.Concat(new[]{"PdfGoogleTargets="+PdfGoogleTargets}).ToArray();
@@ -562,6 +563,7 @@ namespace BlinkView {
 
 
                     case "UseGpuJpeg": value.UseGpuJpeg=n!=0; break;
+                    case "UseFlashRaw": value.UseFlashRaw=n!=0; break;
                     case "ResourceMode": value.ResourceMode=Math.Max(0,Math.Min(2,n));break;
                     case "SaveRotation": case "SaveJpegRotation": value.SaveJpegRotation=n!=0;break;
                     case "PreloadNextCloudPhoto": value.PreloadNextCloudPhoto=n!=0;break;
@@ -1212,6 +1214,7 @@ namespace BlinkView {
     }
     static class Decoder {
         public static volatile bool UseGpu=true;
+        public static volatile bool UseFlashRaw=true;
         static Decoder() {
             PdfSource.ReadDirectPageCount=PdfTraditional.TryGetPageCount;
             PdfSource.RenderDirectPage=PdfTraditional.RenderOriginalPage;
@@ -1334,7 +1337,7 @@ namespace BlinkView {
             string ext=Path.GetExtension(path);
             bool isHeic=ext.Equals(".heic",StringComparison.OrdinalIgnoreCase)||ext.Equals(".heif",StringComparison.OrdinalIgnoreCase)||ext.Equals(".hif",StringComparison.OrdinalIgnoreCase);
             bool isAvif=ext.Equals(".avif",StringComparison.OrdinalIgnoreCase);
-            if(isAvif || (isHeic && HeicHardware.HasFastDlls())) {
+            if((isAvif || isHeic) && HeicHardware.HasFastDlls()) {
                 Picture hardware; string reason; long probeMs; bool probeHit;
                 byte[] input; long readMs;
                 if(HeicHardware.TryReadWithInput(path,edge,out hardware,out reason,out probeMs,out probeHit,out input,out readMs)) return hardware;
@@ -1391,11 +1394,32 @@ namespace BlinkView {
         public static Picture Read(string path, int edge) {
             return ReadAfterGpu(path,edge,null,0);
         }
+        static bool TryReadWebpNative(string path,byte[] encoded,int edge,out Picture picture) {
+            picture=null;
+            try {
+                var sw=Stopwatch.StartNew();
+                byte[] bytes=encoded??FileBytes.Read(path);
+                long readMs=sw.ElapsedMilliseconds; sw.Restart();
+                BitmapSource bmp; int orient; ColorContext icc;
+                if(!WebpNativeDecoder.TryDecodeStaticBitmap(bytes,edge,out bmp,out orient,out icc)||bmp==null)return false;
+                long decMs=sw.ElapsedMilliseconds;
+                picture=new Picture {
+                    Bitmap=bmp,Width=bmp.PixelWidth,Height=bmp.PixelHeight,
+                    DecodedWidth=bmp.PixelWidth,DecodedHeight=bmp.PixelHeight,
+                    Engine="libwebp",SourceProfile=icc,
+                    Detail="libwebp 原生解碼（BSD），讀檔 "+readMs+" ms，解碼 "+decMs+" ms"
+                };
+                return true;
+            } catch {
+                return false;
+            }
+        }
         internal static Picture ReadAfterGpu(string path,int edge,byte[] encoded,long io) {
             string ext=Path.GetExtension(path)??"";
             bool webp=ext.Equals(".webp",StringComparison.OrdinalIgnoreCase);
             bool jxl=ext.Equals(".jxl",StringComparison.OrdinalIgnoreCase);
             bool heic=ext.Equals(".heic",StringComparison.OrdinalIgnoreCase)||ext.Equals(".heif",StringComparison.OrdinalIgnoreCase)||ext.Equals(".hif",StringComparison.OrdinalIgnoreCase);
+            bool avif=ext.Equals(".avif",StringComparison.OrdinalIgnoreCase);
             bool png=ext.Equals(".png",StringComparison.OrdinalIgnoreCase);
             bool bmp=ext.Equals(".bmp",StringComparison.OrdinalIgnoreCase);
             Picture fast;
@@ -1408,6 +1432,7 @@ namespace BlinkView {
                 if(heic) { picture.Engine="WIC / HEIC"; picture.Detail="HEIC 由 Windows WIC 解碼，不呼叫 nvJPEG/CUDA。\n"+picture.Detail; }
                 return picture;
             } catch(Exception ex) {
+                bool sniffedAvif=false,sniffedHeic=false;
                 if(!(ex is OutOfMemoryException)) {
                     // Sniff real file magic bytes for disguised social-media / iPhone files (e.g. HEIC/AVIF/WebP/PNG named .jpg)
                     try {
@@ -1417,20 +1442,27 @@ namespace BlinkView {
                                 if(hdr[0]==0x89&&hdr[1]==0x50&&hdr[2]==0x4E&&hdr[3]==0x47&&FastImageDecoder.TryReadPng(path,edge,out fast)) return fast;
                                 if(hdr[0]==0x52&&hdr[1]==0x49&&hdr[2]==0x46&&hdr[3]==0x46&&hdr[8]==0x57&&hdr[9]==0x45&&hdr[10]==0x42&&hdr[11]==0x50) {
                                     if(FastImageDecoder.TryReadWebp(path,edge,out fast)) return fast;
+                                    if(TryReadWebpNative(path,encoded,edge,out fast)) return fast;
                                     return HeicHardware.ReadWebp(path,edge);
                                 }
                                 if(hdr[4]==0x66&&hdr[5]==0x74&&hdr[6]==0x79&&hdr[7]==0x70) {
+                                    string brand=System.Text.Encoding.ASCII.GetString(hdr,8,4);
+                                    if(brand=="avif"||brand=="avis")sniffedAvif=true;
+                                    else if(brand=="heic"||brand=="heix"||brand=="mif1"||brand=="msf1"||brand=="hevc")sniffedHeic=true;
                                     Picture hw; string hwReason; long pMs; bool pHit;
-                                    if(HeicHardware.TryRead(path,edge,out hw,out hwReason,out pMs,out pHit)) return hw;
+                                    if(HeicHardware.HasFastDlls()&&HeicHardware.TryRead(path,edge,out hw,out hwReason,out pMs,out pHit)) return hw;
                                 }
                             }
                         }
                     } catch { }
                     if(webp) {
+                        if(TryReadWebpNative(path,encoded,edge,out fast)) return fast;
                         return HeicHardware.ReadWebp(path,edge);
                     }
                 }
-                if(heic && (ex is NotSupportedException || ex is FileFormatException || ex is COMException))
+                if((avif||sniffedAvif) && (ex is NotSupportedException || ex is FileFormatException || ex is COMException))
+                    throw new InvalidDataException("AVIF 無法解碼。請確認已安裝 Microsoft Store 的 AV1 Video Extension，安裝後重新開啟本程式；若元件已齊全，檔案也可能損壞或使用不支援的編碼。\n原始錯誤："+ex.Message,ex);
+                if((heic||sniffedHeic) && (ex is NotSupportedException || ex is FileFormatException || ex is COMException))
                     throw new InvalidDataException("HEIC 無法解碼。請確認已安裝 Microsoft Store 的 HEIF Image Extensions 與 HEVC Video Extensions，安裝後重新開啟本程式；若元件已齊全，檔案也可能損壞或使用不支援的編碼。\n原始錯誤："+ex.Message,ex);
                 throw;
             }
@@ -4468,6 +4500,7 @@ namespace BlinkView {
             InitializeInspector(stage);
             Closed+=delegate {CancelClipboardImage();};
             Decoder.UseGpu=settings.UseGpuJpeg;
+            Decoder.UseFlashRaw=settings.UseFlashRaw;
             loader=new Loader(settings,delegate(LoadRequest req,Picture pic,long ms,bool hit,string error) {
                 if(Dispatcher.HasShutdownStarted) return;
                 Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(delegate { LoadedPicture(req,pic,ms,hit,error); }));
@@ -5579,7 +5612,8 @@ namespace BlinkView {
         void ToggleGpu() {
             bool old=settings.UseGpuJpeg;settings.UseGpuJpeg=!Decoder.UseGpu;
             SaveMenuSettings();
-            Decoder.UseGpu=settings.UseGpuJpeg;Reopen();UpdateDiagnostics();
+            Decoder.UseGpu=settings.UseGpuJpeg;
+            Decoder.UseFlashRaw=settings.UseFlashRaw;Reopen();UpdateDiagnostics();
         }
         string benchmarkReport="尚未執行解碼測試。";
         async Task Benchmark() {

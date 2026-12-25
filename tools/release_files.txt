@@ -117,6 +117,10 @@ native/pdfium/licenses/pdfium.txt
 native/pdfium/licenses/simdutf.txt
 native/pdfium/licenses/zlib.txt
 native/pdfium/pdfium.dll
+licenses/flashraw/LICENSE.txt
+licenses/libwebp/COPYING
+native/bv_webp.dll
+native/flashraw/bv_flashraw.dll
 native/pdfium/VERSION
 native/raf/jpeg8.dll
 native/raf/lcms2.dll

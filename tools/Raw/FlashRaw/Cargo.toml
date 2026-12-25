@@ -1,0 +1,16 @@
+[package]
+name = "bv_flashraw"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "bv_flashraw"
+crate-type = ["cdylib"]
+
+[dependencies]
+flashraw = { version = "0.7.1", features = ["gpu"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
