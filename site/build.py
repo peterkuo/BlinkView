@@ -165,7 +165,7 @@ def page(lang, slug, info):
       <p>{t("Extract the entire ZIP to a writable folder. Run", "把 ZIP 完整解壓縮到可寫入的資料夾，執行")} <code>BlinkView&#92;BlinkView.exe</code>{t(" and drop in a folder. Press", "，拖入照片資料夾。按")} <kbd>F1</kbd> {t("for shortcuts.", "看快捷鍵。")}</p>
       <p>{t("This beta is unsigned. " if beta else "", "測試版未簽章。" if beta else "")}{t("Check the", "下載後先核對")} <a href="{sums}">SHA-256</a>{t(" against the file from the ", "，詳見")}<a href="{release}">{t("release page","版本說明")}</a>{t(". Try file operations on copies first.", "。第一次測試檔案操作請用副本。")}</p>
       <details><summary>{t("File formats and optional components","支援格式與選用元件")}</summary>
-      <p>{t("All six plug-ins are included. Some HEIC and AVIF files need extra codecs. WebP needs a Windows decoder or FFmpeg. Some RAW decoders and OpenCC require Visual C++ x64. FFmpeg and the runtime installer are separate downloads.", "內含六個官方外掛。部分 HEIC、AVIF 需要額外解碼器，WebP 需要 Windows 解碼器或 FFmpeg。部分 RAW 顯影和 OpenCC 需要 Visual C++ x64。FFmpeg 和執行階段安裝程式需另外下載。")}</p></details>
+      <p>{t("All six official plug-ins, FlashRaw GPU/AVX2 RAW acceleration (NVIDIA, AMD and Intel), built-in BSD libwebp (static & animated WebP) and BSD libavif+dav1d (8/10/12-bit AVIF) are included out of the box. JPEG XL works via Windows 11 WIC or optional FFmpeg. Some HEIC files require Microsoft Store HEIF/HEVC extensions. OpenCC and fallback LibRaw paths require Visual C++ x64.", "內含六個官方外掛、FlashRaw 全顯卡 GPU／AVX2 RAW 加速（NVIDIA／AMD／Intel 免 CUDA）、原生 BSD libwebp（靜態與動畫 WebP）與 BSD libavif+dav1d（8/10/12-bit AVIF）開箱即用；支援 JPEG XL（Windows 11 WIC 或選用 FFmpeg）。部分 HEIC 需要 Microsoft Store 的 HEIF／HEVC 擴充，OpenCC 與備援 LibRaw 需要 Visual C++ x64。")}</p></details>
       </div>{download}</section>"""
     if not slug:
         title = t("BlinkView — Fast Windows Image Viewer & Free RAW Photo Culling", "閃視 BlinkView｜Windows 高速看圖軟體與免費 RAW 挑片工具")
@@ -208,7 +208,7 @@ def page(lang, slug, info):
           <a href="{story}">{t("I used AI to build a viewer that doesn’t need it.", "我用 AI 寫了一套沒用到 AI 的看圖軟體。")} ↗</a></div></aside>
           <div class="paper"><section class="wrap quick"><h2>{t("One burst. Three decisions.", "從一整排連拍，挑到最後一張。")}</h2>
           <div class="columns">{guides}</div></section>
-          <div class="wrap extra"><a href="{href("comics")}">{t("Reading a comic or PDF? Pick up where you left off.", "也用電腦讀漫畫、看 PDF？下次從讀到的那一格繼續。")} →</a></div></div>
+          <div class="wrap extra"><a href="{href("comics")}">{t("Reading comics or PDFs? Scroll continuously, search text, or annotate, redact and sign PDFs directly.", "也用電腦讀漫畫、看 PDF？支援連續捲動、原文搜尋，還能直接在 PDF 塗鴉、加字、遮蔽與簽名。")} →</a></div></div>
           <section class="wrap picking"><div>
           <p class="eyebrow">{t("Try it here", "試試挑片")}</p>
           <h2>{t("Which shot would you keep?", "這四張，你會留哪張？")}</h2>
@@ -239,8 +239,8 @@ def page(lang, slug, info):
           <div class="paper"><article class="wrap">{rows}<nav class="more" aria-label="{t("Further reading","延伸閱讀")}">{related}</nav></article></div>{install}"""
     alternates = "".join(f'<link rel="alternate" hreflang="{code}" href="{SITE + route(loc,slug)}">\n' for code,loc in (("en","en"),("zh-TW","zh-TW"),("x-default","en")))
     keywords = t(
-        "BlinkView, fast Windows image viewer, free RAW photo culling, portable photo viewer, side-by-side image comparison, open source, HEIC AVIF WebP, comic PDF reader, TaiOne",
-        "閃視, BlinkView, Windows 高速看圖軟體, 免費 RAW 挑片工具, 多圖並排比較, 免安裝看圖軟體, 開源, 漫畫 PDF 閱讀器, TaiOne",
+        "BlinkView, fast Windows image viewer, free RAW photo culling, FlashRaw GPU RAW, portable photo viewer, side-by-side image comparison, open source, AVIF WebP JXL HEIC, comic PDF reader annotate, TaiOne",
+        "閃視, BlinkView, Windows 高速看圖軟體, 免費 RAW 挑片工具, FlashRaw GPU 加速, 多圖並排比較, 免安裝看圖軟體, AVIF WebP JXL, 漫畫 PDF 閱讀與標註, 開源, TaiOne",
     )
     if not slug:
         structured = {
@@ -259,8 +259,8 @@ def page(lang, slug, info):
             "license": REPO + "/blob/main/LICENSE",
             "inLanguage": ["en", "zh-TW", "zh-CN", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "tr", "ar", "hi", "bn", "id", "vi", "th"],
             "featureList": t(
-                "Adaptive preloading, up to 36 side-by-side photo comparisons, RAW focus checking, keyboard photo culling, comics and PDF reading, portable x64 ZIP, 18 languages, free and open source",
-                "自適應預載、最多 36 張並排同步比較、RAW 判焦、鍵盤快速挑片評星、漫畫與 PDF 閱讀、免安裝 x64 單一壓縮檔、18 種語言、免費開源",
+                "Adaptive preloading, up to 36 side-by-side photo comparisons, FlashRaw GPU/AVX2 RAW focus checking (NVIDIA/AMD/Intel), built-in BSD WebP and AVIF decoders, JPEG XL, keyboard photo culling, Detail View with Gaussian and ghost-free motion deblur, comics and PDF reading with annotations/bookmarks/extract/unlock, portable x64 ZIP, 18 languages, free and open source",
+                "自適應預載、最多 36 張並排同步比較、FlashRaw 全顯卡 GPU／AVX2 RAW 判焦、內建 BSD WebP 與 AVIF 原生解碼、JPEG XL、鍵盤快速挑片評星、細節檢視多核自然去模糊、漫畫與 PDF 閱讀／標註／書籤／擷取／解鎖、免安裝 x64 單一壓縮檔、18 種語言、免費開源",
             ),
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
             "author": {"@type": "Person", "name": "TaiOne", "url": "https://peterkuo.github.io/"},

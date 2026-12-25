@@ -70,7 +70,7 @@ GUIDES = {
                 ),
                 (
                     "If the preview stays on screen",
-                    "<p>Some RAW files only have preview support. If BlinkView detects a missing Microsoft Visual C++ x64 runtime, it offers a download. Install it and restart BlinkView. If either photo still shows a preview, check focus in your RAW editor.</p>",
+                    "<p>BlinkView includes <strong>FlashRaw</strong> GPU/AVX2 acceleration (Vulkan/DX12 across NVIDIA, AMD and Intel) with automatic <strong>LibRaw</strong> fallback, and uses FlashRaw HalfSize previews when a RAW file lacks a large embedded JPEG. If a fallback LibRaw path needs Microsoft Visual C++ x64, BlinkView offers a download.</p>",
                 ),
             ],
         ),
@@ -94,7 +94,7 @@ GUIDES = {
                 ),
                 (
                     "如果一直停在相機預覽",
-                    "<p>部分 RAW 只能顯示預覽。閃視若確認缺少 Microsoft Visual C++ x64 執行階段，會提供下載。安裝後請重開閃視。若還有一邊只顯示預覽，建議改用 RAW 後製軟體確認焦點。</p>",
+                    "<p>閃視內建 <strong>FlashRaw</strong> 全顯卡 GPU／AVX2 加速（NVIDIA／AMD／Intel 免 CUDA）並保留 <strong>LibRaw</strong> 自動回退；遇到沒有大尺寸內嵌預覽的 RAW 也會自動以 HalfSize 補位。若備援 LibRaw 路徑缺少 Microsoft Visual C++ x64 執行階段，閃視會提供下載指引。</p>",
                 ),
             ],
         ),
