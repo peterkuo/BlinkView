@@ -6,11 +6,11 @@
 
 <!-- portable:start -->
 
-[![下載閃視 Windows 64 位元免安裝版 ZIP](docs/download-zh-TW.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1463/BlinkView-v0.99.1463-win64-public-portable.zip)
+[![下載閃視 Windows 64 位元免安裝版 ZIP](docs/download-zh-TW.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1464/BlinkView-v0.99.1464-win64-public-portable.zip)
 
-**[v0.99.1463 公開測試版][release]** · Windows x64 · ZIP · 28.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1463/SHA256SUMS.txt)
+**[v0.99.1464 公開測試版][release]** · Windows x64 · ZIP · 28.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1464/SHA256SUMS.txt)
 
-[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1463
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1464
 
 <!-- portable:end -->
 
