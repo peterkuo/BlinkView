@@ -228,12 +228,13 @@ namespace BlinkView {
             if(serial || (distance==1 && !mixedRaf))work.Demand.Viewport=new RawViewport(surface,viewLock==null);
             if(via==null)rawWarm=work;
             else rawFurther=work;
+            var workToken=work.Cancel.Token;
             try {
                 work.Read=Task.Run(delegate {
                     if(PathAvailability.Remote(path) || PathAvailability.Placeholder(path))return null;
                     if(busy!=null && (!RawDevelopment.RoomForPair(estimate,pixels,mixedRaf) || !work.Source.CanWarmRaw(2*estimate)))return null;
-                    return work.Worker.ReadAhead(path,work.Colors,work.Cancel.Token,work.Source,work.Demand);
-                },work.Cancel.Token);
+                    return work.Worker.ReadAhead(path,work.Colors,workToken,work.Source,work.Demand);
+                },workToken);
                 var frame=await work.Read;
                 if(frame!=null && (rawWarm==work || rawFurther==work) && work.Source==loader && work.Colors==photoDisplay &&
                    settings.AheadLimit>=distance && loader.CanWarmRaw(frame.Bytes))
@@ -254,7 +255,7 @@ namespace BlinkView {
                    work.Colors==photoDisplay && next==index+(direction<0?-1:1) && IsRawReady(path))
                     PrepareRawNeighbor(Math.Max(estimate,frame.Bytes),Math.Max(pixels,(long)frame.Width*frame.Height),busy,work);
             } catch(Exception ex) {
-                if(!work.Cancel.IsCancellationRequested)AppLog.Write("RAW preload",ex.GetType().Name);
+                if(!workToken.IsCancellationRequested)AppLog.Write("RAW preload",ex.GetType().Name);
             } finally {
                 if(rawWarm==work)rawWarm=null;
                 if(rawFurther==work)rawFurther=null;
@@ -429,7 +430,7 @@ namespace BlinkView {
                 if(Dispatcher.CheckAccess()) {
                     // Already in the warm slot before promotion. The original
                     // file may have changed since the worker checked its stamp.
-                    QueuePreparedFocus(job,path,part.Stamp,publish);
+                    QueuePreparedFocus(job.Token,path,part.Stamp,publish);
                 } else Dispatcher.BeginInvoke(publish);
             });
             UpdateInfo();
@@ -520,12 +521,12 @@ namespace BlinkView {
                 job.Dispose();
             }
         }
-        async void QueuePreparedFocus(CancellationTokenSource job,string path,FileStamp stamp,Action publish) {
+        async void QueuePreparedFocus(CancellationToken token,string path,FileStamp stamp,Action publish) {
             try {
-                bool valid=await Task.Run(()=>!job.IsCancellationRequested && FileStamp.Same(stamp,FileStamp.ReadPhysical(path)));
+                bool valid=await Task.Run(()=>!token.IsCancellationRequested && FileStamp.Same(stamp,FileStamp.ReadPhysical(path)));
                 if(valid)publish();
             } catch(Exception ex) {
-                if(!job.IsCancellationRequested)AppLog.Write("RAW focus",ex.GetType().Name);
+                if(!token.IsCancellationRequested)AppLog.Write("RAW focus",ex.GetType().Name);
             }
         }
     }

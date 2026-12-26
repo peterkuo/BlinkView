@@ -4580,13 +4580,13 @@ namespace BlinkView {
             Deactivated+=delegate { repeatGeneration++;bookPace.Reset(); };
             DragOver+=delegate(object sender,DragEventArgs e) {if(draggingOutFile){e.Effects=DragDropEffects.None;e.Handled=true;return;}if(EditingText()) return;e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)||e.Data.GetDataPresent(DataFormats.UnicodeText)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
             Drop+=delegate(object sender,DragEventArgs e) {if(draggingOutFile){e.Handled=true;return;}DropIncoming(e);};
-            Closing+=async delegate(object sender,System.ComponentModel.CancelEventArgs e) {if(batchExportBusy||!historySave.IsCompleted){e.Cancel=true;if(closingAfterExport)return;closingAfterExport=true;if(viewCancellation!=null)viewCancellation.Cancel();++viewRevision;StopSequentialHold();StopRandomHold();if(batchExportCancel!=null)batchExportCancel.Cancel();Notice(I18n.T("正在完成複製與清理，完成後關閉。"));if(batchExportBusy)await batchExportFinished.Task;try{await historySave;}catch{}closingAfterExport=false;Close();}};
+            Closing+=async delegate(object sender,System.ComponentModel.CancelEventArgs e) {if(batchExportBusy||!historySave.IsCompleted){e.Cancel=true;if(closingAfterExport)return;closingAfterExport=true;try{if(viewCancellation!=null)viewCancellation.Cancel();++viewRevision;StopSequentialHold();StopRandomHold();if(batchExportCancel!=null)batchExportCancel.Cancel();Notice(I18n.T("正在完成複製與清理，完成後關閉。"));if(batchExportBusy)await batchExportFinished.Task;try{await historySave;}catch{}}catch(Exception ex){AppLog.Write("Closing",ex.Message,ex);}finally{closingAfterExport=false;}if(IsLoaded)Close();}};
             Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e) { if(fileBusy) { e.Cancel=true; Notice(I18n.T("檔案操作進行中，完成後即可退出。")); } };
             Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e) {
                 if(!e.Cancel&&(picked.Count>0||starsDirty||autoPending)&&!ConfirmExitWithPicks(picked.Count))e.Cancel=true;
                 if(!e.Cancel)StopPickSave();
             };
-            Closed+=delegate {FlushSingleTrace();StopSingleGpu();StopAnimation();SaveWindowPlacementOnExit();if(batchExportCancel!=null)batchExportCancel.Cancel();ArchivePasswords.Prompt=null;ArchivePasswords.Unlocked=null;StopRandomHold();resourceTimer.Stop();++workVersion;CancelIncoming();CloseIncomingQueue();exchangeTimer.Stop();RememberFolder();StopFolderSync();folderSyncTimer.Stop(); CloseGrid(); CloseStrip(); surface.ClearHistory();surface.CloseFast();  ++openVersion; ++viewRevision; if(viewCancellation!=null) viewCancellation.Cancel(); if(scanCancellation!=null) scanCancellation.Cancel(); loadingHint.Stop();diagnostics.Stop(); noticeTimer.Stop(); scanTimer.Stop(); seekTimer.Stop(); RenderCapability.TierChanged-=OnTierChanged; loader.Dispose(); HeicHardware.StopAll(); slideshow.Stop();ArchiveSource.Cleanup();ArchivePasswords.ClearSession(); };
+            Closed+=delegate {version=-1;FlushSingleTrace();StopSingleGpu();StopAnimation();SaveWindowPlacementOnExit();if(batchExportCancel!=null)batchExportCancel.Cancel();ArchivePasswords.Prompt=null;ArchivePasswords.Unlocked=null;StopRandomHold();resourceTimer.Stop();++workVersion;CancelIncoming();CloseIncomingQueue();exchangeTimer.Stop();RememberFolder();StopFolderSync();folderSyncTimer.Stop(); CloseGrid(); CloseStrip(); surface.ClearHistory();surface.CloseFast();  ++openVersion; ++viewRevision; if(viewCancellation!=null) viewCancellation.Cancel(); if(scanCancellation!=null) scanCancellation.Cancel(); loadingHint.Stop();diagnostics.Stop(); noticeTimer.Stop(); scanTimer.Stop(); seekTimer.Stop(); RenderCapability.TierChanged-=OnTierChanged; loader.Dispose(); HeicHardware.StopAll(); slideshow.Stop();ArchiveSource.Cleanup();ArchivePasswords.ClearSession(); };
             Activated+=delegate {UpdateResourceState();if(!fileBusy)RefreshExternalImages();};
             Loaded+=delegate { surface.InitializeFast(new System.Windows.Interop.WindowInteropHelper(this).Handle); if(settings.StartFullscreen) ToggleFullscreen(); Activate(); surface.Focus(); ChoosePreviewEdge(); UpdateDiagnostics(); if(!String.IsNullOrWhiteSpace(initial)) OpenPath(initial,recursiveInitial); };
         }
@@ -5105,6 +5105,7 @@ namespace BlinkView {
             if(loadingDetail && SinglePhotoView)UpdateInfo();
         }
         void LoadedPicture(LoadRequest req,Picture pic,long ms,bool hit,string error) {
+            if(!IsLoaded)return;
             if(pic!=null && pic.Direct!=null) {
                 PresentSingleGpu(req,pic,ms,hit);
                 return;

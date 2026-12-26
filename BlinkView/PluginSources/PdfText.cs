@@ -97,19 +97,20 @@ namespace BlinkViewPlugins {
         }
 
         static string ConvertOpenCc(string text,string executable,string config,CancellationToken token) {
-            if(String.IsNullOrEmpty(executable))return null;
+            if(String.IsNullOrEmpty(executable)||text==null)return null;
             token.ThrowIfCancellationRequested();
             var utf8=new UTF8Encoding(false,true);
+            byte[] bytes;
+            try {bytes=utf8.GetBytes(text);} catch(EncoderFallbackException) {return null;}
             var options=new ProcessStartInfo(executable,"-c "+config) {UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=utf8};
             using(var process=Process.Start(options)) {
                 if(process==null)return null;
                 using(token.Register(()=>{try {if(!process.HasExited)process.Kill();}catch(System.ComponentModel.Win32Exception){}catch(InvalidOperationException){}})) {
-                    var output=process.StandardOutput.ReadToEndAsync();
-                    var errors=process.StandardError.ReadToEndAsync();
-                    var bytes=utf8.GetBytes(text);
-                    var write=process.StandardInput.BaseStream.WriteAsync(bytes,0,bytes.Length,token);
                     try {
+                        var output=process.StandardOutput.ReadToEndAsync();
+                        var errors=process.StandardError.ReadToEndAsync();
+                        var write=process.StandardInput.BaseStream.WriteAsync(bytes,0,bytes.Length,token);
                         if(!write.Wait(3000,token))return null;
                         process.StandardInput.Close();
                         if(!process.WaitForExit(3000)||!output.Wait(1000,token)||!errors.Wait(1000,token)||process.ExitCode!=0)return null;

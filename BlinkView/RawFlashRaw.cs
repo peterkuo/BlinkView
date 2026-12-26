@@ -28,7 +28,74 @@ namespace BlinkView {
                 File.Exists(Path.Combine(FlashRawFolder,FlashRawDll));
         }
 
-        static readonly Session flashRawPreview=new Session();
+        static readonly Session flashRawPreview=CreatePreviewSession();
+        static readonly object workerJobGate=new object();
+        static IntPtr workerJob;
+        static bool workerJobTried;
+
+        static Session CreatePreviewSession() {
+            var session=new Session();
+            AppDomain.CurrentDomain.ProcessExit+=delegate { try { session.Dispose(); } catch {} };
+            return session;
+        }
+
+        internal static void AssignWorkerJob(Process p) {
+            if(p==null)return;
+            try {
+                IntPtr job=EnsureWorkerJob();
+                if(job!=IntPtr.Zero)AssignProcessToJobObject(job,p.Handle);
+            } catch {}
+        }
+
+        static IntPtr EnsureWorkerJob() {
+            if(workerJobTried)return workerJob;
+            lock(workerJobGate) {
+                if(workerJobTried)return workerJob;
+                workerJobTried=true;
+                IntPtr h=CreateJobObject(IntPtr.Zero,null);
+                if(h==IntPtr.Zero)return IntPtr.Zero;
+                var info=new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+                info.BasicLimitInformation.LimitFlags=0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                int sz=Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+                IntPtr mem=Marshal.AllocHGlobal(sz);
+                try {
+                    Marshal.StructureToPtr(info,mem,false);
+                    if(!SetInformationJobObject(h,9,mem,(uint)sz)) {
+                        CloseHandle(h);
+                        return IntPtr.Zero;
+                    }
+                    workerJob=h;
+                    return h;
+                } finally {
+                    Marshal.FreeHGlobal(mem);
+                }
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct JOBOBJECT_BASIC_LIMIT_INFORMATION {
+            public long PerProcessUserTimeLimit,PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize,MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass,SchedulingClass;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct IO_COUNTERS {
+            public ulong ReadOperationCount,WriteOperationCount,OtherOperationCount;
+            public ulong ReadTransferCount,WriteTransferCount,OtherTransferCount;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+            public IO_COUNTERS IoInfo;
+            public UIntPtr ProcessMemoryLimit,JobMemoryLimit,PeakProcessMemoryUsed,PeakJobMemoryUsed;
+        }
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr lpJobAttributes,string lpName);
+        [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr hJob,int infoType,IntPtr lpJobObjectInfo,uint cbJobObjectInfoLength);
+        [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job,IntPtr process);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr hObject);
 
         internal static bool TryFlashRawHalfPreview(string path,bool useGpu,PhotoDisplay display,int maxEdge,out Picture picture) {
             picture=null;
@@ -46,7 +113,7 @@ namespace BlinkView {
             long flashRawRetry;
 
             internal Picture ReadFlashRawHalf(string path,bool useGpu,PhotoDisplay colors,int maxEdge) {
-                serial.Wait();
+                if(!serial.Wait(30000))return null;
                 try {
                     if(disposed || Stopwatch.GetTimestamp()<flashRawRetry)return null;
                     if(!CanFlashRaw(Path.GetExtension(path)))return null;
@@ -55,18 +122,21 @@ namespace BlinkView {
                     ConnectFlashRaw();
                     int id=++sequence;
                     lastGpu=useGpu;
-                    input.Write(id);
-                    input.Write(useGpu);
-                    input.Write(true);
-                    input.Write(Math.Max(0,maxEdge));
-                    input.Write(path);input.Flush();
-                    int usedGpu=output.ReadInt32();
-                    var frame=ReceivePixels(output,colors,System.Threading.CancellationToken.None,null,null,null,null,path);
-                    if(output.ReadInt32()!=id)throw new InvalidDataException();
-                    frame.SourceStamp=stamp;
-                    frame.RawRoute=usedGpu!=0?"FlashRaw+GPU":"FlashRaw+CPU";
-                    frame.Engine=usedGpu!=0?"FlashRaw GPU 預覽":"FlashRaw CPU 預覽";
-                    return frame;
+                    using(var timeout=new System.Threading.CancellationTokenSource(30000))
+                    using(timeout.Token.Register(delegate { try { if(child!=null && !child.HasExited) child.Kill(); } catch {} })) {
+                        input.Write(id);
+                        input.Write(useGpu);
+                        input.Write(true);
+                        input.Write(Math.Max(0,maxEdge));
+                        input.Write(path);input.Flush();
+                        int usedGpu=output.ReadInt32();
+                        var frame=ReceivePixels(output,colors,timeout.Token,null,null,null,null,path);
+                        if(output.ReadInt32()!=id)throw new InvalidDataException();
+                        frame.SourceStamp=stamp;
+                        frame.RawRoute=usedGpu!=0?"FlashRaw+GPU":"FlashRaw+CPU";
+                        frame.Engine=usedGpu!=0?"FlashRaw GPU 預覽":"FlashRaw CPU 預覽";
+                        return frame;
+                    }
                 } catch {
                     EndFailedFlashRaw();
                     return null;
@@ -93,6 +163,7 @@ namespace BlinkView {
                     WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory,RedirectStandardInput=true,RedirectStandardOutput=true
                 };
                 child=Process.Start(start);
+                AssignWorkerJob(child);
                 Drain(child.StandardOutput.BaseStream);
                 input=new BinaryWriter(child.StandardInput.BaseStream);
                 var pipe=new AnonymousPipeServerStream(PipeDirection.In,HandleInheritability.None);

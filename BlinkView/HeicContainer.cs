@@ -118,7 +118,7 @@ namespace BlinkView {
                 } else if(size==0) {
                     size=(ulong)(end-pos);
                 }
-                if(size<(ulong)header||pos+(long)size>end) {
+                if(size<(ulong)header||size>(ulong)(end-pos)) {
                     if(tolerant)break;
                     throw new InvalidDataException("HEIC box 邊界無效："+type);
                 }
@@ -163,7 +163,7 @@ namespace BlinkView {
                     } else if(size==0) {
                         size=(ulong)(length-start);
                     }
-                    if(size<(ulong)header||start+(long)size>length) {
+                    if(size<(ulong)header||size>(ulong)(length-start)) {
                         break; // Tolerate non-standard or truncated trailing box; fall back to WIC if meta absent.
                     }
                     long next=start+(long)size;
@@ -343,15 +343,19 @@ namespace BlinkView {
             ItemLoc loc;
             if(!locs.TryGetValue(itemId,out loc)||loc.Extents.Count==0)return null;
             long total=0;
-            foreach(var e in loc.Extents)total+=e.Length;
+            foreach(var e in loc.Extents) {
+                if(e.Offset<0||e.Length<0||e.Length>maxLen-total)return null;
+                total+=e.Length;
+            }
             if(total<=0||total>maxLen)return null;
             byte[] buf=new byte[total];
             int dst=0;
             if(loc.ConstructionMethod==1) {
                 if(idat==null)return null;
                 foreach(var e in loc.Extents) {
+                    if(e.Offset>idat.End-idat.PayloadStart)return null;
                     long pos=idat.PayloadStart+e.Offset;
-                    if(pos<0||pos+e.Length>idat.End)return null;
+                    if(pos<idat.PayloadStart||e.Length>idat.End-pos)return null;
                     Buffer.BlockCopy(meta,(int)pos,buf,dst,(int)e.Length);
                     dst+=(int)e.Length;
                 }
@@ -361,7 +365,7 @@ namespace BlinkView {
                 long saved=fileStream.Position;
                 try {
                     foreach(var e in loc.Extents) {
-                        if(e.Offset<0||e.Offset+e.Length>fileStream.Length)return null;
+                        if(e.Offset<0||e.Offset>fileStream.Length||e.Length>fileStream.Length-e.Offset)return null;
                         fileStream.Position=e.Offset;
                         int read=0;
                         while(read<e.Length) {
@@ -386,11 +390,15 @@ namespace BlinkView {
             int lengthSize=meta[p]&0xF;
             int baseOffsetSize=(meta[p+1]>>4)&0xF;
             int indexSize=(version==1||version==2)?(meta[p+1]&0xF):0;
+            if((offsetSize!=0&&offsetSize!=4&&offsetSize!=8)||(lengthSize!=0&&lengthSize!=4&&lengthSize!=8)||
+               (baseOffsetSize!=0&&baseOffsetSize!=4&&baseOffsetSize!=8)||(indexSize!=0&&indexSize!=4&&indexSize!=8))return;
             p+=2;
             int idSize=version<2?2:4;
             if(p+idSize>iloc.End)return;
             uint itemCount=(uint)ReadBE(meta,p,idSize);
             p+=idSize;
+            int totalExtents=0;
+            int extentStride=indexSize+offsetSize+lengthSize;
 
             for(uint i=0;i<itemCount;i++) {
                 if(p+idSize+2>iloc.End)break;
@@ -408,16 +416,19 @@ namespace BlinkView {
                 p+=baseOffsetSize;
                 int extentCount=(int)ReadBE(meta,p,2);
                 p+=2;
+                if(baseOff<0||(extentStride==0&&extentCount>1))continue;
 
                 var item=new ItemLoc {ConstructionMethod=method};
                 for(int e=0;e<extentCount;e++) {
-                    if(p+indexSize+offsetSize+lengthSize>iloc.End)break;
+                    if(totalExtents>=65536||p+extentStride>iloc.End)break;
                     p+=indexSize;
                     long off=offsetSize>0?(long)ReadBE(meta,p,offsetSize):0;
                     p+=offsetSize;
                     long len=lengthSize>0?(long)ReadBE(meta,p,lengthSize):0;
                     p+=lengthSize;
+                    if(off<0||len<0||baseOff>Int64.MaxValue-off)continue;
                     item.Extents.Add(new HeicExtent {Offset=baseOff+off,Length=len});
+                    totalExtents++;
                 }
                 locs[itemId]=item;
             }

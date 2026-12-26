@@ -750,8 +750,10 @@ namespace BlinkView {
   }
   public static int CachedFileCount(string archivePath) {if(String.IsNullOrEmpty(archivePath)||PdfSource.Supports(archivePath))return 0;string primary=NormalizeArchivePath(archivePath);lock(gate){Catalog c;return catalogs.TryGetValue(primary,out c)?c.Items.Count+c.Others.Count:0;}}
   public static OtherEntry ClassifyOther(string displayName,long size,string fullPath=null) {
-   string ext=Path.GetExtension(displayName)??"";
-   string leaf=Path.GetFileName(displayName.Replace('/','\\'))??"";
+   string rawLeaf=Path.GetFileName(displayName.Replace('/','\\'))??"";
+   string cleanLeaf=SanitizeDiskFileName(rawLeaf);
+   string ext=Path.GetExtension(cleanLeaf.Length>0?cleanLeaf:displayName)??"";
+   string leaf=rawLeaf;
    bool isVid=videoTypes.Contains(ext);
    bool isAud=audioTypes.Contains(ext);
    bool isDoc=docTypes.Contains(ext);
@@ -934,13 +936,13 @@ namespace BlinkView {
    }
   }
   public static string ExtractOtherToTemp(string archivePath,string entryName,CancellationToken token) {
-   string ext=Path.GetExtension(entryName)??"";
+   string leaf=SanitizeDiskFileName(Path.GetFileName(entryName.Replace('/','\\'))??"");
+   string ext=Path.GetExtension(leaf.Length>0?leaf:entryName)??"";
    if(blockedExecTypes.Contains(ext))throw new IOException("基於安全考量，禁止直接從壓縮檔執行程式或腳本檔（"+ext+"）；請改用「另存出來…」自行檢查。");
    string primary=NormalizeArchivePath(archivePath);
    string subDir;
    lock(gate){EnsureRoot();subDir=Path.Combine(root,"ext-"+Guid.NewGuid().ToString("N"));}
    Directory.CreateDirectory(subDir);
-   string leaf=SanitizeDiskFileName(Path.GetFileName(entryName.Replace('/','\\'))??"");
    if(String.IsNullOrWhiteSpace(leaf))leaf="file"+ext;
    string dest=Path.Combine(subDir,leaf);
    using(var scope=new ArchiveScope(true,token))

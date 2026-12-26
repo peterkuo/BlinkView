@@ -52,6 +52,7 @@ namespace BlinkView {
                 };
                 start.EnvironmentVariables["OMP_WAIT_POLICY"]="PASSIVE";
                 child=Process.Start(start);
+                AssignWorkerJob(child);
                 // RawSpeed may write diagnostics on stdout. The only writer for
                 // binary replies is duplicated directly into this specific child.
                 Drain(child.StandardOutput.BaseStream);

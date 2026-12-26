@@ -47,7 +47,10 @@ namespace BlinkView {
                     if(job.IsCancellationRequested||!IsLoaded)return;
                     var protectedPaths=ClipboardPictureData.Write(prepared.Item2,prepared.Item3,file.Path);
                     file.KeepForPaste();
-                    if(protectedPaths!=null)Task.Run(()=>ClipboardFile.TrimOldStages(protectedPaths));
+                    if(protectedPaths!=null) {
+                        var trimTask=Task.Run(()=>{try{ClipboardFile.TrimOldStages(protectedPaths);}catch(Exception ex){AppLog.Write("Clipboard",ex.Message,ex);}});
+                        if(trimTask==null)return;
+                    }
                 }
                 Notice(I18n.T("已複製，可貼上圖片或檔案"));
             }catch(OperationCanceledException){}catch(Exception ex) {

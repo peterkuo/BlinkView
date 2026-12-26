@@ -223,9 +223,9 @@ namespace BlinkView {
     input=new FormatConvertedBitmap(input,PixelFormats.Bgr32,null,0);
    }
    int w=input.PixelWidth,h=input.PixelHeight;
-   if(w<=0 || h<=0) return src;
-   int stride=w*4;
-   byte[] buf=new byte[stride*h];
+   if(w<=0 || h<=0 || (long)w*h*4>Int32.MaxValue) return src;
+   int stride=checked(w*4);
+   byte[] buf=new byte[checked(stride*h)];
    input.CopyPixels(buf,stride,0);
    theme(buf);
    double dpiX=input.DpiX>0?input.DpiX:96;
@@ -568,8 +568,9 @@ namespace BlinkView {
     src=new FormatConvertedBitmap(src,PixelFormats.Bgr32,null,0);
    }
    int w=src.PixelWidth,h=src.PixelHeight;
-   int stride=w*4;
-   byte[] dst=new byte[stride*h];
+   if(w<=0 || h<=0 || (long)w*h*4>Int32.MaxValue) return src;
+   int stride=checked(w*4);
+   byte[] dst=new byte[checked(stride*h)];
    src.CopyPixels(dst,stride,0);
 
    if(overlays!=null) {
@@ -1465,7 +1466,7 @@ namespace BlinkView {
     int w0,w1,w2;
     if(!TryGetInt(wArr[0],out w0) || !TryGetInt(wArr[1],out w1) || !TryGetInt(wArr[2],out w2)) return false;
     int entrySize=w0+w1+w2;
-    if(entrySize<=0 || w0>8 || w1>8 || w2>8) return false;
+    if(w0<0 || w1<0 || w2<0 || entrySize<=0 || w0>8 || w1>8 || w2>8) return false;
 
     byte[] raw=ReadDecodedStream(dict);
     if(raw==null) return false;
@@ -1516,16 +1517,23 @@ namespace BlinkView {
     return ReadIndirectObject(r.ObjNum);
    }
 
+   readonly HashSet<int> resolvingObjects=new HashSet<int>();
+
    object ReadIndirectObject(int objNum) {
     object cached;
     if(objCache.TryGetValue(objNum,out cached)) return cached;
     XrefEntry entry;
     if(!xref.TryGetValue(objNum,out entry)) return null;
+    if(resolvingObjects.Count>=64 || !resolvingObjects.Add(objNum)) return null;
     object result=null;
-    if(entry.Type==1) {
-     result=ReadIndirectObjectAt(entry.Field1);
-    } else if(entry.Type==2) {
-     result=ReadCompressedObject((int)entry.Field1,objNum);
+    try {
+     if(entry.Type==1) {
+      result=ReadIndirectObjectAt(entry.Field1);
+     } else if(entry.Type==2) {
+      result=ReadCompressedObject((int)entry.Field1,objNum);
+     }
+    } finally {
+     resolvingObjects.Remove(objNum);
     }
     if(objCache.Count>=objCacheMax) objCache.Clear();
     var dict=result as PdfDict;
@@ -2993,8 +3001,11 @@ namespace BlinkView {
   }
 
   static byte[] UnpredictPng(byte[] data,int columns,int colors,int bpc) {
+   if(data==null || columns<=0 || colors<=0 || colors>16 || bpc<=0 || bpc>16) return null;
    int bpp=Math.Max(1,(colors*bpc+7)/8);
-   int stride=Math.Max(1,(columns*colors*bpc+7)/8);
+   long strideLong=((long)columns*colors*bpc+7)/8;
+   if(strideLong<=0 || strideLong>=data.Length || strideLong>Int32.MaxValue-1) return null;
+   int stride=(int)strideLong;
    int rowBytes=stride+1;
    if(rowBytes<=1 || data.Length<rowBytes) return data;
    int rows=data.Length/rowBytes;

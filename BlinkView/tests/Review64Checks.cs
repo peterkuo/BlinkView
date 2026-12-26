@@ -1134,6 +1134,35 @@ static class Review64Checks {
                     PdfAnnotator.SaveUnlockedCopy(annotOut,unlockedOut);
                     Check(PdfTraditional.TryGetPageCount(unlockedOut,System.Threading.CancellationToken.None)==1,
                         "SaveUnlockedCopy creates a valid readable PDF");
+
+                    // 1458-1463 native codecs (bv_webp, bv_avif, bv_flashraw) & detail-view V2 regression checks
+                    CheckNativeCodecsAndPlugins();
+
+                    // 1464 security & malformed-input regression checks (P0/P1 audit fixes)
+                    Check(ArchiveSource.ClassifyOther("payload.exe.",100).BlockedExec,
+                        "ClassifyOther blocks executable with trailing dot");
+                    Check(ArchiveSource.ClassifyOther("payload.bat ",100).BlockedExec,
+                        "ClassifyOther blocks executable with trailing space");
+                    bool blockedExecThrew=false;
+                    try { ArchiveSource.ExtractOtherToTemp(Path.Combine(pdfDir,"nonexistent.zip"),"payload.exe.",System.Threading.CancellationToken.None); }
+                    catch(IOException) { blockedExecThrew=true; }
+                    Check(blockedExecThrew,"ExtractOtherToTemp blocks trailing-dot executable before extraction");
+
+                    string cyclicPdf=Path.Combine(pdfDir,"cyclic_indirect.pdf");
+                    string cyclicBody="%PDF-1.4\n1 0 obj\n<< /Length 1 0 R >>\nstream\nhello\nendstream\nendobj\nxref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n75\n%%EOF\n";
+                    File.WriteAllBytes(cyclicPdf,Encoding.ASCII.GetBytes(cyclicBody));
+                    try { PdfSource.Read(cyclicPdf,System.Threading.CancellationToken.None,false); } catch(Exception) {}
+                    Check(true,"Cyclic PDF indirect object does not cause StackOverflowException");
+
+                    byte[] badHeic64=new byte[]{
+                        0x00,0x00,0x00,0x01,(byte)'m',(byte)'e',(byte)'t',(byte)'a',
+                        0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF0,
+                        0x00,0x00,0x00,0x00
+                    };
+                    using(var msHeic=new MemoryStream(badHeic64)) {
+                        var hInfo=HeicContainer.Inspect(msHeic);
+                        Check(hInfo!=null,"HEIC 64-bit high-bit box size terminates cleanly without infinite loop");
+                    }
                 }
                 byte[] samplePx=new byte[4];
                 rendered.CopyPixels(new System.Windows.Int32Rect(rw/4,rh/4,1,1),samplePx,4,0);
@@ -2088,6 +2117,72 @@ static class Review64Checks {
         if(widget)objects.Add(MakeStreamObj("/Type /XObject /Subtype /Form /BBox [0 0 70 40] /Resources <<>>",
             Encoding.ASCII.GetBytes("1 0 0 rg 0 0 70 40 re f")));
         return BuildPdfFromObjects(objects,1,preamble?"% Leading comment\n":"");
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",EntryPoint="LoadLibraryExW",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]
+    static extern IntPtr LoadLibraryExNativeCheck(string name,IntPtr file,uint flags);
+    [System.Runtime.InteropServices.DllImport("bv_flashraw.dll",CallingConvention=System.Runtime.InteropServices.CallingConvention.Cdecl)]
+    static extern int bv_flashraw_abi();
+    [System.Runtime.InteropServices.DllImport("bv_flashraw.dll",CallingConvention=System.Runtime.InteropServices.CallingConvention.Cdecl)]
+    static extern int bv_flashraw_decode_sized(byte[] pathUtf8,int pathLen,int useGpu,int halfSize,int maxEdge,
+        out int outW,out int outH,out IntPtr outRgb,out ulong outLen,out int outUsedGpu);
+
+    static void CheckNativeCodecsAndPlugins() {
+        string baseDir=AppDomain.CurrentDomain.BaseDirectory;
+        // 1. BSD libwebp native decoder (1458)
+        if(File.Exists(Path.Combine(baseDir,"native","bv_webp.dll"))) {
+            Check(WebpNativeDecoder.EnsureLoaded(),"bv_webp.dll loads with expected ABI 1458");
+            // Minimal valid 1x1 lossless WebP (RIFF/WEBP/VP8L)
+            byte[] miniWebp=new byte[]{
+                0x52,0x49,0x46,0x46,0x1A,0x00,0x00,0x00,0x57,0x45,0x42,0x50,
+                0x56,0x50,0x38,0x4C,0x0D,0x00,0x00,0x00,0x2F,0x00,0x00,0x00,
+                0x10,0x07,0x10,0x11,0x11,0x88,0x88,0xFE,0x07,0x00
+            };
+            System.Windows.Media.Imaging.BitmapSource webpBmp; int webpOrient; System.Windows.Media.ColorContext webpIcc;
+            Check(WebpNativeDecoder.TryDecodeStaticBitmap(miniWebp,0,out webpBmp,out webpOrient,out webpIcc)&&
+                webpBmp!=null&&webpBmp.PixelWidth==1&&webpBmp.PixelHeight==1,
+                "WebpNativeDecoder decodes valid static WebP");
+            byte[] badWebp=Encoding.ASCII.GetBytes("RIFFxxxxWEBPcorruptpayload0000");
+            Check(!WebpNativeDecoder.TryDecodeStaticBitmap(badWebp,0,out webpBmp,out webpOrient,out webpIcc)&&webpBmp==null,
+                "WebpNativeDecoder rejects corrupt WebP gracefully");
+        }
+        // 2. BSD libavif + dav1d native decoder (1460)
+        if(File.Exists(Path.Combine(baseDir,"native","bv_avif.dll"))) {
+            Check(AvifNativeDecoder.EnsureLoaded(),"bv_avif.dll loads with expected ABI 1460");
+            System.Windows.Media.Imaging.BitmapSource avifBmp; int avifOrient; System.Windows.Media.ColorContext avifIcc;
+            byte[] badAvif=Encoding.ASCII.GetBytes("\0\0\0\x1cftypavif\0\0\0\0corruptavifdata");
+            Check(!AvifNativeDecoder.TryDecodeBitmap(badAvif,0,out avifBmp,out avifOrient,out avifIcc)&&avifBmp==null,
+                "AvifNativeDecoder rejects corrupt AVIF gracefully");
+        }
+        // 3. FlashRaw GPU/AVX2 native library (1457/1458/1463)
+        string frDll=Path.Combine(baseDir,"native","flashraw","bv_flashraw.dll");
+        if(IntPtr.Size==8 && File.Exists(frDll)) {
+            IntPtr h=LoadLibraryExNativeCheck(frDll,IntPtr.Zero,0x900);
+            Check(h!=IntPtr.Zero && bv_flashraw_abi()==1463,"bv_flashraw.dll loads with expected ABI 1463");
+            byte[] missingPath=Encoding.UTF8.GetBytes(Path.Combine(baseDir,"nonexistent_1463_probe.raf"));
+            int fw,fh,fgpu; IntPtr fptr; ulong flen;
+            int frc=bv_flashraw_decode_sized(missingPath,missingPath.Length,0,1,2048,out fw,out fh,out fptr,out flen,out fgpu);
+            Check(frc!=0 && fptr==IntPtr.Zero,"bv_flashraw_decode_sized returns error cleanly on missing file");
+        }
+        // 4. Detail View V2 (Gaussian-RL + non-negative Motion-RL, 1458/1459)
+        string dvDll=Path.Combine(baseDir,"plugins","detail-view","detail-view.dll");
+        if(File.Exists(dvDll)) {
+            var dvAsm=System.Reflection.Assembly.LoadFrom(dvDll);
+            var dvType=dvAsm.GetType("BlinkViewPlugins.DetailView");
+            var v2=dvType!=null?dvType.GetMethod("RenderRecipeV2",System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Static):null;
+            Check(v2!=null,"detail-view.dll exposes RenderRecipeV2");
+            if(v2!=null) {
+                byte[] px=new byte[64*64*4];
+                for(int i=0;i<64*64;i++) { px[i*4]=(byte)(i&255); px[i*4+1]=(byte)((i>>2)&255); px[i*4+2]=128; px[i*4+3]=255; }
+                var src=System.Windows.Media.Imaging.BitmapSource.Create(64,64,96,96,System.Windows.Media.PixelFormats.Bgra32,null,px,64*4);
+                src.Freeze();
+                var rect=new System.Windows.Int32Rect(0,0,64,64);
+                var levels=new int[20];
+                levels[0]=30; levels[2]=40; levels[3]=35; levels[6]=3; levels[9]=255; levels[16]=100;
+                var outBmp=v2.Invoke(null,new object[]{src,rect,rect,levels,4.0,0.0,1,System.Threading.CancellationToken.None}) as System.Windows.Media.Imaging.BitmapSource;
+                Check(outBmp!=null&&outBmp.PixelWidth==64&&outBmp.PixelHeight==64,"DetailView RenderRecipeV2 Gaussian-RL + Motion-RL renders cleanly");
+            }
+        }
     }
 
     static byte[] BuildSyntheticTextModePdf(string prefixOps,string text) {

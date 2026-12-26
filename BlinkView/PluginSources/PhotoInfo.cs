@@ -193,6 +193,7 @@ namespace BlinkViewPlugins {
                 UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=directory,RedirectStandardOutput=true
             };
             using(var child=System.Diagnostics.Process.Start(start)) {
+                if(child==null)return Unavailable();
                 try {
                     // The helper emits at most four bounded ASCII lines, well below the pipe capacity.
                     var elapsed=System.Diagnostics.Stopwatch.StartNew();
@@ -205,7 +206,7 @@ namespace BlinkViewPlugins {
                     if(child.ExitCode!=0||!file.Exists||file.Length!=length||file.LastWriteTimeUtc!=stamp)return Unavailable();
                     return Parse(child.StandardOutput.ReadToEnd());
                 } finally {
-                    try {if(!child.HasExited)child.Kill();}catch(InvalidOperationException) {}
+                    try {if(!child.HasExited)child.Kill();}catch(InvalidOperationException) {}catch(System.ComponentModel.Win32Exception) {}
                 }
             }
         }

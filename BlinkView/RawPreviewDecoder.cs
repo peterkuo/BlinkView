@@ -391,7 +391,8 @@ namespace BlinkView {
             }
         }
 
-        static void ScanCr3(byte[] data,int start,int end,List<JpegCandidate> candidates,ref int bestOff,ref int bestLen,ref int orientation) {
+        static void ScanCr3(byte[] data,int start,int end,List<JpegCandidate> candidates,ref int bestOff,ref int bestLen,ref int orientation,int depth=0) {
+            if(depth>32)return;
             int pos=start;
             while(pos+8<=end) {
                 ulong size=ReadBE32(data,pos);
@@ -403,15 +404,15 @@ namespace BlinkView {
                     size=(hi<<32)|lo;
                     hdr=16;
                 } else if(size==0) size=(ulong)(end-pos);
-                if(size<(ulong)hdr||(long)pos+(long)size>end)break;
+                if(size<(ulong)hdr||size>(ulong)(end-pos))break;
                 int boxEnd=pos+(int)size;
                 int payload=pos+hdr;
 
                 if(type=="moov"||type=="trak"||type=="mdia"||type=="minf"||type=="stbl") {
-                    ScanCr3(data,payload,boxEnd,candidates,ref bestOff,ref bestLen,ref orientation);
+                    ScanCr3(data,payload,boxEnd,candidates,ref bestOff,ref bestLen,ref orientation,depth+1);
                 } else if(type=="uuid"&&payload+16<boxEnd) {
                     // Canon CR3 stores CMT1 (TIFF IFD0) and PRVW (JPEG preview) inside uuid boxes.
-                    ScanCr3(data,payload+16,boxEnd,candidates,ref bestOff,ref bestLen,ref orientation);
+                    ScanCr3(data,payload+16,boxEnd,candidates,ref bestOff,ref bestLen,ref orientation,depth+1);
                 } else if(type=="PRVW"&&payload+16<boxEnd) {
                     // PRVW layout: 4-byte version/flags + 2 unknown + 2 w + 2 h + 2 unknown + 4 jpegSize + jpegData
                     int jLen=(int)ReadBE32(data,payload+12);

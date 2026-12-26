@@ -393,6 +393,7 @@ namespace BlinkView {
                 };
                 if(xtrans)start.EnvironmentVariables["OMP_WAIT_POLICY"]="PASSIVE";
                 child=Process.Start(start);
+                AssignWorkerJob(child);
                 input=new BinaryWriter(child.StandardInput.BaseStream);
                 output=new BinaryReader(child.StandardOutput.BaseStream);
             }

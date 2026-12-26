@@ -692,11 +692,12 @@ namespace BlinkView {
             Task.Run(delegate {
                 return PhotoInspector.Inspect(target,pic);
             }).ContinueWith(delegate(Task<InspectedPhotoInfo> t) {
+                var fault=t.IsFaulted?t.Exception:null;
                 if(Dispatcher.HasShutdownStarted) return;
                 Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(delegate {
                     if(ticket!=inspectorVersion || !InspectorOpen) return;
                     inspectorReadPending=false;
-                    if(t.IsFaulted || t.Result==null) {
+                    if(fault!=null || t.Result==null) {
                         inspectorStatusMsg.Text=I18n.T("讀取失敗");
                         return;
                     }
