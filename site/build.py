@@ -208,7 +208,7 @@ def page(lang, slug, info):
           <a href="{story}">{t("I used AI to build a viewer that doesn’t need it.", "我用 AI 寫了一套沒用到 AI 的看圖軟體。")} ↗</a></div></aside>
           <div class="paper"><section class="wrap quick"><h2>{t("One burst. Three decisions.", "從一整排連拍，挑到最後一張。")}</h2>
           <div class="columns">{guides}</div></section>
-          <div class="wrap extra"><a href="{href("comics")}">{t("Reading comics or PDFs? Scroll continuously, search text, or annotate, redact and sign PDFs directly.", "也用電腦讀漫畫、看 PDF？支援連續捲動、原文搜尋，還能直接在 PDF 塗鴉、加字、遮蔽與簽名。")} →</a></div></div>
+          <div class="wrap extra"><a href="{href("comics")}">{t("Reading comics or PDFs? Scroll continuously, sharpen manga bubbles with GPU Line Rebuild, search text, or annotate, redact and sign PDFs directly.", "也用電腦讀漫畫、看 PDF？支援連續捲動、GPU 漫畫線條重建超清、原文搜尋，還能直接在 PDF 塗鴉、加字、遮蔽與簽名。")} →</a></div></div>
           <section class="wrap picking"><div>
           <p class="eyebrow">{t("Try it here", "試試挑片")}</p>
           <h2>{t("Which shot would you keep?", "這四張，你會留哪張？")}</h2>
@@ -259,8 +259,8 @@ def page(lang, slug, info):
             "license": REPO + "/blob/main/LICENSE",
             "inLanguage": ["en", "zh-TW", "zh-CN", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "tr", "ar", "hi", "bn", "id", "vi", "th"],
             "featureList": t(
-                "Adaptive preloading, up to 36 side-by-side photo comparisons, FlashRaw GPU/AVX2 RAW focus checking (NVIDIA/AMD/Intel), built-in BSD WebP and AVIF decoders, JPEG XL, keyboard photo culling, Detail View with Gaussian and ghost-free motion deblur, comics and PDF reading with annotations/bookmarks/extract/unlock, portable x64 ZIP, 18 languages, free and open source",
-                "自適應預載、最多 36 張並排同步比較、FlashRaw 全顯卡 GPU／AVX2 RAW 判焦、內建 BSD WebP 與 AVIF 原生解碼、JPEG XL、鍵盤快速挑片評星、細節檢視多核自然去模糊、漫畫與 PDF 閱讀／標註／書籤／擷取／解鎖、免安裝 x64 單一壓縮檔、18 種語言、免費開源",
+                "Adaptive preloading, up to 36 side-by-side photo comparisons, FlashRaw GPU/AVX2 RAW focus checking (NVIDIA/AMD/Intel), built-in BSD WebP and AVIF decoders, JPEG XL, keyboard photo culling, Detail View with Gaussian and ghost-free motion deblur, GPU comic line-rebuild text clarity, comics and PDF reading with custom palettes/annotations/bookmarks/extract/unlock/keyless web translate, portable x64 ZIP, 18 languages, free and open source",
+                "自適應預載、最多 36 張並排同步比較、FlashRaw 全顯卡 GPU／AVX2 RAW 判焦、內建 BSD WebP 與 AVIF 原生解碼、JPEG XL、鍵盤快速挑片評星、細節檢視多核自然去模糊、GPU 漫畫線條重建超清、漫畫與 PDF 閱讀／自訂配色／標註／書籤／擷取／解鎖／免金鑰網頁翻譯、免安裝 x64 單一壓縮檔、18 種語言、免費開源",
             ),
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
             "author": {"@type": "Person", "name": "TaiOne", "url": "https://peterkuo.github.io/"},

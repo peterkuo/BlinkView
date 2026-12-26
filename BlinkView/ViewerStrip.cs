@@ -23,6 +23,7 @@ namespace BlinkView {
         public Action<MouseWheelEventArgs> WheelInput;
         public Action<double, double> DragDelta;
         public Action DragStarted;
+        public Action DragEnded;
         public Action<Point> DoubleClicked;
         public Action<Point> Clicked;
         public Action<Point> RightClicked;
@@ -82,16 +83,20 @@ namespace BlinkView {
             };
             MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                 bool click = dragging && !dragMoved;
+                bool endedDrag = dragging && dragMoved;
                 dragging = false;
                 dragMoved = false;
                 ReleaseMouseCapture();
                 Cursor = Cursors.Arrow;
+                if (endedDrag && DragEnded != null) DragEnded();
                 if (click && Clicked != null) Clicked(e.GetPosition(this));
             };
             LostMouseCapture += delegate {
+                bool endedDrag = dragging && dragMoved;
                 dragging = false;
                 dragMoved = false;
                 Cursor = Cursors.Arrow;
+                if (endedDrag && DragEnded != null) DragEnded();
             };
             MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                 if (RightClicked != null) {
@@ -113,6 +118,7 @@ namespace BlinkView {
 
         public void Stop() {
             qualityTimer.Stop();
+            ClearLayer();
         }
 
         public void Redraw(bool moving) {
@@ -194,6 +200,7 @@ namespace BlinkView {
             stripSurface.WheelInput = OnStripWheel;
             stripSurface.DragStarted = StopStripAnimation;
             stripSurface.DragDelta = OnStripDragDelta;
+            stripSurface.DragEnded = delegate { if (stripMode) SyncStripVisibleAspects(true); };
             stripSurface.DoubleClicked = pos => {
                 int hit=stripPlan.FindIndexAtY(stripScrollY+pos.Y);
                 if(hit>=0&&hit<files.Length){index=hit;ExitStripMode(true,true);}
@@ -640,7 +647,7 @@ namespace BlinkView {
             current = files[index];
             presentedPath = current;
             presentedPosition = (index + 1) + "/" + files.Length;
-            SyncStripVisibleAspects(false);
+            SyncStripVisibleAspects(true);
             RequestStripWindow(true);
             stripSurface.Redraw(false);
             UpdateStatus();
@@ -688,7 +695,7 @@ namespace BlinkView {
                 StopStripAnimation();
                 stripScrollY = clamped;
                 stripTargetScrollY = clamped;
-                SyncStripVisibleAspects(false);
+                SyncStripVisibleAspects(true);
                 SyncStripCurrentIndex(true);
                 stripSurface.Redraw(false);
                 return;
@@ -1270,7 +1277,14 @@ namespace BlinkView {
                         aspectChanged = true;
                     }
                 }
-                if (aspectChanged && !stripPlan.VisibleRange(stripScrollY, vh, overscan, out first, out last)) return;
+                if (aspectChanged) {
+                    if (!stripPlan.VisibleRange(stripScrollY, vh, overscan, out first, out last)) return;
+                    hasRows=stripEntryBase!=null && LongRasterSource.Active(stripEntryBase.Target as Picture);
+                    for (int i = first; i <= last && !hasRows; i++) {
+                        Picture cached = loader.GetBestCached(files[i]);
+                        hasRows|=LongRasterSource.Active(cached);
+                    }
+                }
             }
 
             bool missingBase=false;

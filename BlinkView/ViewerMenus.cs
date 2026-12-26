@@ -76,12 +76,18 @@ namespace BlinkView {
    smoothScrollOption.Header=I18n.T("平滑捲動");
    pdfFontOptions.Header=I18n.T("PDF 閱讀字體");
    viewLockOption.Header=I18n.T(ViewLockLabel);
+   photoClippingOption.Header=I18n.T("過曝／欠曝警告")+" (U)";
+   photoPeakingOption.Header=I18n.T("對焦峰值")+" (G)";
    stripUniformWidthOption.Header=I18n.T(StripUniformWidthLabel);
    stripUniformWidthOption.ToolTip=I18n.T(StripUniformWidthTip);
   }
   void InitializeViewOptions(DockPanel bar) {
    RefreshViewOptionsLabels();
    viewOptionsMenu.Items.Add(viewLockOption);
+   viewOptionsMenu.Items.Add(photoClippingOption);
+   viewOptionsMenu.Items.Add(photoPeakingOption);
+   photoClippingOption.Click+=delegate {TogglePhotoClipping();};
+   photoPeakingOption.Click+=delegate {TogglePhotoPeaking();};
    viewOptionsMenu.Items.Add(detailOption);
    detailOption.Click+=delegate {OpenDetailView(false);};
    foreach(var entry in PluginCatalog.Extra("image")) {
@@ -114,6 +120,11 @@ namespace BlinkView {
     if(menuActive)LeaveMenu(false);
     StopSequentialHold();StopRandomHold();StopSlideshow();
     UpdateViewLockControl();
+    bool showPhotoInspect=!stripMode&&current!=null&&!PdfSource.IsEntry(current);
+    photoClippingOption.Visibility=showPhotoInspect?Visibility.Visible:Visibility.Collapsed;
+    photoPeakingOption.Visibility=showPhotoInspect?Visibility.Visible:Visibility.Collapsed;
+    photoClippingOption.IsChecked=photoClipping;
+    photoPeakingOption.IsChecked=photoPeaking;
     smoothScrollOption.IsChecked=settings.StripSmoothScroll;
     smoothScrollOption.IsEnabled=!fileBusy&&!restoringWork&&!benchmarking;
     UpdateComicClarityControl();

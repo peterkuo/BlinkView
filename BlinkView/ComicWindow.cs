@@ -72,7 +72,7 @@ namespace BlinkView {
                     if(pages.Length==0)continue;
                     token.ThrowIfCancellationRequested();
                     bool join=!end||at==from.First-1||at==from.Last+1;
-                    return new ComicWindow {Path=from.Path,Identity=c.Identity,Regular=from.Regular,Formats=from.Formats,Total=from.Total,
+                    return new ComicWindow {Path=from.Path,Identity=c.Identity,Recursive=from.Recursive,Regular=from.Regular,Formats=from.Formats,Total=from.Total,
                         First=join?Math.Min(at,from.First):at,Last=join?Math.Max(at,from.Last):at,
                         Files=!join?pages:(step>0?from.Files.Concat(pages):pages.Concat(from.Files)).ToArray()};
                 }

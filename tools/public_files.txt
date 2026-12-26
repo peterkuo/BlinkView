@@ -231,6 +231,7 @@ BlinkView/PhotoCatalog.cs
 BlinkView/PhotoCatalogChecks.cs
 BlinkView/PhotoColor.cs
 BlinkView/PhotoDates.cs
+BlinkView/PhotoInspect.hlsl
 BlinkView/PhotoHistory.cs
 BlinkView/PhotoJpegScale.cs
 BlinkView/PhotoRatingXmp.cs
@@ -419,6 +420,7 @@ docs/RELEASE-NOTES-1463.md
 docs/RELEASE-NOTES-1464.md
 docs/RELEASE-NOTES-1465.md
 docs/RELEASE-NOTES-1466.md
+docs/RELEASE-NOTES-1468.md
 docs/SHORTCUTS.md
 docs/STORY.md
 docs/STORY.zh-TW.md

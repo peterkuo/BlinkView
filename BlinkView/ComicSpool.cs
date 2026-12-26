@@ -80,6 +80,7 @@ namespace BlinkView {
         static Lease WriteVolume(Catalog c,Part part,string key,Stream input) {
             var token=ArchiveScope.Token;
             long pending=part.Size;
+            if(pending<=0||pending>MaxTemporaryBytes)throw new InvalidDataException();
             string file;
             lock(gate) {
                 EnsureRoot();

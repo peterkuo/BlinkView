@@ -773,10 +773,44 @@ namespace BlinkView {
             }
         }
 
+        internal static bool TryRunNativeExclusive<T>(Func<T> action,out T result) {
+            EnterNative(CancellationToken.None);
+            try {
+                if(!initialized) {
+                    if(LoadLibraryEx(nativePath,IntPtr.Zero,0x00000100|0x00000800)==IntPtr.Zero) {
+                        result=default(T);
+                        return false;
+                    }
+                    FPDF_InitLibrary();initialized=true;
+                }
+                result=action();
+                return true;
+            } finally {
+                lock(nativeGate) {
+                    try {
+                        if(discardNativeDocument)CloseNativeDocument();
+                    } finally {
+                        discardNativeDocument=false;nativeBusy=false;Monitor.PulseAll(nativeGate);
+                    }
+                }
+            }
+        }
+
         internal static void ReleaseNativeDocument() {
             lock(nativeGate) {
                 if(nativeBusy)discardNativeDocument=true;
                 else CloseNativeDocument();
+            }
+        }
+
+        internal static void ReleaseNativeDocumentAndWait() {
+            lock(nativeGate) {
+                while(nativeBusy) {
+                    discardNativeDocument=true;
+                    Monitor.Wait(nativeGate,20);
+                }
+                CloseNativeDocument();
+                discardNativeDocument=false;
             }
         }
 
@@ -1248,7 +1282,7 @@ namespace BlinkView {
                 }
                 para.Add(line);
             }
-            var source=paragraphs.Select(p=>String.Concat(p.Select(l=>l.Text))).ToArray();
+            var source=paragraphs.Select(p=>String.Concat(p.Select(l=>l.Text)).Replace('\r',' ').Replace('\n',' ')).ToArray();
             if(conversion.Rule<PdfTextRule.Portuguese&&!source.Any(s=>s.Any(IsCjk)))return false;
             token.ThrowIfCancellationRequested();
             if(conversion.MissingRuntime!=null&&conversion.MissingRuntime()) {

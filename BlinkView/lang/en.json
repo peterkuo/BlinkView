@@ -1797,5 +1797,13 @@
   "自動背景讀取 RAW 直方圖": "Auto-load RAW histogram in background",
   "上次簽名": "Last signature",
   "僅支援 .exe 外部程式。": "Only .exe external programs are supported.",
-  "線條重建（超清）": "Line rebuild (super clarity)"
+  "線條重建（超清）": "Line rebuild (super clarity)",
+  "過曝／欠曝警告": "Highlight / Shadow Clipping",
+  "對焦峰值": "Focus Peaking",
+  "過曝／欠曝警告：開（紅＝過曝、藍＝欠曝）": "Clipping overlay: ON (Red = Over, Blue = Under)",
+  "過曝／欠曝警告：關": "Clipping overlay: OFF",
+  "對焦峰值：開": "Focus Peaking: ON",
+  "對焦峰值：關": "Focus Peaking: OFF",
+  "切換過曝／欠曝警告（紅＝過曝、藍＝欠曝）": "Toggle highlight/shadow clipping overlay (Red = Overexposed, Blue = Underexposed)",
+  "切換對焦峰值（螢光綠標記銳利合焦邊緣，單張與多圖皆支援）": "Toggle Focus Peaking (highlights sharp in-focus edges in green; works in single and grid views)"
 }

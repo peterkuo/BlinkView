@@ -59,9 +59,7 @@ namespace BlinkView {
         public const int MaxExtractAllPages=500;
         public const int MaxExtractAllChars=500000;
 
-        static readonly object gate=new object();
         static readonly string nativePath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","pdfium",Library);
-        static bool initialized;
 
         [StructLayout(LayoutKind.Sequential)] struct FS_RECTF { public float Left,Top,Right,Bottom; }
         [StructLayout(LayoutKind.Sequential)] struct FS_POINTF { public float X,Y; }
@@ -69,15 +67,6 @@ namespace BlinkView {
         [StructLayout(LayoutKind.Sequential)] struct FPDF_FILEWRITE { public int Version; public WriteBlockFn WriteBlock; }
 
         public static bool IsAvailable { get { return File.Exists(nativePath); } }
-
-        static bool EnsureLoaded() {
-            if(initialized)return true;
-            if(!File.Exists(nativePath))return false;
-            if(LoadLibraryEx(nativePath,IntPtr.Zero,0x00000100|0x00000800)==IntPtr.Zero)return false;
-            FPDF_InitLibrary();
-            initialized=true;
-            return true;
-        }
 
         public static bool IsProtectedOrReadOnly(string pdfPath,out bool isEncrypted,out bool isReadOnly) {
             isEncrypted=false;
@@ -92,22 +81,20 @@ namespace BlinkView {
                 isEncrypted=true;
                 return true;
             }
-            lock(gate) {
-                if(!EnsureLoaded())return true;
-                byte[] data=File.ReadAllBytes(pdfPath);
+            byte[] data=File.ReadAllBytes(pdfPath);
+            bool encryptedResult;
+            if(!PdfTraditional.TryRunNativeExclusive(()=>{
                 var pin=GCHandle.Alloc(data,GCHandleType.Pinned);
                 try {
                     IntPtr doc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),data.Length,null);
-                    if(doc==IntPtr.Zero) {
-                        isEncrypted=true;
-                        return true;
-                    }
+                    if(doc==IntPtr.Zero)return true;
                     try {
                         int rev=FPDF_GetSecurityHandlerRevision(doc);
-                        if(rev>=0)isEncrypted=true;
+                        return rev>=0;
                     } finally { FPDF_CloseDocument(doc); }
                 } finally { pin.Free(); }
-            }
+            },out encryptedResult))return true;
+            if(encryptedResult)isEncrypted=true;
             return isEncrypted||isReadOnly;
         }
 
@@ -118,18 +105,19 @@ namespace BlinkView {
             var list=new List<KeyValuePair<int,string>>();
             try {
                 byte[] data=File.ReadAllBytes(pdfPath);
-                lock(gate) {
-                    if(!EnsureLoaded())return new KeyValuePair<int,string>[0];
+                bool ok;
+                PdfTraditional.TryRunNativeExclusive(()=>{
                     var pin=GCHandle.Alloc(data,GCHandleType.Pinned);
                     try {
                         IntPtr doc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),data.Length,password);
-                        if(doc==IntPtr.Zero)return new KeyValuePair<int,string>[0];
+                        if(doc==IntPtr.Zero)return false;
                         try {
                             int pageCount=FPDF_GetPageCount(doc);
                             CollectBookmarks(doc,IntPtr.Zero,0,pageCount,list);
                         } finally { FPDF_CloseDocument(doc); }
                     } finally { pin.Free(); }
-                }
+                    return true;
+                },out ok);
             } catch(Exception ex) {
                 AppLog.Write("PDF bookmarks","Could not read bookmarks",ex);
             }
@@ -173,8 +161,10 @@ namespace BlinkView {
             string password=ArchivePasswords.SessionPassword(pdfPath);
             byte[] data=File.ReadAllBytes(pdfPath);
             var sb=new StringBuilder();
-            lock(gate) {
-                if(!EnsureLoaded())throw new InvalidOperationException("PDFium renderer is not available.");
+            int localTotal=0,localExtracted=0;
+            bool localTruncated=false;
+            bool ran;
+            if(!PdfTraditional.TryRunNativeExclusive(()=>{
                 var pin=GCHandle.Alloc(data,GCHandleType.Pinned);
                 try {
                     IntPtr doc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),data.Length,password);
@@ -183,9 +173,9 @@ namespace BlinkView {
                         const uint copyContent=0x10;
                         if((FPDF_GetDocPermissions(doc)&copyContent)==0)
                             throw new PdfTextRestrictedException();
-                        totalPages=FPDF_GetPageCount(doc);
-                        int limitPages=Math.Min(totalPages,MaxExtractAllPages);
-                        if(totalPages>limitPages)truncated=true;
+                        localTotal=FPDF_GetPageCount(doc);
+                        int limitPages=Math.Min(localTotal,MaxExtractAllPages);
+                        if(localTotal>limitPages)localTruncated=true;
                         for(int i=0;i<limitPages;i++) {
                             IntPtr page=FPDF_LoadPage(doc,i);
                             if(page==IntPtr.Zero)continue;
@@ -204,21 +194,23 @@ namespace BlinkView {
                                     } finally { FPDFText_ClosePage(tp); }
                                 }
                             } finally { FPDF_ClosePage(page); }
-                            extractedPages++;
+                            localExtracted++;
                             if(pageText.Length==0)continue;
                             if(sb.Length>0)sb.AppendLine().AppendLine();
-                            if(totalPages>1)sb.Append("=== ").Append(i+1).Append(" ===").AppendLine();
+                            if(localTotal>1)sb.Append("=== ").Append(i+1).Append(" ===").AppendLine();
                             if(sb.Length+pageText.Length>MaxExtractAllChars) {
                                 int remain=Math.Max(0,MaxExtractAllChars-sb.Length);
                                 if(remain>0)sb.Append(pageText.Substring(0,remain));
-                                truncated=true;
+                                localTruncated=true;
                                 break;
                             }
                             sb.Append(pageText);
                         }
                     } finally { FPDF_CloseDocument(doc); }
                 } finally { pin.Free(); }
-            }
+                return true;
+            },out ran))throw new InvalidOperationException("PDFium renderer is not available.");
+            totalPages=localTotal;extractedPages=localExtracted;truncated=localTruncated;
             return sb.ToString();
         }
 
@@ -264,30 +256,36 @@ namespace BlinkView {
             byte[] sourceBytes=File.ReadAllBytes(sourcePdfPath);
             string tempPath=MakeTempPath(targetPath);
 
-            lock(gate) {
-                if(!EnsureLoaded())throw new InvalidOperationException("PDFium renderer is not available.");
-                var pin=GCHandle.Alloc(sourceBytes,GCHandleType.Pinned);
-                try {
-                    IntPtr srcDoc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),sourceBytes.Length,password);
-                    if(srcDoc==IntPtr.Zero)throw new IOException("Could not open source PDF.");
+            try {
+                bool ran;
+                if(!PdfTraditional.TryRunNativeExclusive(()=>{
+                    var pin=GCHandle.Alloc(sourceBytes,GCHandleType.Pinned);
                     try {
-                        int pageCount=FPDF_GetPageCount(srcDoc);
-                        string normalized;
-                        int expectedPages;
-                        if(!TryNormalizePageRange(pageRangeSpec,pageCount,out normalized,out expectedPages))
-                            throw new ArgumentException("Invalid page range.","pageRangeSpec");
-
-                        IntPtr destDoc=FPDF_CreateNewDocument();
-                        if(destDoc==IntPtr.Zero)throw new IOException("Could not create destination PDF.");
+                        IntPtr srcDoc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),sourceBytes.Length,password);
+                        if(srcDoc==IntPtr.Zero)throw new IOException("Could not open source PDF.");
                         try {
-                            if(FPDF_ImportPages(destDoc,srcDoc,normalized,0)==0)
-                                throw new IOException("PDFium failed to import the requested pages.");
-                            SaveDocToFile(destDoc,tempPath);
-                        } finally { FPDF_CloseDocument(destDoc); }
+                            int pageCount=FPDF_GetPageCount(srcDoc);
+                            string normalized;
+                            int expectedPages;
+                            if(!TryNormalizePageRange(pageRangeSpec,pageCount,out normalized,out expectedPages))
+                                throw new ArgumentException("Invalid page range.","pageRangeSpec");
 
-                        VerifySavedPdf(tempPath,expectedPages);
-                    } finally { FPDF_CloseDocument(srcDoc); }
-                } finally { pin.Free(); }
+                            IntPtr destDoc=FPDF_CreateNewDocument();
+                            if(destDoc==IntPtr.Zero)throw new IOException("Could not create destination PDF.");
+                            try {
+                                if(FPDF_ImportPages(destDoc,srcDoc,normalized,0)==0)
+                                    throw new IOException("PDFium failed to import the requested pages.");
+                                SaveDocToFile(destDoc,tempPath);
+                            } finally { FPDF_CloseDocument(destDoc); }
+
+                            VerifySavedPdf(tempPath,expectedPages);
+                        } finally { FPDF_CloseDocument(srcDoc); }
+                    } finally { pin.Free(); }
+                    return true;
+                },out ran))throw new InvalidOperationException("PDFium renderer is not available.");
+            } catch {
+                TryDelete(tempPath);
+                throw;
             }
             CommitTempFile(tempPath,targetPath,false);
         }
@@ -302,18 +300,24 @@ namespace BlinkView {
             byte[] sourceBytes=File.ReadAllBytes(sourcePdfPath);
             string tempPath=MakeTempPath(targetPath);
 
-            lock(gate) {
-                if(!EnsureLoaded())throw new InvalidOperationException("PDFium renderer is not available.");
-                var pin=GCHandle.Alloc(sourceBytes,GCHandleType.Pinned);
-                try {
-                    IntPtr doc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),sourceBytes.Length,password);
-                    if(doc==IntPtr.Zero)throw new IOException("Could not open source PDF with current session password.");
+            try {
+                bool ran;
+                if(!PdfTraditional.TryRunNativeExclusive(()=>{
+                    var pin=GCHandle.Alloc(sourceBytes,GCHandleType.Pinned);
                     try {
-                        int pageCount=FPDF_GetPageCount(doc);
-                        SaveDocToFile(doc,tempPath);
-                        VerifySavedPdf(tempPath,pageCount);
-                    } finally { FPDF_CloseDocument(doc); }
-                } finally { pin.Free(); }
+                        IntPtr doc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),sourceBytes.Length,password);
+                        if(doc==IntPtr.Zero)throw new IOException("Could not open source PDF with current session password.");
+                        try {
+                            int pageCount=FPDF_GetPageCount(doc);
+                            SaveDocToFile(doc,tempPath);
+                            VerifySavedPdf(tempPath,pageCount);
+                        } finally { FPDF_CloseDocument(doc); }
+                    } finally { pin.Free(); }
+                    return true;
+                },out ran))throw new InvalidOperationException("PDFium renderer is not available.");
+            } catch {
+                TryDelete(tempPath);
+                throw;
             }
             CommitTempFile(tempPath,targetPath,false);
         }
@@ -359,36 +363,42 @@ namespace BlinkView {
             string tempPath=MakeTempPath(targetPath);
 
             byte[] sourceBytes=File.ReadAllBytes(sourcePdfPath);
-            lock(gate) {
-                if(!EnsureLoaded())throw new InvalidOperationException("PDFium renderer is not available.");
-                var pin=GCHandle.Alloc(sourceBytes,GCHandleType.Pinned);
-                try {
-                    IntPtr doc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),sourceBytes.Length,password);
-                    if(doc==IntPtr.Zero)throw new IOException("Could not open source PDF for annotation.");
+            try {
+                bool ran;
+                if(!PdfTraditional.TryRunNativeExclusive(()=>{
+                    var pin=GCHandle.Alloc(sourceBytes,GCHandleType.Pinned);
                     try {
-                        int pageCount=FPDF_GetPageCount(doc);
-                        foreach(var kv in pages) {
-                            if(kv.Value==null||kv.Value.IsEmpty)continue;
-                            int pageIdx=kv.Key;
-                            if(pageIdx<0||pageIdx>=pageCount)throw new ArgumentOutOfRangeException("pages");
-                            IntPtr page=FPDF_LoadPage(doc,pageIdx);
-                            if(page==IntPtr.Zero)throw new IOException("Could not load target PDF page.");
-                            try {
-                                double pageW=FPDF_GetPageWidthF(page);
-                                double pageH=FPDF_GetPageHeightF(page);
-                                if(pageW<1||pageH<1)throw new IOException("Invalid PDF page dimensions.");
-                                var pa=kv.Value;
-                                for(int i=0;i<pa.Redacts.Count;i++)AppendRedactAnnotation(page,pa.Redacts[i]);
-                                for(int i=0;i<pa.Strokes.Count;i++)AppendInkAnnotation(page,pa.Strokes[i]);
-                                for(int i=0;i<pa.Images.Count;i++)AppendImageStampAnnotation(doc,page,pa.Images[i]);
-                                for(int i=0;i<pa.Notes.Count;i++)AppendTextStampAnnotation(page,pageW,pageH,pa.Notes[i]);
-                            } finally { FPDF_ClosePage(page); }
-                        }
-                        SaveDocToFile(doc,tempPath);
-                    } finally { FPDF_CloseDocument(doc); }
-                } finally { pin.Free(); }
+                        IntPtr doc=FPDF_LoadMemDocument(pin.AddrOfPinnedObject(),sourceBytes.Length,password);
+                        if(doc==IntPtr.Zero)throw new IOException("Could not open source PDF for annotation.");
+                        try {
+                            int pageCount=FPDF_GetPageCount(doc);
+                            foreach(var kv in pages) {
+                                if(kv.Value==null||kv.Value.IsEmpty)continue;
+                                int pageIdx=kv.Key;
+                                if(pageIdx<0||pageIdx>=pageCount)throw new ArgumentOutOfRangeException("pages");
+                                IntPtr page=FPDF_LoadPage(doc,pageIdx);
+                                if(page==IntPtr.Zero)throw new IOException("Could not load target PDF page.");
+                                try {
+                                    double pageW=FPDF_GetPageWidthF(page);
+                                    double pageH=FPDF_GetPageHeightF(page);
+                                    if(pageW<1||pageH<1)throw new IOException("Invalid PDF page dimensions.");
+                                    var pa=kv.Value;
+                                    for(int i=0;i<pa.Redacts.Count;i++)AppendRedactAnnotation(page,pa.Redacts[i]);
+                                    for(int i=0;i<pa.Strokes.Count;i++)AppendInkAnnotation(page,pa.Strokes[i]);
+                                    for(int i=0;i<pa.Images.Count;i++)AppendImageStampAnnotation(doc,page,pa.Images[i]);
+                                    for(int i=0;i<pa.Notes.Count;i++)AppendTextStampAnnotation(page,pageW,pageH,pa.Notes[i]);
+                                } finally { FPDF_ClosePage(page); }
+                            }
+                            SaveDocToFile(doc,tempPath);
+                        } finally { FPDF_CloseDocument(doc); }
+                    } finally { pin.Free(); }
 
-                VerifySavedPdf(tempPath,maxPageIndex+1);
+                    VerifySavedPdf(tempPath,maxPageIndex+1);
+                    return true;
+                },out ran))throw new InvalidOperationException("PDFium renderer is not available.");
+            } catch {
+                TryDelete(tempPath);
+                throw;
             }
 
             CommitTempFile(tempPath,targetPath,overwriteOriginal);
@@ -401,18 +411,37 @@ namespace BlinkView {
         }
 
         static void SaveDocToFile(IntPtr doc,string tempPath) {
-            using(var fs=new FileStream(tempPath,FileMode.Create,FileAccess.Write,FileShare.None)) {
-                WriteBlockFn cb=(pThis,pData,size)=>{
-                    if(size==0)return 1;
-                    byte[] tmp=new byte[size];
-                    Marshal.Copy(pData,tmp,0,(int)size);
-                    fs.Write(tmp,0,(int)size);
-                    return 1;
-                };
-                var fw=new FPDF_FILEWRITE {Version=1,WriteBlock=cb};
-                int ok=FPDF_SaveAsCopy(doc,ref fw,SaveNoIncremental);
-                GC.KeepAlive(cb);
-                if(ok==0)throw new IOException("PDFium failed to save the PDF.");
+            Exception writeError=null;
+            int ok;
+            try {
+                using(var fs=new FileStream(tempPath,FileMode.Create,FileAccess.Write,FileShare.None)) {
+                    WriteBlockFn cb=(pThis,pData,size)=>{
+                        if(size==0)return 1;
+                        try {
+                            byte[] tmp=new byte[size];
+                            Marshal.Copy(pData,tmp,0,(int)size);
+                            fs.Write(tmp,0,(int)size);
+                            return 1;
+                        } catch(Exception ex) {
+                            writeError=ex;
+                            return 0;
+                        }
+                    };
+                    var fw=new FPDF_FILEWRITE {Version=1,WriteBlock=cb};
+                    ok=FPDF_SaveAsCopy(doc,ref fw,SaveNoIncremental);
+                    GC.KeepAlive(cb);
+                }
+            } catch {
+                TryDelete(tempPath);
+                throw;
+            }
+            if(writeError!=null) {
+                TryDelete(tempPath);
+                throw new IOException("PDFium failed to write the PDF: "+writeError.Message,writeError);
+            }
+            if(ok==0) {
+                TryDelete(tempPath);
+                throw new IOException("PDFium failed to save the PDF.");
             }
         }
 
@@ -441,7 +470,8 @@ namespace BlinkView {
         static void CommitTempFile(string tempPath,string targetPath,bool overwriteOriginal) {
             try {
                 if(overwriteOriginal||File.Exists(targetPath)) {
-                    PdfTraditional.ReleaseNativeDocument();
+                    PdfTraditional.ReleaseNativeDocumentAndWait();
+                    PdfSource.ReleaseOpenDocument(targetPath);
                     if(File.Exists(targetPath))File.Replace(tempPath,targetPath,null,true);
                     else File.Move(tempPath,targetPath);
                     PdfTraditional.ReleaseNativeDocument();

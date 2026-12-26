@@ -911,7 +911,7 @@ namespace BlinkView {
         public bool IsSpeculativeReadingKey(string key) {
             lock(gate)return readingRanks!=null && gridBases==null && ReadingRank(key)>=3;
         }
-        bool MakeReadingRoom(string key,long required,bool foreground) {
+        bool MakeReadingRoom(string key,long required,bool foreground,bool bestEffort=false) {
             int incoming=foreground?-1:ReadingRank(key);
             if(history!=null) {
                 required=YieldHistory(required,incoming);
@@ -921,17 +921,20 @@ namespace BlinkView {
             int worst=incoming;
             long available=0;
             for(var node=order.Last;node!=null;node=node.Previous) {
-                int rank=ReadingRank(node.Value.Key);
+                string nodeKey=node.Value.Key;
+                if(foreground && visibleKeys.Contains(nodeKey) && (pinVisible || LongRasterSource.Active(node.Value.Value)))continue;
+                int rank=ReadingRank(nodeKey);
                 if(rank<=incoming)continue;
                 available+=node.Value.Value.Bytes;
                 if(rank>worst) {victim=node;worst=rank;}
                 if(worst==Int32.MaxValue && victim.Value.Value.Bytes>=required)break;
             }
-            if(available<required)return false;
-            if(victim.Value.Value.Bytes>=required) {Remove(victim);return true;}
+            if(available<required && (!bestEffort || available<=0))return false;
+            if(victim!=null && victim.Value.Value.Bytes>=required) {Remove(victim);return true;}
             // Mixed page sizes can require several victims. Decide admission before removing any.
             // Reverse gives oldest first, and the stable sort preserves that order within a rank.
-            foreach(var entry in order.Reverse().Where(e=>ReadingRank(e.Key)>incoming)
+            foreach(var entry in order.Reverse().Where(e=>ReadingRank(e.Key)>incoming &&
+                (!foreground || !visibleKeys.Contains(e.Key) || (!pinVisible && !LongRasterSource.Active(e.Value))))
                 .OrderByDescending(e=>ReadingRank(e.Key)).ToArray()) {
                 required-=entry.Value.Bytes;
                 Remove(map[entry.Key]);
@@ -1142,7 +1145,9 @@ namespace BlinkView {
                 if(PicturePath.Comparer.Equals(gridFocus,old))gridFocus=next;
                 IndexVariant(old,false);IndexVariant(next,true);
                 map.Remove(old);node.Value.Key=next;map[next]=node;if(protectedKeys.Remove(old)) protectedKeys.Add(next);
-                if(visibleKeys.Remove(old))visibleKeys.Add(next);
+                bool wasVisible=visibleKeys.Remove(old);
+                if(wasVisible)visibleKeys.Add(next);
+                else if(visibleKeys.Contains(next))visibleBytes+=node.Value.Value.Bytes;
             }
         }}
         public void Invalidate(string path) { lock(gate) {
@@ -1191,7 +1196,7 @@ namespace BlinkView {
         } }
         public void Trim(long target) { lock(gate) {
             target=Math.Max(0,target);
-            if(bytes>target && readingRanks!=null)MakeReadingRoom(null,bytes-target,true);
+            if(bytes>target && readingRanks!=null)MakeReadingRoom(null,bytes-target,true,true);
             else {
                 for(var node=order.Last;bytes>target&&node!=null;) {
                     var prior=node.Previous;
@@ -3495,13 +3500,15 @@ namespace BlinkView {
         void StoreCore(LoadRequest job,Picture picture,bool foreground) {
             lock(gate) {
                 bool retained=job.Dispatch!=null;
+                LoadRequest promotedTarget=null;
                 if(retained) {
                     var target=job.Subscriber;
                     if(!ReleaseSingle(job))return;
                     if(target!=null && Current(target)) {
                         target.Stamp=job.Stamp;
                         target.Reduced=job.Reduced;
-                        target.PrefetchedPicture=picture;
+                        if(picture.Direct==null)target.PrefetchedPicture=picture;
+                        else promotedTarget=target;
                         job=target;foreground=true;
                     }
                 }
@@ -3526,6 +3533,7 @@ namespace BlinkView {
                 bool pdfRaster=IsPdfDocumentPreview(job.Path);
                 UpdateOverlayRoom(Math.Min(cache.Budget,cache.Bytes+picture.Bytes));
                 bool stored=cache.Put(key,picture,foreground,job.WarmBytes==0&&(foreground||nearby||job.GridDetail));
+                if(stored && promotedTarget!=null)promotedTarget.PrefetchedPicture=picture;
                 // A mixed catalog can retire the opening ring and requeue the
                 // same photo. Only a successful fit handoff consumes this hint.
                 if(stored && job.Fit!=null && job.Path==coldNext)coldNext=null;
@@ -3721,6 +3729,14 @@ namespace BlinkView {
                             pic=ReadTracked(job);
                         }
                         Store(job,pic,true);
+                        if(pic!=null && pic.Direct!=null && !pic.Direct.Cached && Current(job)) {
+                            job.Fit=null;
+                            using(new ArchiveScope(true,fgToken))
+                            using(new PdfSource.PriorityScope(PdfSource.RenderPriority.Foreground)) {
+                                pic=ReadTracked(job);
+                            }
+                            Store(job,pic,true);
+                        }
                     }
                     if(Current(job)) deliver(job,pic,timer.ElapsedMilliseconds,hit,null);
                 } catch(OperationCanceledException) {
@@ -5877,6 +5893,8 @@ namespace BlinkView {
                 case Key.Add: case Key.OemPlus: if(gridSide==1){longImageScrollActive=false;pendingLongImageAutoScroll=false;longImageEdgeBuffer.Reset();surface.Scale(1.2,new Point(surface.ActualWidth/2,surface.ActualHeight/2));} else GridZoomStep(1.2); break;
                 case Key.Subtract: case Key.OemMinus: if(gridSide==1){longImageScrollActive=false;pendingLongImageAutoScroll=false;longImageEdgeBuffer.Reset();surface.Scale(1/1.2,new Point(surface.ActualWidth/2,surface.ActualHeight/2));} else GridZoomStep(1/1.2); break;
                 case Key.K: if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat) CycleCanvasBackground(); else handled=false; break;
+                case Key.U: if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat) TogglePhotoClipping(); else handled=false; break;
+                case Key.G: if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat) TogglePhotoPeaking(); else handled=false; break;
                 case Key.F1: if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat) Help(); else handled=false; break;
                 default: handled=false; break;
             }

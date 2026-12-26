@@ -70,7 +70,7 @@ GUIDES = {
                 ),
                 (
                     "If the preview stays on screen",
-                    "<p>BlinkView includes <strong>FlashRaw</strong> GPU/AVX2 acceleration (Vulkan/DX12 across NVIDIA, AMD and Intel) with automatic <strong>LibRaw</strong> fallback, and uses FlashRaw HalfSize previews when a RAW file lacks a large embedded JPEG. If a fallback LibRaw path needs Microsoft Visual C++ x64, BlinkView offers a download.</p>",
+                    "<p>BlinkView includes <strong>FlashRaw</strong> GPU/AVX2 acceleration (Vulkan/DX12 across NVIDIA, AMD and Intel) with automatic <strong>LibRaw</strong> fallback, and uses FlashRaw HalfSize previews when a RAW file lacks a large embedded JPEG. Press <kbd>I</kbd> to view shooting settings and enable automatic background RAW sensor histograms. If a fallback LibRaw path needs Microsoft Visual C++ x64, BlinkView offers a download.</p>",
                 ),
             ],
         ),
@@ -94,7 +94,7 @@ GUIDES = {
                 ),
                 (
                     "如果一直停在相機預覽",
-                    "<p>閃視內建 <strong>FlashRaw</strong> 全顯卡 GPU／AVX2 加速（NVIDIA／AMD／Intel 免 CUDA）並保留 <strong>LibRaw</strong> 自動回退；遇到沒有大尺寸內嵌預覽的 RAW 也會自動以 HalfSize 補位。若備援 LibRaw 路徑缺少 Microsoft Visual C++ x64 執行階段，閃視會提供下載指引。</p>",
+                    "<p>閃視內建 <strong>FlashRaw</strong> 全顯卡 GPU／AVX2 加速（NVIDIA／AMD／Intel 免 CUDA）並保留 <strong>LibRaw</strong> 自動回退；遇到沒有大尺寸內嵌預覽的 RAW 也會自動以 HalfSize 補位。按 <kbd>I</kbd> 可查看拍攝參數並開啟「自動背景讀取 RAW 直方圖」。若備援 LibRaw 路徑缺少 Microsoft Visual C++ x64 執行階段，閃視會提供下載指引。</p>",
                 ),
             ],
         ),
@@ -115,12 +115,12 @@ GUIDES = {
                     "<p>If the two halves of a drawing appear on different spreads, press <kbd>Ctrl+←</kbd> or <kbd>Ctrl+→</kbd> in the two-page view. If the artist’s whole spread is already one wide image, turn on <strong>Auto-Solo Wide Pages</strong> in the same menu.</p>",
                 ),
                 (
-                    "Follow a long strip",
-                    "<p>From single-page view, press <kbd>Ctrl+W</kbd> for continuous scrolling and <kbd>A</kbd> to fit the width. Scroll with the wheel or move about one screen with <kbd>Page Down</kbd>. Press <kbd>Ctrl+W</kbd> again to return to the page at the center of the screen, keeping your width and position.</p>",
+                    "Follow a long strip & sharpen manga text",
+                    "<p>From single-page view, press <kbd>Ctrl+W</kbd> for continuous scrolling and <kbd>A</kbd> to fit the width. Scroll with the wheel or move about one screen with <kbd>Page Down</kbd>. For blurry low-res comic bubbles, try <strong>View options → Comic Text Clarity → Line Rebuild (Ultra Clear)</strong> for zero-typo GPU stroke reconstruction.</p>",
                 ),
                 (
-                    "Find a line in a PDF",
-                    "<p>Press <kbd>Ctrl+F</kbd> and enter the original wording, even after switching between Simplified and Traditional Chinese. Press <kbd>F3</kbd> for the next matching page. Search requires a text layer. BlinkView has no built-in OCR for image-only scans.</p>",
+                    "Search, translate and annotate PDFs",
+                    "<p>Press <kbd>Ctrl+F</kbd> to search the original text (even after Simplified-to-Traditional conversion), <kbd>J</kbd> to jump to bookmarks, or <kbd>I</kbd> for keyless Google Translate Web. Customize reading colors (including iPhone Dark or custom RGB palettes) under <strong>View options</strong>, or annotate, redact, sign, extract pages and save unlocked copies directly.</p>",
                 ),
             ],
         ),
@@ -139,12 +139,12 @@ GUIDES = {
                     "<p>大圖接不起來，在雙頁畫面按 <kbd>Ctrl+←</kbd> 或 <kbd>Ctrl+→</kbd> 微調一頁。跨頁已合成一張橫圖時，在同一個選單開啟「橫圖自動獨佔整屏」。</p>",
                 ),
                 (
-                    "長條漫畫一路往下讀",
-                    "<p>單張時按 <kbd>Ctrl+W</kbd> 開啟連續捲動，按 <kbd>A</kbd> 讓頁寬貼齊視窗。用滾輪慢慢看，或按 <kbd>Page Down</kbd> 往下捲約一個畫面。再按 <kbd>Ctrl+W</kbd> 回到中央那一頁，保留寬度和閱讀位置。</p>",
+                    "長條漫畫一路往下讀＋漫畫文字超清",
+                    "<p>單張時按 <kbd>Ctrl+W</kbd> 開啟連續捲動，按 <kbd>A</kbd> 讓頁寬貼齊視窗。用滾輪慢慢看，或按 <kbd>Page Down</kbd> 往下捲約一個畫面。遇到低解析度模糊對話框，可在「顯示選項 → 漫畫文字增清」開啟 <strong>線條重建（超清）</strong>，用 GPU 即時重建清晰筆畫且零錯字風險。</p>",
                 ),
                 (
-                    "在 PDF 裡找一句話",
-                    "<p>按 <kbd>Ctrl+F</kbd> 搜尋。即使把簡體字轉成繁體顯示，還是要輸入原文。按 <kbd>F3</kbd> 跳到下一個符合的頁面。PDF 要有文字層才能搜尋，閃視沒有內建 OCR 來辨識掃描圖。</p>",
+                    "PDF 搜尋、自訂配色、翻譯與標註",
+                    "<p>按 <kbd>Ctrl+F</kbd> 搜尋原文（簡轉繁後照樣搜得到），按 <kbd>J</kbd> 跳書籤目錄，按 <kbd>I</kbd> 一鍵免金鑰網頁翻譯。「顯示選項」內建 iPhone 黑底與自訂 RGB 配色儲存，也能直接在 PDF 塗鴉、加字、遮蔽、簽名、擷取頁數與另存無密碼副本。</p>",
                 ),
             ],
         ),

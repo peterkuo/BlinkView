@@ -107,7 +107,7 @@ namespace BlinkView {
                     foreach(var pair in VolumeOrder(volumes,cbc?manifest:null)) {
                         ArchiveScope.Token.ThrowIfCancellationRequested();
                         var entry=volumes[pair.Key];
-                        if(entry.IsEncrypted||entry.Size<=0){index.Partial=true;continue;}
+                        if(entry.IsEncrypted||entry.Size<=0||entry.Size>MaxTemporaryBytes){index.Partial=true;continue;}
                         string basis=SanitizeDiskFileName(String.IsNullOrWhiteSpace(pair.Value)?pair.Key:pair.Value);
                         if(basis.Length>120)basis=basis.Substring(0,120);
                         string folder=basis;

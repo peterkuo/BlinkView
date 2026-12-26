@@ -1797,5 +1797,13 @@
   "自動背景讀取 RAW 直方圖": "RAW-Histogramm automatisch im Hintergrund laden",
   "上次簽名": "Letzte Signatur",
   "僅支援 .exe 外部程式。": "Es werden nur externe .exe-Programme unterstützt.",
-  "線條重建（超清）": "Linienrekonstruktion (Superklarheit)"
+  "線條重建（超清）": "Linienrekonstruktion (Superklarheit)",
+  "過曝／欠曝警告": "Lichter-/Tiefen-Warnung",
+  "對焦峰值": "Fokus-Peaking",
+  "過曝／欠曝警告：開（紅＝過曝、藍＝欠曝）": "Clipping-Warnung: EIN (Rot = Über, Blau = Unter)",
+  "過曝／欠曝警告：關": "Clipping-Warnung: AUS",
+  "對焦峰值：開": "Fokus-Peaking: EIN",
+  "對焦峰值：關": "Fokus-Peaking: AUS",
+  "切換過曝／欠曝警告（紅＝過曝、藍＝欠曝）": "Lichter-(Rot) und Tiefen-Warnung (Blau) umschalten",
+  "切換對焦峰值（螢光綠標記銳利合焦邊緣，單張與多圖皆支援）": "Fokus-Peaking umschalten (markiert scharfe Kanten grün, Einzel- und Rasteransicht)"
 }

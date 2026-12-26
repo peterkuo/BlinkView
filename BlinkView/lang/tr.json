@@ -1797,5 +1797,13 @@
   "自動背景讀取 RAW 直方圖": "RAW histogramını arka planda otomatik yükle",
   "上次簽名": "Son imza",
   "僅支援 .exe 外部程式。": "Yalnızca .exe harici programları desteklenir.",
-  "線條重建（超清）": "Çizgi yeniden oluşturma (süper netlik)"
+  "線條重建（超清）": "Çizgi yeniden oluşturma (süper netlik)",
+  "過曝／欠曝警告": "Aşırı/Yetersiz Pozlama Uyarısı",
+  "對焦峰值": "Odak Zirvesi (Focus Peaking)",
+  "過曝／欠曝警告：開（紅＝過曝、藍＝欠曝）": "Pozlama uyarısı: AÇIK (Kırmızı = Aşırı, Mavi = Düşük)",
+  "過曝／欠曝警告：關": "Pozlama uyarısı: KAPALI",
+  "對焦峰值：開": "Odak Zirvesi: AÇIK",
+  "對焦峰值：關": "Odak Zirvesi: KAPALI",
+  "切換過曝／欠曝警告（紅＝過曝、藍＝欠曝）": "Aşırı (kırmızı) / yetersiz (mavi) pozlama uyarısını aç/kapat",
+  "切換對焦峰值（螢光綠標記銳利合焦邊緣，單張與多圖皆支援）": "Odak Zirvesini aç/kapat (keskin kenarları yeşil vurgular, tekli ve ızgara görünümde çalışır)"
 }

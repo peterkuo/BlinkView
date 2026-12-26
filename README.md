@@ -59,8 +59,8 @@ Click a preview to play. Each demo runs under 30 seconds at real speed, with Eng
 - **Stop retyping passwords.** Under **Preferences → Formats & Sources → File Password Manager**, you can let BlinkView try your saved list for both archives and PDFs.
   - **Don't save passwords for private or confidential files.** Leave both boxes unchecked when unlocking a file to use the password only for this session. Windows encrypts saved passwords for your account, but other programs running under that account may still be able to read them.
   - Passwords are hidden each time you open the manager. Importing a TXT file leaves the original passwords in plain text. Keep that file secure or delete it yourself.
-- **Pick up halfway down a long comic page.** Continuous reading remembers your spot. Switch views with `Ctrl+W` without losing your width or position. Press `J` to jump to a page or a mapped EPUB chapter.
-- **Search the original PDF text.** Even if you’ve switched from Simplified to Traditional Chinese, `Ctrl+F` finds the original wording. Copy selected text or right-click to send it to Google Translate. Change colors, fonts or text conversion under **View options**. Translation puts the selection in a browser URL. Avoid sending private text.
+- **Pick up halfway down a long comic page.** Continuous reading remembers your spot. Switch views with `Ctrl+W` without losing your width or position. Press `J` to jump to a page, a PDF bookmark, or a mapped EPUB chapter. Under **View options → Comic Text Clarity**, turn on GPU **Line Rebuild (Ultra Clear)** to sharpen low-res manga bubbles without OCR typos.
+- **Work with PDFs without switching apps.** Even after switching Simplified to Traditional Chinese, `Ctrl+F` searches the original text. Copy selected text or full-document text, send a page to Google Translate Web (no API key needed), pick or save custom RGB reading themes (including iPhone Dark), or annotate, redact, sign, extract pages and save unlocked copies directly. Translation opens the text in a browser URL—avoid sending private text.
 
 <details>
 <summary>Book formats, color management and what happens to your RAM</summary>
@@ -89,14 +89,14 @@ BlinkView is free and I don’t take donations. If you like it, tell a friend, l
 
 Requires Windows x64 and .NET Framework 4.8. This beta is unsigned. Check the [download source and SHA-256][release] and try file operations on copies first.
 
-Portable includes NVIDIA acceleration for supported JPEG and RAW files. CPU decoding is available too.
+Portable includes **FlashRaw** GPU/AVX2 RAW acceleration (NVIDIA, AMD & Intel), NVIDIA nvJPEG acceleration, and built-in BSD **libwebp** (static & animated WebP) and **libavif + dav1d** (8/10/12-bit AVIF) decoders out of the box.
 
 <details>
 <summary>iPhone photos, Chinese text conversion or RAW development? Check optional components.</summary>
 
 For licensing and redistribution reasons, the GitHub ZIP omits FFmpeg and the Visual C++ installer.
 
-- Some HEIC and AVIF files need extra codecs. WebP requires a Windows WebP decoder or FFmpeg. Browse a lot of iPhone photos? See the FFmpeg notes in Preferences.
+- WebP and AVIF work out of the box with built-in BSD decoders; JPEG XL works via Windows 11 WIC or optional FFmpeg. Some HEIC files require Microsoft Store HEIF/HEVC extensions or FFmpeg (see Preferences for FFmpeg notes).
 - OpenCC Chinese conversion and some RAW decoders need Visual C++ x64. If BlinkView confirms it’s missing, it keeps the original text or preview and offers [Microsoft’s download](https://aka.ms/vc14/vc_redist.x64.exe). Restart BlinkView after installing.
 - Manage the [six included plug-ins](BlinkView/PLUGINS.md) under **Preferences → Plug-ins**. Scanned pages have no built-in OCR.
 

@@ -1840,6 +1840,31 @@ static class Review64Checks {
                 Check(reloadedAfterDel.Length==1 && reloadedAfterDel[0].Name=="直圖篩選","刪除後重載確認已移除");
             }
 
+            // Round 3 audit regression checks (v0.99.1467)
+            {
+                string r3Pdf=Path.Combine(tmpDir,"r3_overwrite.pdf");
+                File.WriteAllBytes(r3Pdf,BuildSyntheticVectorTextPdf());
+                PdfSource.ReleaseOpenDocument(r3Pdf);
+                PdfTraditional.ReleaseNativeDocumentAndWait();
+                if(PdfAnnotator.IsAvailable) {
+                    bool enc,ro;
+                    Check(!PdfAnnotator.IsProtectedOrReadOnly(r3Pdf,out enc,out ro)&&!enc&&!ro,
+                        "1467 PdfAnnotator uses shared PdfTraditional native gate cleanly");
+                    var bms=PdfAnnotator.ReadBookmarks(r3Pdf);
+                    Check(bms!=null&&bms.Length==0,"1467 PdfAnnotator.ReadBookmarks returns cleanly via shared gate");
+                    // Overwrite-original test after PdfTraditional opens the document
+                    int pc=PdfTraditional.TryGetPageCount(r3Pdf,System.Threading.CancellationToken.None);
+                    Check(pc==1,"1467 PdfTraditional opened synthetic PDF before overwrite");
+                    var stroke=new PdfInkStroke { WidthPt=3.0, Color=System.Windows.Media.Colors.Red };
+                    stroke.Points.Add(new System.Windows.Point(0.1,0.1));
+                    stroke.Points.Add(new System.Windows.Point(0.5,0.5));
+                    var strokes=new List<PdfInkStroke> { stroke };
+                    PdfAnnotator.SaveAnnotated(r3Pdf,0,strokes,null,r3Pdf,true);
+                    int pcAfter=PdfTraditional.TryGetPageCount(r3Pdf,System.Threading.CancellationToken.None);
+                    Check(pcAfter==1,"1467 PdfAnnotator overwrite-original succeeds cleanly after ReleaseNativeDocumentAndWait");
+                }
+            }
+
             CatalogChecks.Run();
             Check(true,"Sorted folder scan publishes bounded batches and observes cancellation");
             Console.WriteLine("Review64Checks PASS ("+passed+" checks)");

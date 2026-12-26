@@ -35,11 +35,12 @@ public static class CompileComicShader {
 }
 '@
 $path=Join-Path $root 'ComicClarityShader.cs'
-$text="// Generated from ComicClarity.hlsl, ComicDetail.hlsl and ComicRebuild.hlsl by tools/ImageBooks/CompileClarity.ps1.`r`nnamespace BlinkView {`r`n    static class ComicClarityShader {`r`n"
+$text="// Generated from ComicClarity.hlsl, ComicDetail.hlsl, ComicRebuild.hlsl and PhotoInspect.hlsl by tools/ImageBooks/CompileClarity.ps1.`r`nnamespace BlinkView {`r`n    static class ComicClarityShader {`r`n"
 $entries=@(
     @{File='ComicClarity.hlsl';Profile='ps_2_0';Field='Code'},
     @{File='ComicDetail.hlsl';Profile='ps_3_0';Field='DetailCode'},
-    @{File='ComicRebuild.hlsl';Profile='ps_3_0';Field='RebuildCode'}
+    @{File='ComicRebuild.hlsl';Profile='ps_3_0';Field='RebuildCode'},
+    @{File='PhotoInspect.hlsl';Profile='ps_2_0';Field='InspectCode'}
 )
 foreach($entry in $entries) {
     $source=$entry.File

@@ -1797,5 +1797,13 @@
   "自動背景讀取 RAW 直方圖": "Carregar histograma RAW em segundo plano",
   "上次簽名": "Última assinatura",
   "僅支援 .exe 外部程式。": "Apenas programas externos .exe são suportados.",
-  "線條重建（超清）": "Reconstrução de linhas (super nitidez)"
+  "線條重建（超清）": "Reconstrução de linhas (super nitidez)",
+  "過曝／欠曝警告": "Aviso de recorte de realces/sombras",
+  "對焦峰值": "Pico de foco (Focus Peaking)",
+  "過曝／欠曝警告：開（紅＝過曝、藍＝欠曝）": "Aviso de recorte: LIGADO (Vermelho = Claro, Azul = Escuro)",
+  "過曝／欠曝警告：關": "Aviso de recorte: DESLIGADO",
+  "對焦峰值：開": "Focus Peaking: LIGADO",
+  "對焦峰值：關": "Focus Peaking: DESLIGADO",
+  "切換過曝／欠曝警告（紅＝過曝、藍＝欠曝）": "Alternar aviso de realces (vermelho) e sombras (azul)",
+  "切換對焦峰值（螢光綠標記銳利合焦邊緣，單張與多圖皆支援）": "Alternar Focus Peaking (destaca bordas nítidas em verde, modo único e grade)"
 }

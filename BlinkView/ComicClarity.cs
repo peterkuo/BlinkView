@@ -99,6 +99,50 @@ namespace BlinkView {
         }
     }
 
+    sealed class PhotoInspectEffect : ShaderEffect {
+        static readonly DependencyProperty InputProperty=RegisterPixelShaderSamplerProperty(
+            "Input",typeof(PhotoInspectEffect),0,SamplingMode.NearestNeighbor);
+        static readonly DependencyProperty FlagsProperty=DependencyProperty.Register(
+            "Flags",typeof(Point3D),typeof(PhotoInspectEffect),
+            new UIPropertyMetadata(new Point3D(0,0,0),PixelShaderConstantCallback(1)));
+        public Brush Input { get {return (Brush)GetValue(InputProperty);} set {SetValue(InputProperty,value);} }
+        public Point3D Flags { get {return (Point3D)GetValue(FlagsProperty);} set {SetValue(FlagsProperty,value);} }
+
+        PhotoInspectEffect(PixelShader pixel,bool clipping,bool peaking) {
+            PixelShader=pixel;
+            DdxUvDdyUvRegisterIndex=0;
+            Flags=new Point3D(clipping?1:0,peaking?1:0,0);
+            UpdateShaderValue(InputProperty);
+            UpdateShaderValue(FlagsProperty);
+            Freeze();
+        }
+        [ThreadStatic] static PixelShader inspectPixel;
+        [ThreadStatic] static bool inspectUnavailable;
+        [ThreadStatic] static PhotoInspectEffect[] cache;
+
+        internal static PhotoInspectEffect For(bool clipping,bool peaking) {
+            if((!clipping&&!peaking)||inspectUnavailable)return null;
+            int idx=(clipping?1:0)|(peaking?2:0);
+            if(cache==null)cache=new PhotoInspectEffect[4];
+            if(cache[idx]!=null)return cache[idx];
+            try {
+                if(inspectPixel==null) {
+                    var s=new PixelShader();
+                    using(var input=new MemoryStream(Convert.FromBase64String(ComicClarityShader.InspectCode)))
+                        s.SetStreamSource(input);
+                    s.Freeze();
+                    inspectPixel=s;
+                }
+                cache[idx]=new PhotoInspectEffect(inspectPixel,clipping,peaking);
+                return cache[idx];
+            } catch(Exception ex) {
+                AppLog.Write("PhotoInspect",ex.GetType().Name);
+                inspectUnavailable=true;
+                return null;
+            }
+        }
+    }
+
     // One viewport-sized layer for eligible page pixels. Adjacent raster
     // slices share the same sampler, so the filter has no tile boundaries.
     // Normal pictures, text pages and controls stay on their normal paths.
@@ -112,13 +156,20 @@ namespace BlinkView {
             if(index!=0)throw new ArgumentOutOfRangeException("index");
             return raster;
         }
-        internal DrawingContext PageLayer(DrawingContext normal,ComicClarityEffect effect) {
+        internal DrawingContext PageLayer(DrawingContext normal,ShaderEffect effect) {
             if(effect==null)return normal;
             if(layer!=null)return layer;
             if(raster.Effect!=effect)raster.Effect=effect;
             layer=raster.RenderOpen();
             layer.PushClip(new RectangleGeometry(new Rect(RenderSize)));
             return layer;
+        }
+        internal void ClearLayer() {
+            if(ClarityActive) {
+                raster.Effect=null;
+                raster.RenderOpen().Close();
+                ClarityActive=false;
+            }
         }
         protected sealed override void OnRender(DrawingContext dc) {
             try {PaintSurface(dc);}
@@ -139,10 +190,24 @@ namespace BlinkView {
     }
 
     sealed partial class ImageSurface {
-        internal Func<Picture,double,ComicClarityEffect> ComicMode;
+        internal Func<Picture,double,ShaderEffect> ComicMode;
     }
 
     sealed partial class Viewer {
+        bool photoClipping,photoPeaking;
+        readonly System.Windows.Controls.MenuItem photoClippingOption=new System.Windows.Controls.MenuItem {IsCheckable=true};
+        readonly System.Windows.Controls.MenuItem photoPeakingOption=new System.Windows.Controls.MenuItem {IsCheckable=true};
+
+        void TogglePhotoClipping() {
+            photoClipping=!photoClipping;
+            RefreshComicClarity();
+            Notice(I18n.T(photoClipping?"過曝／欠曝警告：開（紅＝過曝、藍＝欠曝）":"過曝／欠曝警告：關"));
+        }
+        void TogglePhotoPeaking() {
+            photoPeaking=!photoPeaking;
+            RefreshComicClarity();
+            Notice(I18n.T(photoPeaking?"對焦峰值：開":"對焦峰值：關"));
+        }
         static bool ComicPageAllowed(Picture p) {
             return p!=null&&(!p.IsPdf||p.PdfNativeImagePage&&!p.PdfHasVisibleText);
         }
@@ -164,7 +229,11 @@ namespace BlinkView {
         void OnDetailUnavailable() {
             if(settings.ComicClarityStyle!=0)Dispatcher.BeginInvoke(new Action(RefreshComicClarity));
         }
-        ComicClarityEffect ClarityMode(Picture p,double scale) {
+        ShaderEffect ClarityMode(Picture p,double scale) {
+            if((photoClipping||photoPeaking)&&p!=null&&!p.IsPdf) {
+                var inspect=PhotoInspectEffect.For(photoClipping,photoPeaking);
+                if(inspect!=null)return inspect;
+            }
             int mode=settings.ComicTextClarity;
             if(mode==2||!ComicPageAllowed(p)||mode==0&&!(p.IsPdf||p.BookImage))return null;
             int style=settings.ComicClarityStyle;

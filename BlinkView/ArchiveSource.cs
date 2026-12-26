@@ -945,9 +945,14 @@ namespace BlinkView {
    Directory.CreateDirectory(subDir);
    if(String.IsNullOrWhiteSpace(leaf))leaf="file"+ext;
    string dest=Path.Combine(subDir,leaf);
-   using(var scope=new ArchiveScope(true,token))
-    ExtractOther(primary,entryName,dest,null,token);
-   return dest;
+   try {
+    using(var scope=new ArchiveScope(true,token))
+     ExtractOther(primary,entryName,dest,null,token);
+    return dest;
+   } catch {
+    try {Directory.Delete(subDir,true);} catch {}
+    throw;
+   }
   }
   public static void ExtractOtherToFile(string archivePath,string entryName,string destPath,FileStamp confirmed,CancellationToken token) {
    string primary=NormalizeArchivePath(archivePath);

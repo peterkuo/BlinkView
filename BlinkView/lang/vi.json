@@ -1797,5 +1797,13 @@
   "自動背景讀取 RAW 直方圖": "Tự động đọc biểu đồ RAW ở nền",
   "上次簽名": "Chữ ký gần nhất",
   "僅支援 .exe 外部程式。": "Chỉ hỗ trợ chương trình ngoài .exe.",
-  "線條重建（超清）": "Tái tạo nét chữ (siêu sắc nét)"
+  "線條重建（超清）": "Tái tạo nét chữ (siêu sắc nét)",
+  "過曝／欠曝警告": "Cảnh báo cháy sáng / mất chi tiết tối",
+  "對焦峰值": "Hỗ trợ lấy nét (Focus Peaking)",
+  "過曝／欠曝警告：開（紅＝過曝、藍＝欠曝）": "Cảnh báo cháy sáng/tối: BẬT (Đỏ = Cháy sáng, Xanh = Tối)",
+  "過曝／欠曝警告：關": "Cảnh báo cháy sáng/tối: TẮT",
+  "對焦峰值：開": "Focus Peaking: BẬT",
+  "對焦峰值：關": "Focus Peaking: TẮT",
+  "切換過曝／欠曝警告（紅＝過曝、藍＝欠曝）": "Bật/tắt cảnh báo cháy sáng (đỏ) và mất chi tiết tối (xanh)",
+  "切換對焦峰值（螢光綠標記銳利合焦邊緣，單張與多圖皆支援）": "Bật/tắt Focus Peaking (đánh dấu viền nét màu xanh lá, hỗ trợ cả xem đơn và lưới)"
 }

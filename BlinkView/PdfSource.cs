@@ -164,6 +164,7 @@ namespace BlinkView {
   sealed class OpenDocHandle : IDisposable {
    public int Pins;
    public string Key;
+   public string Path;
    public object WinRtDoc;
    public object WinRtStream;
    public readonly object RenderGate=new object();
@@ -3239,11 +3240,32 @@ namespace BlinkView {
       oldest.Value.Dispose();
       openDocs.Remove(oldest.Key);
      }
-     var handle=new OpenDocHandle { Key=docKey, WinRtDoc=opened.Item1, WinRtStream=opened.Item2, Used=++ticks, Pins=1 };
+     var handle=new OpenDocHandle { Key=docKey, Path=fullPath, WinRtDoc=opened.Item1, WinRtStream=opened.Item2, Used=++ticks, Pins=1 };
      openDocs[docKey]=handle;
      return handle;
     }
    });
+  }
+
+  internal static void ReleaseOpenDocument(string fullPath) {
+   if(String.IsNullOrEmpty(fullPath))return;
+   string target;
+   try { target=Path.GetFullPath(fullPath); } catch { target=fullPath; }
+   List<OpenDocHandle> victims=null;
+   lock(gate) {
+    foreach(var kv in openDocs.ToArray()) {
+     if(kv.Value.Pins!=0)continue;
+     if(String.Equals(kv.Value.Path,target,StringComparison.OrdinalIgnoreCase) ||
+        String.Equals(kv.Value.Path,fullPath,StringComparison.OrdinalIgnoreCase)) {
+      if(victims==null)victims=new List<OpenDocHandle>();
+      victims.Add(kv.Value);
+      openDocs.Remove(kv.Key);
+     }
+    }
+   }
+   if(victims!=null) {
+    foreach(var h in victims)h.Dispose();
+   }
   }
 
   static void ReleaseOpenDoc(OpenDocHandle handle) {

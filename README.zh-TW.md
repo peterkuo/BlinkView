@@ -59,8 +59,8 @@
 - **常用密碼不用一直打。** 在「偏好設定 → 圖片格式與來源 → 檔案密碼管理」開啟自動嘗試，壓縮檔和 PDF 可共用常用密碼。
   - **私人或機密檔案請勿儲存密碼。** 解鎖時兩項都不勾選，輸入的密碼就只供本次程式使用。已存密碼由目前 Windows 帳戶加密保護，但同一帳戶下的其他程式仍可能讀取。
   - 每次開啟管理視窗都會遮住密碼。從 TXT 匯入後，原檔仍含明文密碼，請妥善保管或自行刪除。
-- **漫畫看到一半，下次接著看。** 連續捲動能記住長圖看到哪一段。按 `Ctrl+W` 切換單張與連續捲動，保留寬度和位置。`J` 跳頁，支援的 EPUB 還能跳章節。
-- **PDF 換了簡繁，照樣能搜原文。** 文字型 PDF 按 `Ctrl+F` 搜尋，選字後可複製或右鍵送到 Google 翻譯。「顯示選項」可換配色、字體和文字轉換方式。翻譯會把選取的文字放進瀏覽器網址，請避免送出私密內容。
+- **漫畫看到一半，下次接著看。** 連續捲動能記住長圖看到哪一段。按 `Ctrl+W` 切換單張與連續捲動，保留寬度和位置。`J` 可跳頁、跳 PDF 書籤目錄或 EPUB 章節。「顯示選項 → 漫畫文字增清」提供 GPU **線條重建（超清）**，低解析度漫畫也能零錯字銳化氣泡字。
+- **PDF 閱讀與輕量處理一次完成。** 簡轉繁後仍能 `Ctrl+F` 搜原文；支援全文複製、免金鑰 Google 網頁翻譯、自訂 RGB 配色並命名儲存（含 iPhone 黑底閱讀），也能直接在 PDF 塗鴉、加字、遮蔽、簽名、擷取頁數與另存無密碼副本。翻譯會將文字帶入瀏覽器網址，請避免送出私密內容。
 
 <details>
 <summary>還能開哪些書？顯示卡和記憶體怎麼用？</summary>
@@ -89,14 +89,14 @@
 
 需要 Windows x64 和 .NET Framework 4.8。測試版未簽章，請先核對[下載來源與 SHA-256][release]。初次試用檔案操作請用副本。
 
-內附 NVIDIA 加速元件，支援部分 JPEG 和 RAW。其他電腦也能用 CPU 解碼。
+內附 **FlashRaw** 全顯卡 GPU／AVX2 RAW 加速（NVIDIA／AMD／Intel 免 CUDA）、NVIDIA nvJPEG 硬解，以及原生 BSD **libwebp**（靜態與動畫 WebP）與 **libavif + dav1d**（8/10/12-bit AVIF）開箱即用。
 
 <details>
 <summary>常看 iPhone 照片、用簡繁轉換或 RAW 顯影？看看要不要補裝元件</summary>
 
 考量授權與再散布，GitHub 版未附 FFmpeg 和 Visual C++ 安裝程式。
 
-- 部分 HEIC、AVIF 需要額外解碼器，WebP 需要 Windows WebP 解碼器或 FFmpeg。常看 iPhone 照片，建議參考偏好設定裡的 FFmpeg 說明。
+- WebP 與 AVIF 皆已內建原生 BSD 解碼器開箱即用；JPEG XL 透過 Windows 11 WIC 或選用 FFmpeg 支援。部分 HEIC 需要 Microsoft Store 的 HEIF／HEVC 擴充或 FFmpeg（詳見偏好設定說明）。
 - OpenCC 簡繁轉換與部分 RAW 顯影需要 Visual C++ x64。確認缺件時會保留原文或預覽，並提供[微軟官方下載](https://aka.ms/vc14/vc_redist.x64.exe)。安裝後請重開閃視。
 - 在「偏好設定 → 外掛」管理[六個內附外掛](BlinkView/PLUGINS.md)。掃描頁沒有內建 OCR。
 
