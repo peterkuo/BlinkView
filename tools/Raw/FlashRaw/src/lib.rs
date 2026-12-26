@@ -2,7 +2,7 @@ use flashraw::{Backend, DecodeOptions, Demosaic, FlashRaw, OutputFormat};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 
-const BV_FLASHRAW_ABI: i32 = 1457;
+const BV_FLASHRAW_ABI: i32 = 1463;
 
 #[no_mangle]
 pub extern "C" fn bv_flashraw_abi() -> i32 {
@@ -17,7 +17,7 @@ pub extern "C" fn bv_flashraw_has_gpu() -> i32 {
     }
 }
 
-/// Decodes a RAW file to orientation-applied sRGB RGB24 bytes.
+/// Decodes a RAW file to orientation-applied sRGB RGB24 bytes (full or half size).
 /// Returns 0 on success, non-zero error code on failure.
 /// Caller must free `*out_rgb` with `bv_flashraw_free(*out_rgb, *out_len)`.
 #[no_mangle]
@@ -26,6 +26,35 @@ pub unsafe extern "C" fn bv_flashraw_decode(
     path_len: i32,
     use_gpu: i32,
     half_size: i32,
+    out_w: *mut i32,
+    out_h: *mut i32,
+    out_rgb: *mut *mut u8,
+    out_len: *mut u64,
+    out_used_gpu: *mut i32,
+) -> i32 {
+    bv_flashraw_decode_sized(
+        path_utf8,
+        path_len,
+        use_gpu,
+        half_size,
+        0,
+        out_w,
+        out_h,
+        out_rgb,
+        out_len,
+        out_used_gpu,
+    )
+}
+
+/// Decodes a RAW file to orientation-applied sRGB RGB24 bytes, optionally downscaling
+/// in a single pass so max(width, height) <= max_edge when max_edge > 0.
+#[no_mangle]
+pub unsafe extern "C" fn bv_flashraw_decode_sized(
+    path_utf8: *const u8,
+    path_len: i32,
+    use_gpu: i32,
+    half_size: i32,
+    max_edge: i32,
     out_w: *mut i32,
     out_h: *mut i32,
     out_rgb: *mut *mut u8,
@@ -85,17 +114,55 @@ pub unsafe extern "C" fn bv_flashraw_decode(
             return Err(-8);
         }
 
-        // Pack RGBA8 -> RGB24 for BlinkView's existing ReceivePixels pipe
-        let mut rgb = Vec::with_capacity(pixel_count * 3);
-        let dst = rgb.spare_capacity_mut();
-        for i in 0..pixel_count {
-            let s = i * 4;
-            let d = i * 3;
-            dst[d].write(rgba[s]);
-            dst[d + 1].write(rgba[s + 1]);
-            dst[d + 2].write(rgba[s + 2]);
-        }
-        unsafe { rgb.set_len(pixel_count * 3) };
+        // Pack RGBA8 -> RGB24 (with single-pass area box downscale when max_edge > 0)
+        let (final_w, final_h, rgb) = if max_edge > 0 && w.max(h) > max_edge {
+            let sw = w as usize;
+            let sh = h as usize;
+            let long_side = sw.max(sh);
+            let dw = ((sw as u64 * max_edge as u64 + (long_side as u64 / 2)) / long_side as u64).max(1) as usize;
+            let dh = ((sh as u64 * max_edge as u64 + (long_side as u64 / 2)) / long_side as u64).max(1) as usize;
+            let mut out = vec![0u8; dw * dh * 3];
+            for y in 0..dh {
+                let sy0 = (y * sh) / dh;
+                let sy1 = (((y + 1) * sh) / dh).max(sy0 + 1).min(sh);
+                for x in 0..dw {
+                    let sx0 = (x * sw) / dw;
+                    let sx1 = (((x + 1) * sw) / dw).max(sx0 + 1).min(sw);
+                    let mut r_sum: u32 = 0;
+                    let mut g_sum: u32 = 0;
+                    let mut b_sum: u32 = 0;
+                    let mut cnt: u32 = 0;
+                    for sy in sy0..sy1 {
+                        let row_off = sy * sw * 4;
+                        for sx in sx0..sx1 {
+                            let s = row_off + sx * 4;
+                            r_sum += rgba[s] as u32;
+                            g_sum += rgba[s + 1] as u32;
+                            b_sum += rgba[s + 2] as u32;
+                            cnt += 1;
+                        }
+                    }
+                    let d = (y * dw + x) * 3;
+                    let half = cnt >> 1;
+                    out[d] = ((r_sum + half) / cnt) as u8;
+                    out[d + 1] = ((g_sum + half) / cnt) as u8;
+                    out[d + 2] = ((b_sum + half) / cnt) as u8;
+                }
+            }
+            (dw as i32, dh as i32, out)
+        } else {
+            let mut rgb = Vec::with_capacity(pixel_count * 3);
+            let dst = rgb.spare_capacity_mut();
+            for i in 0..pixel_count {
+                let s = i * 4;
+                let d = i * 3;
+                dst[d].write(rgba[s]);
+                dst[d + 1].write(rgba[s + 1]);
+                dst[d + 2].write(rgba[s + 2]);
+            }
+            unsafe { rgb.set_len(pixel_count * 3) };
+            (w, h, rgb)
+        };
 
         let used_gpu = if frame.stats.backend.gpu_adapter.is_some()
             && frame.stats.backend.gpu_fallback.is_none()
@@ -105,7 +172,7 @@ pub unsafe extern "C" fn bv_flashraw_decode(
             0
         };
 
-        Ok((w, h, rgb, used_gpu))
+        Ok((final_w, final_h, rgb, used_gpu))
     }));
 
     match res {

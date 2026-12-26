@@ -1793,5 +1793,7 @@
   "{0}  ｜  本頁 {1} 筆（共 {2} 頁 {3} 筆）": "{0}  |  Trang này: {1} (Tổng: {3} trên {2} trang)",
   "使用 FlashRaw 加速 RAW 顯影（GPU／AVX2，失敗自動回退 LibRaw）": "Tăng tốc xử lý RAW bằng FlashRaw (GPU / AVX2, tự động quay lại LibRaw)",
   "透過 Vulkan／DX12 GPU 與 AVX2 加速多廠牌 RAW 與富士 X-Trans 顯影。不支援或失敗時自動回退原有 LibRaw 路徑。": "Tăng tốc giải mã RAW nhiều hãng và Fujifilm X-Trans qua GPU Vulkan/DX12 và AVX2. Tự động quay lại LibRaw nếu không hỗ trợ hoặc gặp lỗi.",
-  "自然去模糊（高斯反卷積＋無鬼影手震）": "Khử mờ tự nhiên (RL Gauss + chống bóng ma rung tay)"
+  "自然去模糊（高斯反卷積＋無鬼影手震）": "Khử mờ tự nhiên (RL Gauss + chống bóng ma rung tay)",
+  "自動背景讀取 RAW 直方圖": "Tự động đọc biểu đồ RAW ở nền",
+  "上次簽名": "Chữ ký gần nhất"
 }

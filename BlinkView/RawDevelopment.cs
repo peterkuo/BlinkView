@@ -520,6 +520,7 @@ namespace BlinkView {
                             lastGpu=Decoder.UseGpu;
                             input.Write(lastGpu);
                             input.Write(false);
+                            input.Write(0);
                             input.Write(path);input.Flush();
                             TraceStep(path,"sent");
                             int usedGpu=output.ReadInt32();

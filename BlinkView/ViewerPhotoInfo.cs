@@ -97,11 +97,31 @@ namespace BlinkView {
             }
             panel.Children.Add(buttons);
             if(RawPreviewDecoder.IsRawExtension(System.IO.Path.GetExtension(ArchiveSource.Label(info.DisplayPath)))) {
-                foreach(var entry in PluginCatalog.Extra("info").Where(e=>e.target=="raw-manual")) {
-                    var command=new Button {Content=I18n.T(entry.Title),Margin=new Thickness(0,6,0,3),Padding=pin.Padding};
-                    var result=new StackPanel();
-                    command.Click+=delegate {RunManualInfo(info,entry,command,result);};
-                    panel.Children.Add(command);panel.Children.Add(result);
+                var rawManualEntries=PluginCatalog.Extra("info").Where(e=>e.target=="raw-manual").ToArray();
+                if(rawManualEntries.Length>0) {
+                    var autoCheck=new CheckBox {
+                        Content=I18n.T("自動背景讀取 RAW 直方圖"),
+                        IsChecked=settings.AutoRawHistogram,
+                        Foreground=Brushes.LightGray,
+                        Margin=new Thickness(0,6,0,2)
+                    };
+                    panel.Children.Add(autoCheck);
+                    Button firstBtn=null; StackPanel firstResult=null; PluginEntry firstEntry=null;
+                    foreach(var entry in rawManualEntries) {
+                        var command=new Button {Content=I18n.T(entry.Title),Margin=new Thickness(0,4,0,3),Padding=pin.Padding};
+                        var result=new StackPanel();
+                        command.Click+=delegate {RunManualInfo(info,entry,command,result);};
+                        panel.Children.Add(command);panel.Children.Add(result);
+                        if(firstBtn==null) { firstBtn=command; firstResult=result; firstEntry=entry; }
+                    }
+                    autoCheck.Click+=delegate {
+                        settings.AutoRawHistogram=autoCheck.IsChecked==true;
+                        settings.TrySave(false);
+                        if(settings.AutoRawHistogram && firstBtn!=null && firstBtn.IsEnabled && firstResult.Children.Count==0)
+                            RunManualInfo(info,firstEntry,firstBtn,firstResult);
+                    };
+                    if(settings.AutoRawHistogram && firstBtn!=null)
+                        RunManualInfo(info,firstEntry,firstBtn,firstResult);
                 }
             }
         }

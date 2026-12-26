@@ -236,7 +236,13 @@ namespace BlinkView {
             bool isEncrypted,isReadOnly;
             PdfAnnotator.IsProtectedOrReadOnly(pdfPath,out isEncrypted,out isReadOnly);
 
-            var dialog=new PdfAnnotateDialog(this,UiFlowDirection,pdfPath,pageIndex,totalPages,pageImage,pageWidthPt,isEncrypted,isReadOnly);
+            var dialog=new PdfAnnotateDialog(this,UiFlowDirection,pdfPath,pageIndex,totalPages,pageImage,pageWidthPt,isEncrypted,isReadOnly,
+                settings.LastPdfSignaturePath,delegate(string sigPath) {
+                    if(!String.IsNullOrEmpty(sigPath) && !String.Equals(settings.LastPdfSignaturePath,sigPath,StringComparison.OrdinalIgnoreCase)) {
+                        settings.LastPdfSignaturePath=sigPath;
+                        settings.TrySave(false);
+                    }
+                });
             dialog.ShowDialog();
             if(dialog.OverwroteOriginal) {
                 Reopen();
@@ -272,7 +278,9 @@ namespace BlinkView {
         readonly Image bgImage;
         readonly Canvas overlay;
         readonly TextBlock statusText,pageLabel;
-        readonly Button prevPageBtn,nextPageBtn,penBtn,hlBtn,textBtn,redactBtn,imgBtn,undoBtn,clearBtn,saveAsBtn,overwriteBtn;
+        readonly Button prevPageBtn,nextPageBtn,penBtn,hlBtn,textBtn,redactBtn,imgBtn,lastImgBtn,undoBtn,clearBtn,saveAsBtn,overwriteBtn;
+        string lastSignaturePath;
+        readonly Action<string> onSignaturePathUsed;
         readonly CheckBox backdropCheck;
         readonly ComboBox sizeCombo;
         readonly List<Button> colorButtons=new List<Button>();
@@ -307,8 +315,10 @@ namespace BlinkView {
         };
 
         public PdfAnnotateDialog(Window owner,FlowDirection flow,string pdfPath,int pageIndexZeroBased,int totalPageCount,
-            BitmapSource pageImage,double pageWidthPt,bool encrypted,bool readOnly) {
+            BitmapSource pageImage,double pageWidthPt,bool encrypted,bool readOnly,string initialSignaturePath=null,Action<string> signatureUsedCallback=null) {
             sourcePdfPath=pdfPath;
+            lastSignaturePath=initialSignaturePath??"";
+            onSignaturePathUsed=signatureUsedCallback;
             pageIndex=pageIndexZeroBased;
             totalPages=Math.Max(pageIndexZeroBased+1,totalPageCount);
             this.pageWidthPt=pageWidthPt>10?pageWidthPt:595.0;
@@ -354,11 +364,14 @@ namespace BlinkView {
             textBtn=MakeToolbarButton(I18n.T("文字"),delegate { SelectTool(AnnotTool.Text); });
             redactBtn=MakeToolbarButton(I18n.T("遮蔽框"),delegate { SelectTool(AnnotTool.Redact); });
             imgBtn=MakeToolbarButton(I18n.T("貼上簽名圖…"),InsertSignatureImage);
+            lastImgBtn=MakeToolbarButton(I18n.T("上次簽名"),InsertLastSignatureImage);
+            lastImgBtn.Visibility=!String.IsNullOrEmpty(lastSignaturePath)&&File.Exists(lastSignaturePath)?Visibility.Visible:Visibility.Collapsed;
             bar.Children.Add(penBtn);
             bar.Children.Add(hlBtn);
             bar.Children.Add(textBtn);
             bar.Children.Add(redactBtn);
             bar.Children.Add(imgBtn);
+            bar.Children.Add(lastImgBtn);
             bar.Children.Add(MakeSpacer());
 
             for(int i=0;i<SwatchColors.Length;i++) {
@@ -620,10 +633,28 @@ namespace BlinkView {
                 Title=I18n.T("選擇簽名或印章圖片"),
                 Filter="Images (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|All files (*.*)|*.*"
             };
+            if(!String.IsNullOrEmpty(lastSignaturePath)) {
+                string dir=System.IO.Path.GetDirectoryName(lastSignaturePath);
+                if(!String.IsNullOrEmpty(dir)&&Directory.Exists(dir))ofd.InitialDirectory=dir;
+            }
             if(ofd.ShowDialog(this)!=true)return;
+            PlaceSignatureImageFromFile(ofd.FileName);
+        }
+
+        void InsertLastSignatureImage() {
+            CommitInlineText();
+            if(String.IsNullOrEmpty(lastSignaturePath)||!File.Exists(lastSignaturePath)) {
+                lastImgBtn.Visibility=Visibility.Collapsed;
+                InsertSignatureImage();
+                return;
+            }
+            PlaceSignatureImageFromFile(lastSignaturePath);
+        }
+
+        void PlaceSignatureImageFromFile(string filePath) {
             BitmapSource bmp;
             try {
-                using(var fs=File.OpenRead(ofd.FileName)) {
+                using(var fs=File.OpenRead(filePath)) {
                     var dec=BitmapDecoder.Create(fs,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
                     bmp=dec.Frames[0];
                     bmp.Freeze();
@@ -632,6 +663,9 @@ namespace BlinkView {
                 MessageBox.Show(this,I18n.F("無法讀取圖片：{0}",ex.Message),I18n.T("PDF 標註"),MessageBoxButton.OK,MessageBoxImage.Warning);
                 return;
             }
+            lastSignaturePath=filePath;
+            lastImgBtn.Visibility=Visibility.Visible;
+            if(onSignaturePathUsed!=null)onSignaturePathUsed(filePath);
             double targetW=Math.Min(canvasW*0.32,Math.Max(80,bmp.PixelWidth));
             double targetH=targetW*(bmp.PixelHeight/(double)Math.Max(1,bmp.PixelWidth));
             if(targetH>canvasH*0.32) {

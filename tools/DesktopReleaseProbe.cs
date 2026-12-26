@@ -3921,8 +3921,11 @@ static class DesktopReleaseProbe {
         Check(Equals(inspector.Children.OfType<Expander>().Single().Header,"Page text"),"original PDF info heading");
         foreach(var section in inspector.Children.OfType<Expander>()) {
             var area=(StackPanel)section.Content;
-            Check(area.Children.Count==3&&area.Children.OfType<TextBox>().Single().IsReadOnly&&area.Children.OfType<Button>().Count()==1,
-                "PDF Info should contain page text and copy only");
+            var actions=area.Children.OfType<WrapPanel>().FirstOrDefault();
+            bool ok=google
+                ? area.Children.Count==3&&area.Children.OfType<TextBox>().Single().IsReadOnly&&actions!=null&&actions.Children.OfType<Button>().Count()>=2
+                : area.Children.Count==3&&area.Children.OfType<TextBox>().Single().IsReadOnly&&area.Children.OfType<Button>().Count()==1;
+            Check(ok,google?"PDF Info should contain page text, copy, and web translate actions":"PDF Info should contain page text and copy only");
         }
         Call(viewer,"CloseInspector");
         if(publicPlugins) {

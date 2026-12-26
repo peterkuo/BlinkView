@@ -130,7 +130,7 @@ if ($includeBayer) {
 Assert-ComponentHash 'native/pdfium/pdfium.dll' 'B9324FE77556753E24443B8FF1D03B39A3AA01CCD6E56E7DEBB82922438E8965'
 Assert-ComponentHash 'native/bv_webp.dll' 'F8F72427B77EEB1A27367658F09B841CCC358B7866B560A296AA2495052FB0BA'
 Assert-ComponentHash 'native/bv_avif.dll' 'AECD721544F9C86ACB3BFFC1A5A96FF221E23538F0FE3800C11506535D93E9E4'
-if ($includeBayer) { Assert-ComponentHash 'native/flashraw/bv_flashraw.dll' 'BCD568BFACC042D52DAB637979A16829A4CA69F20CA9AE04A36EB134E1052138' }
+if ($includeBayer) { Assert-ComponentHash 'native/flashraw/bv_flashraw.dll' '501D66358C5223AA99FD24D084F6D889725B37444A2F33C418795AF731006004' }
 Assert-ComponentHash 'licenses/dotnet-maintenance-LICENSE.txt' 'CFC21F5E8BD655AE997EEC916138B707B1D290B83272C02A95C9F821B8C87310'
 foreach ($name in $sourceFiles.Keys) {
     if ($name -match '\.(exe|dll)$' -and $name -notin 'BlinkView.exe','ExplorerShortcut.exe' -and !$verified.ContainsKey($name)) {

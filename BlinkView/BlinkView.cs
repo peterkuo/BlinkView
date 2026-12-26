@@ -277,7 +277,7 @@ namespace BlinkView {
         public int GridModes=252,InfoFields=8192,LastPreferenceTab=7,CanvasBgMode=0;
         public void CopyFrom(Settings other) {foreach(var field in typeof(Settings).GetFields()) field.SetValue(this,field.GetValue(other));savedLines=other.savedLines;}
         public int ScalingMode=1; public bool FlowFirst=true,SeparateFolders=false;
-        public bool UseGpuJpeg=true;public bool UseFlashRaw=true;public bool RememberFolder=true;
+        public bool UseGpuJpeg=true;public bool UseFlashRaw=true;public bool AutoRawHistogram=false;public bool RememberFolder=true;
         public bool OpenImageBooksContinuous=true,OpenOtherPdfsContinuous=true;
         public bool StripSmoothScroll=StripPlan.DefaultSmoothScroll,StripUniformWidth=false,MangaRtl=true,MangaAutoDirection=true,MangaSoloWide=true;
         public bool ComicAutoTrim;
@@ -292,7 +292,7 @@ namespace BlinkView {
         public string ExternalTextRule="",ExternalPalette="";
         public PdfTextRule PdfTextDefaultRule=PdfTextRule.Taiwan;
         public Dictionary<string,string> PluginTargets=new Dictionary<string,string>();
-        public string PdfReadingFamily="",PdfGoogleTargets=null;
+        public string PdfReadingFamily="",PdfGoogleTargets=null,LastPdfSignaturePath="";
         public int PdfPreloadScreens=-1; // -1 automatic, 0 off, otherwise a screen limit
         public int PdfScreenLimit {get {return DisableBackgroundPreload?0:PdfPreloadScreens<0?Int32.MaxValue:PdfPreloadScreens;}}
 
@@ -332,10 +332,11 @@ namespace BlinkView {
                 "DisableBackgroundPreload="+(DisableBackgroundPreload?1:0),"KeepGridTextures="+(KeepGridTextures?1:0),"SingleGpuDisplay="+(SingleGpuDisplay?1:0),
                 "JpegHistory="+(JpegHistory?1:0),"PreparePhotoOriginal="+(PreparePhotoOriginal?1:0),"GridComparisonPreload="+(GridComparisonPreload?1:0)})
                 .Concat(new[]{"JpegScaledDecode="+(JpegScaledDecode?1:0),"JpegScaleLimited="+(JpegScaleLimited?1:0),
-                    "GpuExtraParallel="+(GpuExtraParallel?1:0),"UseFlashRaw="+(UseFlashRaw?1:0),"HugePhotoRegions="+(HugePhotoRegions?1:0),
+                    "GpuExtraParallel="+(GpuExtraParallel?1:0),"UseFlashRaw="+(UseFlashRaw?1:0),"AutoRawHistogram="+(AutoRawHistogram?1:0),"HugePhotoRegions="+(HugePhotoRegions?1:0),
                     "PhotoRegionFirst="+(PhotoRegionFirst?1:0),"PreviousPhotoChoices="+PreviousPhotoChoices})
                 .Concat(PluginTargets.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>"PluginTargets."+p.Key+"="+p.Value)).ToArray();
             if(PdfGoogleTargets!=null) lines=lines.Concat(new[]{"PdfGoogleTargets="+PdfGoogleTargets}).ToArray();
+            if(!String.IsNullOrEmpty(LastPdfSignaturePath)) lines=lines.Concat(new[]{"LastPdfSignaturePath="+LastPdfSignaturePath}).ToArray();
             lines=lines.Concat(new[]{"PdfCustomPaletteName="+PdfCustomPaletteName})
                 .Concat(PdfCustomPalettes.Select(p=>"PdfCustomPalette="+p.Serialize()))
                 .Concat(new[]{"PdfTextDefaultRule="+(ExternalTextRule.Length>0?ExternalTextRule:((int)PdfTextDefaultRule).ToString()),"ExternalPalette="+ExternalPalette}).ToArray();
@@ -489,6 +490,7 @@ namespace BlinkView {
                 }
                 if(pair[0].StartsWith("PluginTargets.",StringComparison.Ordinal)){value.PluginTargets[pair[0].Substring("PluginTargets.".Length)]=pair[1].Trim();continue;}
                 if(pair[0].Trim()=="PdfGoogleTargets") {value.PdfGoogleTargets=pair[1].Trim();continue;}
+                if(pair[0].Trim()=="LastPdfSignaturePath") {value.LastPdfSignaturePath=pair[1].Trim();continue;}
                 if(pair[0].Trim()=="PdfGoogleTo" && value.PdfGoogleTargets==null && !String.IsNullOrWhiteSpace(pair[1])) {
                     value.PdfGoogleTargets=pair[1].Trim();continue;
                 }
@@ -564,6 +566,7 @@ namespace BlinkView {
 
                     case "UseGpuJpeg": value.UseGpuJpeg=n!=0; break;
                     case "UseFlashRaw": value.UseFlashRaw=n!=0; break;
+                    case "AutoRawHistogram": value.AutoRawHistogram=n!=0; break;
                     case "ResourceMode": value.ResourceMode=Math.Max(0,Math.Min(2,n));break;
                     case "SaveRotation": case "SaveJpegRotation": value.SaveJpegRotation=n!=0;break;
                     case "PreloadNextCloudPhoto": value.PreloadNextCloudPhoto=n!=0;break;

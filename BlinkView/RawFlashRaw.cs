@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BlinkView {
     static partial class RawDevelopment {
         const string FlashRawDll="bv_flashraw.dll";
-        const int FlashRawAbi=1457;
+        const int FlashRawAbi=1463;
         static string FlashRawFolder {get {return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","flashraw");}}
 
         internal static bool FlashRawExtension(string ext) {
@@ -30,11 +30,11 @@ namespace BlinkView {
 
         static readonly Session flashRawPreview=new Session();
 
-        internal static bool TryFlashRawHalfPreview(string path,bool useGpu,PhotoDisplay display,out Picture picture) {
+        internal static bool TryFlashRawHalfPreview(string path,bool useGpu,PhotoDisplay display,int maxEdge,out Picture picture) {
             picture=null;
             if(String.IsNullOrEmpty(path) || !CanFlashRaw(Path.GetExtension(path)))return false;
             try {
-                picture=flashRawPreview.ReadFlashRawHalf(path,useGpu,display??PhotoDisplay.Standard);
+                picture=flashRawPreview.ReadFlashRawHalf(path,useGpu,display??PhotoDisplay.Standard,maxEdge);
                 return picture!=null;
             } catch {
                 return false;
@@ -45,7 +45,7 @@ namespace BlinkView {
             bool flashRawChild;
             long flashRawRetry;
 
-            internal Picture ReadFlashRawHalf(string path,bool useGpu,PhotoDisplay colors) {
+            internal Picture ReadFlashRawHalf(string path,bool useGpu,PhotoDisplay colors,int maxEdge) {
                 serial.Wait();
                 try {
                     if(disposed || Stopwatch.GetTimestamp()<flashRawRetry)return null;
@@ -58,6 +58,7 @@ namespace BlinkView {
                     input.Write(id);
                     input.Write(useGpu);
                     input.Write(true);
+                    input.Write(Math.Max(0,maxEdge));
                     input.Write(path);input.Flush();
                     int usedGpu=output.ReadInt32();
                     var frame=ReceivePixels(output,colors,System.Threading.CancellationToken.None,null,null,null,null,path);
@@ -121,13 +122,14 @@ namespace BlinkView {
                         int id=request.ReadInt32();
                         bool gpu=request.ReadBoolean();
                         bool halfSize=request.ReadBoolean();
+                        int maxEdge=request.ReadInt32();
                         string path=request.ReadString();
                         if(!Path.IsPathRooted(path) || !FlashRawExtension(Path.GetExtension(path)))return 2;
                         byte[] utf8=Encoding.UTF8.GetBytes(path);
                         int w,h,usedGpu;
                         IntPtr rgbPtr=IntPtr.Zero;
                         ulong rgbLen=0;
-                        int rc=FlashRawNative.bv_flashraw_decode(utf8,utf8.Length,gpu?1:0,halfSize?1:0,out w,out h,out rgbPtr,out rgbLen,out usedGpu);
+                        int rc=FlashRawNative.bv_flashraw_decode_sized(utf8,utf8.Length,gpu?1:0,halfSize?1:0,maxEdge,out w,out h,out rgbPtr,out rgbLen,out usedGpu);
                         try {
                             if(rc!=0 || w<=0 || h<=0 || rgbPtr==IntPtr.Zero)return RetryStandard;
                             long area=Area(w,h);
@@ -168,7 +170,7 @@ namespace BlinkView {
             [DllImport(FlashRawDll,CallingConvention=CallingConvention.Cdecl)]
             internal static extern int bv_flashraw_has_gpu();
             [DllImport(FlashRawDll,CallingConvention=CallingConvention.Cdecl)]
-            internal static extern int bv_flashraw_decode(byte[] pathUtf8,int pathLen,int useGpu,int halfSize,
+            internal static extern int bv_flashraw_decode_sized(byte[] pathUtf8,int pathLen,int useGpu,int halfSize,int maxEdge,
                 out int outW,out int outH,out IntPtr outRgb,out ulong outLen,out int outUsedGpu);
             [DllImport(FlashRawDll,CallingConvention=CallingConvention.Cdecl)]
             internal static extern void bv_flashraw_free(IntPtr ptr,ulong len);

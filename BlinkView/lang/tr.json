@@ -1793,5 +1793,7 @@
   "{0}  ｜  本頁 {1} 筆（共 {2} 頁 {3} 筆）": "{0}  |  Bu sayfa: {1} (Toplam: {2} sayfada {3})",
   "使用 FlashRaw 加速 RAW 顯影（GPU／AVX2，失敗自動回退 LibRaw）": "FlashRaw ile RAW işlemeyi hızlandır (GPU / AVX2, hatada otomatik LibRaw)",
   "透過 Vulkan／DX12 GPU 與 AVX2 加速多廠牌 RAW 與富士 X-Trans 顯影。不支援或失敗時自動回退原有 LibRaw 路徑。": "Vulkan/DX12 GPU ve AVX2 ile çok markalı RAW ve Fujifilm X-Trans işlemeyi hızlandırır. Desteklenmezse veya hata olursa otomatik olarak LibRaw yoluna döner.",
-  "自然去模糊（高斯反卷積＋無鬼影手震）": "Doğal netleştirme (Gauss RL + gölgesiz hareket)"
+  "自然去模糊（高斯反卷積＋無鬼影手震）": "Doğal netleştirme (Gauss RL + gölgesiz hareket)",
+  "自動背景讀取 RAW 直方圖": "RAW histogramını arka planda otomatik yükle",
+  "上次簽名": "Son imza"
 }

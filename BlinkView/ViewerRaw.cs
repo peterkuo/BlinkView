@@ -141,7 +141,7 @@ namespace BlinkView {
             var warm=rawWarm;
             return warm!=null && warm.Path==current && warm.Source==loader && warm.Epoch==loader.RawEpoch &&
                 warm.Colors==photoDisplay && warm.Read!=null && !warm.Read.IsCanceled && !warm.Read.IsFaulted &&
-                RawDevelopment.BayerExtension(Path.GetExtension(current));
+                (RawDevelopment.BayerExtension(Path.GetExtension(current)) || RawDevelopment.CanFlashRaw(Path.GetExtension(current)));
         }
         // UI-owned. Both workers can have a reply in flight during rapid
         // sequential review. Withdraw them together on a change of target.
@@ -195,7 +195,7 @@ namespace BlinkView {
                 // confirmed locked sequence, without competing with foreground.
                 if(distance!=1 || busy!=null || rawInspection!=null || !RawReviewLocked() || !ShowingDevelopedRaw)return;
                 string ext=Path.GetExtension(path);
-                if(!RawDevelopment.BayerExtension(ext) || !String.Equals(ext,Path.GetExtension(current),StringComparison.OrdinalIgnoreCase))return;
+                if(!(RawDevelopment.BayerExtension(ext) || RawDevelopment.CanFlashRaw(ext)) || !String.Equals(ext,Path.GetExtension(current),StringComparison.OrdinalIgnoreCase))return;
                 distance=2;
                 next=rawWindow.Target(files,index,playbackPageVersion,direction,distance,settings.AheadLimit,loader.AllowBayer,true);
                 if(next<0)return;
@@ -213,8 +213,9 @@ namespace BlinkView {
                 // on the idle worker. Never run two large X-Trans tile sets here.
                 mixedRaf=(distance==1 || (nearer.Read.IsCompleted && IsRawReady(nearer.Path))) &&
                     String.Equals(activeExt,".raf",StringComparison.OrdinalIgnoreCase);
-                if(Environment.ProcessorCount<2 || !RawDevelopment.BayerExtension(ext) ||
-                   !(mixedRaf || RawDevelopment.BayerExtension(activeExt)))return;
+                bool flashOverlap=RawDevelopment.CanFlashRaw(ext) && RawDevelopment.CanFlashRaw(activeExt);
+                if(Environment.ProcessorCount<2 || !(RawDevelopment.BayerExtension(ext) || flashOverlap) ||
+                   !(mixedRaf || RawDevelopment.BayerExtension(activeExt) || flashOverlap))return;
                 if(!String.Equals(ext,activeExt,StringComparison.OrdinalIgnoreCase) && !loader.AllowBayer)return;
             }
             var inspection=rawInspection;

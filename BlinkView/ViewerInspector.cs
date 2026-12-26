@@ -864,12 +864,26 @@ namespace BlinkView {
                 FlowDirection=FlowDirection.LeftToRight,Visibility=Visibility.Collapsed};
             var status=new TextBlock {TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray,Margin=new Thickness(0,3,0,6)};
             var copy=makeBtn(I18n.T("複製本頁文字"),()=>copyText(text.Text,I18n.T("已複製本頁文字")));
-            copy.Visibility=Visibility.Collapsed;
+            UIElement actionHost=copy;
+            if(GoogleTranslationPlugin.Available) {
+                var actions=new WrapPanel {Margin=new Thickness(0,6,0,0)};
+                actions.Children.Add(copy);
+                foreach(string target in TranslationTargets()) {
+                    string t=target;
+                    var trBtn=makeBtn(I18n.F("翻譯成{0}",TargetName(t)),()=>{
+                        if(!String.IsNullOrWhiteSpace(text.Text))TranslatePdfSelection(t,text.Text);
+                    });
+                    trBtn.Margin=new Thickness(6,0,0,0);
+                    actions.Children.Add(trBtn);
+                }
+                actionHost=actions;
+            }
+            actionHost.Visibility=Visibility.Collapsed;
             var area=new StackPanel {Margin=new Thickness(0,6,0,0)};
-            area.Children.Add(status);area.Children.Add(text);area.Children.Add(copy);
+            area.Children.Add(status);area.Children.Add(text);area.Children.Add(actionHost);
             update=(value,message)=>{
                 text.Text=value??String.Empty;
-                text.Visibility=copy.Visibility=value!=null?Visibility.Visible:Visibility.Collapsed;
+                text.Visibility=actionHost.Visibility=value!=null?Visibility.Visible:Visibility.Collapsed;
                 status.Text=message??String.Empty;
                 status.Visibility=message!=null?Visibility.Visible:Visibility.Collapsed;
             };
