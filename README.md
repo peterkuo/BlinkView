@@ -6,11 +6,11 @@ Open a folder and compare up to **36 photos** side by side. Inspect RAW focus, r
 
 <!-- portable:start -->
 
-[![Download BlinkView for Windows x64 (Portable ZIP)](docs/download-en.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1466/BlinkView-v0.99.1466-win64-public-portable.zip)
+[![Download BlinkView for Windows x64 (Portable ZIP)](docs/download-en.svg)](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1468/BlinkView-v0.99.1468-win64-public-portable.zip)
 
-**[v0.99.1466 Public Beta][release]** · Windows x64 · ZIP · 28.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1466/SHA256SUMS.txt)
+**[v0.99.1468 Public Beta][release]** · Windows x64 · ZIP · 28.0 MiB · [SHA-256](https://github.com/peterkuo/BlinkView/releases/download/v0.99.1468/SHA256SUMS.txt)
 
-[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1466
+[release]: https://github.com/peterkuo/BlinkView/releases/tag/v0.99.1468
 
 <!-- portable:end -->
 
