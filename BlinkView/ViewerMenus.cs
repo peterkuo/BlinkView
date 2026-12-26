@@ -164,7 +164,7 @@ namespace BlinkView {
    menu.Items.Add(new Separator());
    bool enabled=settings.ComicTextClarity!=2;
    bool detail=enabled&&DetailAvailable;
-   string[] styles={"自然","細字加深","細字加深（強）"};
+   string[] styles={"自然","細字加深","細字加深（強）","線條重建（超清）"};
    for(int i=0;i<styles.Length;i++) {
     int style=i;
     var item=Command(styles[i],()=>SelectComicClarityStyle(style),enabled:enabled&&(i==0||detail));

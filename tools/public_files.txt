@@ -32,6 +32,7 @@ BlinkView/ComicClarity.hlsl
 BlinkView/ComicClarityShader.cs
 BlinkView/ComicCollection.cs
 BlinkView/ComicDetail.hlsl
+BlinkView/ComicRebuild.hlsl
 BlinkView/ComicSpool.cs
 BlinkView/ComicTrimDetector.cs
 BlinkView/ComicWindow.cs
@@ -417,6 +418,7 @@ docs/RELEASE-NOTES-1462.md
 docs/RELEASE-NOTES-1463.md
 docs/RELEASE-NOTES-1464.md
 docs/RELEASE-NOTES-1465.md
+docs/RELEASE-NOTES-1466.md
 docs/SHORTCUTS.md
 docs/STORY.md
 docs/STORY.zh-TW.md

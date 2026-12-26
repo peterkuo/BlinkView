@@ -1796,5 +1796,6 @@
   "自然去模糊（高斯反卷積＋無鬼影手震）": "Doğal netleştirme (Gauss RL + gölgesiz hareket)",
   "自動背景讀取 RAW 直方圖": "RAW histogramını arka planda otomatik yükle",
   "上次簽名": "Son imza",
-  "僅支援 .exe 外部程式。": "Yalnızca .exe harici programları desteklenir."
+  "僅支援 .exe 外部程式。": "Yalnızca .exe harici programları desteklenir.",
+  "線條重建（超清）": "Çizgi yeniden oluşturma (süper netlik)"
 }

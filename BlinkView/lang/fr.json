@@ -1796,5 +1796,6 @@
   "自然去模糊（高斯反卷積＋無鬼影手震）": "Défloutage naturel (RL gaussien + mouvement sans halo)",
   "自動背景讀取 RAW 直方圖": "Charger l’histogramme RAW en arrière-plan",
   "上次簽名": "Dernière signature",
-  "僅支援 .exe 外部程式。": "Seuls les programmes externes .exe sont pris en charge."
+  "僅支援 .exe 外部程式。": "Seuls les programmes externes .exe sont pris en charge.",
+  "線條重建（超清）": "Reconstruction de traits (super netteté)"
 }

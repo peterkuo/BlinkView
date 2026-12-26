@@ -35,15 +35,21 @@ public static class CompileComicShader {
 }
 '@
 $path=Join-Path $root 'ComicClarityShader.cs'
-$text="// Generated from ComicClarity.hlsl and ComicDetail.hlsl by tools/ImageBooks/CompileClarity.ps1.`r`nnamespace BlinkView {`r`n    static class ComicClarityShader {`r`n"
-foreach($source in @('ComicClarity.hlsl','ComicDetail.hlsl')) {
-    $profile=if($source -eq 'ComicClarity.hlsl'){'ps_2_0'}else{'ps_3_0'}
-    $field=if($profile -eq 'ps_2_0'){'Code'}else{'DetailCode'}
+$text="// Generated from ComicClarity.hlsl, ComicDetail.hlsl and ComicRebuild.hlsl by tools/ImageBooks/CompileClarity.ps1.`r`nnamespace BlinkView {`r`n    static class ComicClarityShader {`r`n"
+$entries=@(
+    @{File='ComicClarity.hlsl';Profile='ps_2_0';Field='Code'},
+    @{File='ComicDetail.hlsl';Profile='ps_3_0';Field='DetailCode'},
+    @{File='ComicRebuild.hlsl';Profile='ps_3_0';Field='RebuildCode'}
+)
+foreach($entry in $entries) {
+    $source=$entry.File
+    $profile=$entry.Profile
+    $field=$entry.Field
     $shader=[CompileComicShader]::Build([IO.File]::ReadAllBytes((Join-Path $root $source)),$source,$profile)
     $text+="        internal const string $field =`r`n"
     $parts=for($p=0;$p -lt $shader.Length;$p+=100){'            "'+$shader.Substring($p,[Math]::Min(100,$shader.Length-$p))+'"'}
     $text+=($parts -join " +`r`n")+";`r`n"
-    Write-Output "Compiled $profile ($($shader.Length) base64 characters)"
+    Write-Output "Compiled $source ($profile, $($shader.Length) base64 characters)"
 }
 $text+="    }`r`n}`r`n"
 if($Check) {

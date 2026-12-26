@@ -40,7 +40,7 @@ namespace BlinkView {
         }
         [ThreadStatic] static ComicClarityEffect automatic,forced;
         [ThreadStatic] static bool unavailable,detailFailed;
-        [ThreadStatic] static PixelShader pixel,detailPixel;
+        [ThreadStatic] static PixelShader pixel,detailPixel,rebuildPixel;
         [field:ThreadStatic] internal static event Action DetailUnavailable;
         internal static bool SupportsDetail {
             get {
@@ -55,6 +55,7 @@ namespace BlinkView {
             detailFailed=true;
             PixelShader.InvalidPixelShaderEncountered-=DetailFailed;
             detailPixel=null;
+            rebuildPixel=null;
             AppLog.Write("Clarity","Detail unavailable, using Natural");
             var notify=DetailUnavailable;
             if(notify!=null)notify();
@@ -74,12 +75,16 @@ namespace BlinkView {
             var previous=mode==1?forced:automatic;
             if(previous!=null&&previous.strength==strength&&previous.wide==wide&&previous.Style==style)return previous;
             try {
-                if(style!=0&&detailPixel==null) {
+                if(style==3&&rebuildPixel==null) {
+                    PixelShader.InvalidPixelShaderEncountered+=DetailFailed;
+                    rebuildPixel=LoadShader(ComicClarityShader.RebuildCode);
+                } else if((style==1||style==2)&&detailPixel==null) {
                     PixelShader.InvalidPixelShaderEncountered+=DetailFailed;
                     detailPixel=LoadShader(ComicClarityShader.DetailCode);
                 }
                 if(style==0&&pixel==null)pixel=LoadShader(ComicClarityShader.Code);
-                var effect=new ComicClarityEffect(style==0?pixel:detailPixel,mode==0,strength,wide,style);
+                var chosen=style==0?pixel:(style==3?rebuildPixel:detailPixel);
+                var effect=new ComicClarityEffect(chosen,mode==0,strength,wide,style);
                 if(mode==1)forced=effect;else automatic=effect;
                 return effect;
             } catch(Exception ex) {

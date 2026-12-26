@@ -1796,5 +1796,6 @@
   "自然去模糊（高斯反卷積＋無鬼影手震）": "Sfocatura naturale (RL gaussiano + movimento senza aloni)",
   "自動背景讀取 RAW 直方圖": "Carica istogramma RAW in background",
   "上次簽名": "Ultima firma",
-  "僅支援 .exe 外部程式。": "Sono supportati solo programmi esterni .exe."
+  "僅支援 .exe 外部程式。": "Sono supportati solo programmi esterni .exe.",
+  "線條重建（超清）": "Ricostruzione linee (super nitidezza)"
 }

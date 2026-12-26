@@ -282,7 +282,7 @@ namespace BlinkView {
         public bool StripSmoothScroll=StripPlan.DefaultSmoothScroll,StripUniformWidth=false,MangaRtl=true,MangaAutoDirection=true,MangaSoloWide=true;
         public bool ComicAutoTrim;
         public int ComicClarityStrength=100;
-        public int ComicClarityStyle; // 0 natural, 1 darken fine text, 2 strong
+        public int ComicClarityStyle; // 0 natural, 1 darken fine text, 2 strong, 3 line rebuild (super-clarity)
         public int ComicTextClarity; // 0 automatic, 1 force on, 2 off
         public bool LeftHoldZoom=ViewportPlan.DefaultLeftHoldZoom,AutoLongImageScroll=TallImagePolicy.DefaultAutoLongImageScroll;
         public int PdfReadingTheme=0,PdfThemeScope=0,PdfPageRenderWidth=0,PdfReadingFont=0;
@@ -545,7 +545,7 @@ namespace BlinkView {
                     case "MangaSoloWide": value.MangaSoloWide=n!=0;break;
                     case "ComicAutoTrim": value.ComicAutoTrim=n!=0;break;
                     case "ComicClarityStrength": value.ComicClarityStrength=n>=50&&n<=300?n:100;break;
-                    case "ComicClarityStyle": value.ComicClarityStyle=n>=0&&n<=2?n:0;break;
+                    case "ComicClarityStyle": value.ComicClarityStyle=n>=0&&n<=3?n:0;break;
                     case "ComicTextClarity": value.ComicTextClarity=n>=0&&n<=2?n:0;break;
                     case "LeftHoldZoom": value.LeftHoldZoom=n!=0;break;
                     case "AutoLongImageScroll": value.AutoLongImageScroll=n!=0;break;

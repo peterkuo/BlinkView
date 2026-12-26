@@ -62,9 +62,6 @@ float4 main(float2 uv:TEXCOORD0):COLOR0 {
     float chroma=high4(v.rgbb)-low4(v.rgbb);
     float sides=max(abs(ax.x-ax.y),abs(ax.z-ax.w));
     float contrast=max(sides,max(abs(di.x-di.w),abs(di.y-di.z)));
-    // Neutral local paper, with a soft threshold for antialiased strokes.
-    float gate=smoothstep(.69,.94,hi)*(1-smoothstep(.045,.215,chroma))*smoothstep(.065,.26,range);
-    gate*=saturate(solid*255-254);
     float4 far=ring4(uv,x*2,z*2);
     float4 df=corners4(uv,x*2,z*2);
     float hi5=max(hi,high4(max(far,df)));
@@ -81,22 +78,39 @@ float4 main(float2 uv:TEXCOORD0):COLOR0 {
     float repeat=dot(abs(more-y)+abs(dm-y),.125);
     float localRange=max(hi5,high4(max(more,dm)))-min(lo5,low4(min(more,dm)));
     float periodic=smoothstep(.04,.15,scatter-repeat)*smoothstep(.08,.24,scatter);
-    float confident=smoothstep(.29,.54,hi5-lo5)*smoothstep(.32,.50,localRange);
-    gate*=confident*(1-.93*crossed)*(1-.88*periodic);
+    float screenProtect=(1-.93*crossed)*(1-.88*periodic);
+    float alphaOk=saturate(solid*255-254);
 
-    // Prefer edges and narrow dark ridges, leave light valleys open.
+    // 1. White-bubble JPEG de-ringing: lift faint gray ringing halos (0.83..0.985)
+    //    back toward clean paper white while keeping halftones and strokes untouched.
+    float deringGate=smoothstep(.88,.96,hi5)*smoothstep(.82,.91,y)*(1-smoothstep(.03,.11,chroma));
+    deringGate*=(1-smoothstep(.08,.18,hi5-y))*screenProtect*alphaOk;
+    float deringLift=(hi5-y)*deringGate*saturate(mode.y*.65);
+
+    // 2. Light / colored speech bubbles (dark text): allow colored bubbles when
+    //    the ink pixel itself is neutral or local background is moderately bright.
+    float lightBgGate=smoothstep(.52,.84,hi)*(1-smoothstep(.12,.38,chroma))*smoothstep(.065,.26,range);
+    // 3. Dark speech bubbles / narration boxes (white text on dark background).
+    float darkBgGate=(1-smoothstep(.18,.40,lo5))*smoothstep(.45,.75,hi5)*(1-smoothstep(.10,.30,chroma))*smoothstep(.12,.32,range);
+    float confident=smoothstep(.27,.52,hi5-lo5)*smoothstep(.30,.48,localRange);
+    float gate=max(lightBgGate,darkBgGate)*confident*screenProtect*alphaOk;
+
+    // Prefer edges and narrow dark/bright ridges, leave flat backgrounds open.
     float ridge=max(max(min(ax.x,ax.y),min(ax.z,ax.w)),max(min(di.x,di.w),min(di.y,di.z)))-y;
+    float brightRidge=y-min(min(max(ax.x,ax.y),max(ax.z,ax.w)),min(max(di.x,di.w),max(di.y,di.z)));
     float side=smoothstep(.075,.385,contrast);
-    float stem=smoothstep(.045,.30,ridge);
+    float stem=max(smoothstep(.045,.30,ridge),smoothstep(.055,.32,brightRidge)*darkBgGate);
     float mask=gate*max(side,stem);
 
     float brightFrac=saturate((y-lo)/max(range,.002));
     float darkWeight=1-smoothstep(.42,.90,brightFrac);
+    float lightWeight=smoothstep(.40,.85,brightFrac)*darkBgGate;
     // Keep all implicit derivative texture fetches above this branch.
-    [branch] if(mask<=0) return v;
+    [branch] if(mask<=0 && deringLift<=0) return v;
     float cas=casLuma(v.rgb,w.rgb,e.rgb,n.rgb,s.rgb)-y;
-    float correction=clamp(cas,-.19,min(.135,hi-y))*(cas<0?lerp(.22,1,darkWeight):1);
-    correction-=lerp(.28,.44,mode.z)*y*(1-y)*darkWeight;
+    float correction=clamp(cas,-.19,min(.145,hi-y))*(cas<0?lerp(.22,1,darkWeight):1);
+    correction-=lerp(.28,.44,mode.z)*y*(1-y)*darkWeight*(1-darkBgGate);
+    correction+=lerp(.24,.38,mode.z)*y*(1-y)*lightWeight;
     correction*=mode.y*lerp(1.25/1.05,1,mode.x);
     // A light gap can be only one pixel wide. Preserve local maxima along
     // either axis, even when the other axis crosses an antialiased stroke.
@@ -105,12 +119,12 @@ float4 main(float2 uv:TEXCOORD0):COLOR0 {
     float protectGap=smoothstep(.0,.085,gap)*smoothstep(.26,.50,y);
     float onLight=smoothstep(.33,.62,(y-lo5)/max(.002,hi5-lo5));
     float darkAllow=(1-protectGap)*(1-onLight);
-    float value=clamp(correction,-lerp(.18,.235,mode.z),.15);
+    float value=clamp(correction,-lerp(.18,.235,mode.z),.18);
     // Do not make new lines on the flat side of a single dark/bright border.
     float4 tail=max(abs(ax-y),abs(far-y));
     float4 flat=1-smoothstep(.018,.052,tail);
     float keep=1-high4(flat*smoothstep(.045,.105,tail.yxwz));
     if(value<0)value*=darkAllow;
     value*=keep;
-    return float4(min(v.a,max(0,v.rgb+value*mask)),v.a);
+    return float4(min(v.a,max(0,v.rgb+value*mask+deringLift)),v.a);
 }
