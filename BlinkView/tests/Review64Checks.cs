@@ -1042,6 +1042,22 @@ static class Review64Checks {
                     Check(!PdfTraditional.TryResolveReadingFamily(fontMap,"UnknownNonexistentFont-Bold",out resolved)&&resolved==null,
                         "Unknown PostScript font name stays unresolved");
 
+                    // Synthetic bold (FILL_STROKE mode=2) text conversion: matching stroke converts as Bold,
+                    // while contrasting outline art text stays native.
+                    string boldPdf=Path.Combine(pdfDir,"synthetic_bold.pdf");
+                    File.WriteAllBytes(boldPdf,BuildSyntheticTextModePdf("0 0 0 rg 0 0 0 RG 0.8 w 2 Tr","Hello"));
+                    string boldEntry=boldPdf+"\\000001.png";
+                    var upperConv=new PdfTextConversion(PdfTextRule.Portuguese,(s,ct)=>s==null?null:s.Replace("Hello","HELLO"));
+                    var boldPage=PdfTraditional.ReadPage(boldEntry,400,400,null,upperConv,System.Threading.CancellationToken.None);
+                    Check(boldPage!=null&&boldPage.HasText&&boldPage.Plan!=null&&boldPage.Plan.Text.Contains("HELLO"),
+                        "FILL_STROKE synthetic bold with matching stroke color converts cleanly");
+                    string artPdf=Path.Combine(pdfDir,"outline_art.pdf");
+                    File.WriteAllBytes(artPdf,BuildSyntheticTextModePdf("1 1 1 rg 0 0 0 RG 1.2 w 2 Tr","Hello"));
+                    string artEntry=artPdf+"\\000001.png";
+                    var artPage=PdfTraditional.ReadPage(artEntry,400,400,null,upperConv,System.Threading.CancellationToken.None);
+                    Check(artPage!=null&&artPage.HasText&&artPage.Plan==null,
+                        "FILL_STROKE contrasting outline art text stays native");
+
                     // PdfAnnotator end-to-end: Ink stroke + Traditional Chinese Stamp text + save + reload
                     string annotSrc=Path.Combine(pdfDir,"annot_source.pdf");
                     File.WriteAllBytes(annotSrc,BuildAnnotatedPdf(false,false));
@@ -2072,6 +2088,17 @@ static class Review64Checks {
         if(widget)objects.Add(MakeStreamObj("/Type /XObject /Subtype /Form /BBox [0 0 70 40] /Resources <<>>",
             Encoding.ASCII.GetBytes("1 0 0 rg 0 0 70 40 re f")));
         return BuildPdfFromObjects(objects,1,preamble?"% Leading comment\n":"");
+    }
+
+    static byte[] BuildSyntheticTextModePdf(string prefixOps,string text) {
+        var objects=new List<byte[]>();
+        objects.Add(Encoding.ASCII.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"));
+        objects.Add(Encoding.ASCII.GetBytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+        objects.Add(Encoding.ASCII.GetBytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"));
+        string stream="BT /F1 24 Tf 20 120 Td "+prefixOps+" ("+text+") Tj ET";
+        objects.Add(MakeStreamObj("",Encoding.ASCII.GetBytes(stream)));
+        objects.Add(Encoding.ASCII.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Arial >>"));
+        return BuildPdfFromObjects(objects,1,"");
     }
 
     static byte[] BuildSyntheticMixedPdf(byte[] jpg1,int w1,int h1,double pageScale=1.0,bool translucent=false,string beforeImage="",

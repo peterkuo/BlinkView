@@ -88,6 +88,15 @@ Notice: licenses/libwebp/COPYING.
 Source archive SHA-256: E4AB7009BF0629FD11982D4C2AA83964CF244CFFBA7347ECD39019A9E38C4564.
 DLL SHA-256: F8F72427B77EEB1A27367658F09B841CCC358B7866B560A296AA2495052FB0BA.
 
+## libavif & dav1d
+
+libavif 1.3.0 (BSD 2-Clause) statically linked with dav1d 1.5.5 (BSD 2-Clause, MSYS2 UCRT64), Windows x64 decoder shared library (`native/bv_avif.dll`):
+https://github.com/AOMediaCodec/libavif and https://code.videolan.org/videolan/dav1d
+Notices: licenses/libavif/LICENSE-libavif.txt and licenses/libavif/COPYING-dav1d.txt.
+libavif source SHA-256: 0A545E953CC049BF5BCF4EE467306A2F113A75110EDF59E61248873101CD26C1.
+dav1d package SHA-256: 9C52B6D0BEB6F1B82107BE11D7F98BE5B8132B00C787949EBA59D5CDDC415B84.
+DLL SHA-256: AECD721544F9C86ACB3BFFC1A5A96FF221E23538F0FE3800C11506535D93E9E4.
+
 ## libjpeg-turbo
 
 This software is based in part on the work of the Independent JPEG Group.

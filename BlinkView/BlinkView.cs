@@ -1394,6 +1394,26 @@ namespace BlinkView {
         public static Picture Read(string path, int edge) {
             return ReadAfterGpu(path,edge,null,0);
         }
+        static bool TryReadAvifNative(string path,byte[] encoded,int edge,out Picture picture) {
+            picture=null;
+            try {
+                var sw=Stopwatch.StartNew();
+                byte[] bytes=encoded??FileBytes.Read(path);
+                long readMs=sw.ElapsedMilliseconds; sw.Restart();
+                BitmapSource bmp; int orient; ColorContext icc;
+                if(!AvifNativeDecoder.TryDecodeBitmap(bytes,edge,out bmp,out orient,out icc)||bmp==null)return false;
+                long decMs=sw.ElapsedMilliseconds;
+                picture=new Picture {
+                    Bitmap=bmp,Width=bmp.PixelWidth,Height=bmp.PixelHeight,
+                    DecodedWidth=bmp.PixelWidth,DecodedHeight=bmp.PixelHeight,
+                    Engine="libavif+dav1d",SourceProfile=icc,
+                    Detail="libavif + dav1d 原生解碼（BSD），讀檔 "+readMs+" ms，解碼 "+decMs+" ms"
+                };
+                return true;
+            } catch {
+                return false;
+            }
+        }
         static bool TryReadWebpNative(string path,byte[] encoded,int edge,out Picture picture) {
             picture=null;
             try {
@@ -1426,6 +1446,7 @@ namespace BlinkView {
             if(bmp && FastImageDecoder.TryReadBmp(path,edge,out fast)) return fast;
             if(webp && FastImageDecoder.TryReadWebp(path,edge,out fast)) return fast;
             if(jxl && FastImageDecoder.TryReadJxl(path,edge,out fast)) return fast;
+            if(avif && TryReadAvifNative(path,encoded,edge,out fast)) return fast;
             if(png && FastImageDecoder.TryReadPng(path,edge,out fast)) return fast;
             try {
                 var picture=encoded==null?ReadCore(path,edge):ReadWicBytes(path,edge,encoded,io);
@@ -1447,7 +1468,10 @@ namespace BlinkView {
                                 }
                                 if(hdr[4]==0x66&&hdr[5]==0x74&&hdr[6]==0x79&&hdr[7]==0x70) {
                                     string brand=System.Text.Encoding.ASCII.GetString(hdr,8,4);
-                                    if(brand=="avif"||brand=="avis")sniffedAvif=true;
+                                    if(brand=="avif"||brand=="avis") {
+                                        sniffedAvif=true;
+                                        if(TryReadAvifNative(path,encoded,edge,out fast)) return fast;
+                                    }
                                     else if(brand=="heic"||brand=="heix"||brand=="mif1"||brand=="msf1"||brand=="hevc")sniffedHeic=true;
                                     Picture hw; string hwReason; long pMs; bool pHit;
                                     if(HeicHardware.HasFastDlls()&&HeicHardware.TryRead(path,edge,out hw,out hwReason,out pMs,out pHit)) return hw;

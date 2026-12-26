@@ -1124,11 +1124,14 @@ namespace BlinkView {
                     }
                     continue;
                 }
-                if(right==left||top==bottom||FPDFTextObj_GetTextRenderMode(obj)==3)continue;
-                bool readable=FPDFPageObj_GetMatrix(obj,out matrix)!=0&&FPDFTextObj_GetTextRenderMode(obj)==0;
+                int renderMode=FPDFTextObj_GetTextRenderMode(obj);
+                if(right==left||top==bottom||renderMode==3)continue;
+                bool syntheticBold=renderMode==2;
+                bool readable=FPDFPageObj_GetMatrix(obj,out matrix)!=0&&(renderMode==0||syntheticBold);
                 // Initialize all metrics even when a native-only text object has no usable font.
                 bool hasSize=FPDFTextObj_GetFontSize(obj,out size)!=0;
                 bool hasColor=FPDFPageObj_GetFillColor(obj,out r,out g,out b,out a)!=0&&a>0;
+                if(syntheticBold&&hasColor&&!IsSyntheticBoldStroke(obj,r,g,b))readable=false;
                 matrix.E+=placement.E;matrix.F+=placement.F;
                 double em=size*matrix.D;
                 readable=readable&&Math.Abs(matrix.B)<=0.01&&Math.Abs(matrix.C)<=0.01&&matrix.A>0&&matrix.D>0&&
@@ -1159,7 +1162,7 @@ namespace BlinkView {
                 runs.Add(new TextRun {Order=i,KeepNative=keepNative,X=Math.Max(box.Left,Math.Min(left,matrix.E)),Right=right,
                     OriginX=matrix.E,EmWidth=size*matrix.A,
                     Baseline=matrix.F,Size=em,Bottom=bottom,Top=top,Text=text,Color=Color.FromArgb((byte)a,(byte)r,(byte)g,(byte)b),
-                    Bold=font!=IntPtr.Zero&&FPDFFont_GetWeight(font)>=600});
+                    Bold=syntheticBold||(font!=IntPtr.Zero&&FPDFFont_GetWeight(font)>=600)});
             }
             var lines=new List<TextLine>();
             foreach(var run in runs.OrderByDescending(r=>r.Baseline)) {
@@ -1468,7 +1471,15 @@ namespace BlinkView {
         [DllImport(Library)] static extern int FPDFClipPath_CountPathSegments(IntPtr clip,int path);
         [DllImport(Library)] static extern IntPtr FPDFClipPath_GetPathSegment(IntPtr clip,int path,int segment);
         [DllImport(Library)] static extern int FPDFPathSegment_GetPoint(IntPtr segment,out float x,out float y);
+        static bool IsSyntheticBoldStroke(IntPtr obj,uint r,uint g,uint b) {
+            uint sr,sg,sb,sa;
+            if(FPDFPageObj_GetStrokeColor(obj,out sr,out sg,out sb,out sa)==0)return false;
+            if(sa==0)return true;
+            return Math.Abs((int)sr-(int)r)<=24&&Math.Abs((int)sg-(int)g)<=24&&Math.Abs((int)sb-(int)b)<=24;
+        }
+
         [DllImport(Library)] static extern int FPDFPageObj_GetFillColor(IntPtr obj,out uint r,out uint g,out uint b,out uint a);
+        [DllImport(Library)] static extern int FPDFPageObj_GetStrokeColor(IntPtr obj,out uint r,out uint g,out uint b,out uint a);
         [DllImport(Library)] static extern int FPDFPageObj_SetIsActive(IntPtr obj,int active);
         [DllImport(Library)] static extern int FPDFTextObj_GetTextRenderMode(IntPtr obj);
         [DllImport(Library)] static extern int FPDFTextObj_GetFontSize(IntPtr obj,out float size);

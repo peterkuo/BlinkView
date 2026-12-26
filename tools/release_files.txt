@@ -118,7 +118,10 @@ native/pdfium/licenses/simdutf.txt
 native/pdfium/licenses/zlib.txt
 native/pdfium/pdfium.dll
 licenses/flashraw/LICENSE.txt
+licenses/libavif/COPYING-dav1d.txt
+licenses/libavif/LICENSE-libavif.txt
 licenses/libwebp/COPYING
+native/bv_avif.dll
 native/bv_webp.dll
 native/flashraw/bv_flashraw.dll
 native/pdfium/VERSION

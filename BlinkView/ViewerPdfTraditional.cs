@@ -700,8 +700,9 @@ namespace BlinkView {
         }
 
         bool UsesPdfReadingLookahead(Picture picture) {
-            return picture!=null&&(picture.PdfTextReadingPage||settings.PdfPageRenderWidth>0&&
-                picture.PdfDirectOriginal&&(picture.PixelWidth<picture.Width||picture.PixelHeight<picture.Height));
+            return picture!=null&&(picture.PdfTextReadingPage||
+                picture.PdfDirectOriginal&&((!stripMode&&!surface.FitMode)||
+                    (settings.PdfPageRenderWidth>0&&(picture.PixelWidth<picture.Width||picture.PixelHeight<picture.Height))));
         }
 
         void UpdatePdfLookahead() {
