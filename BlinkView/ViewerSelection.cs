@@ -645,7 +645,8 @@ namespace BlinkView {
    if(destination!=null){var folder=new TextBlock {Text=I18n.F("目的資料夾 {0}",destination),TextWrapping=TextWrapping.Wrap};DockPanel.SetDock(folder,Dock.Top);body.Children.Add(folder);}
    body.Children.Add(targets);
    dialog.Loaded+=delegate {cancel.Focus();};
-   if(dialog.ShowDialog()!=true||!CanOrganize())return;
+   if(dialog.ShowDialog()!=true||!IsLoaded||generation!=openVersion||!CanOrganize()||!CanModifyFiles())return;
+   if(selection!=pickVersion){Notice(I18n.T("檔案已變更或無法核對，已略過。"));return;}
 
    var catalog=catalogFiles;
    var views=CaptureFileViews();
@@ -700,12 +701,16 @@ namespace BlinkView {
   async void RefreshSubset() {
    if(!inSubset||!CanOrganize())return;
    var source=catalogFiles;int generation=openVersion;
-   var removed=await Task.Run(()=>{using(new ArchiveSource.RefreshScope())return MissingReviewPaths(source);});
-   if(!inSubset||generation!=openVersion||source!=catalogFiles||fileBusy||restoringWork)return;
-   loader.Reset(true);version=-1;
-   ReconcileSavedSelection(removed);
-   catalogFiles=source.Where(p=>!removed.Contains(p)).ToArray();
-   await ApplyCatalog(current);
+   try {
+    var removed=await Task.Run(()=>{using(new ArchiveSource.RefreshScope())return MissingReviewPaths(source);});
+    if(!IsLoaded||!inSubset||generation!=openVersion||source!=catalogFiles||fileBusy||restoringWork)return;
+    loader.Reset(true);version=-1;
+    ReconcileSavedSelection(removed);
+    catalogFiles=source.Where(p=>!removed.Contains(p)).ToArray();
+    await ApplyCatalog(current);
+   } catch(Exception ex) {
+    if(IsLoaded)Notice(ex.Message);
+   }
   }
 
   void ToggleCurrentPick() {TogglePickTarget(FocusedPicture());}

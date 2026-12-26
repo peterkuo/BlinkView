@@ -762,14 +762,16 @@ namespace BlinkView {
         }
         string DetailSaveLabel() {
             if(DetailGray)return I18n.F("另存{0}…",I18n.T("色差分離"));
-            return detailLevels[7]==0?I18n.T("另存增強副本…"):I18n.F("另存{0}…",I18n.T(detailChannels[detailLevels[7]]));
+            bool hasChannel=detailProvider==null && detailLevels[7]>0 && detailLevels[7]<detailChannels.Length;
+            return !hasChannel?I18n.T("另存增強副本…"):I18n.F("另存{0}…",I18n.T(detailChannels[detailLevels[7]]));
         }
         async void SaveDetailCopy(bool selectionOnly) {
             if(!DetailHasEffect()||detailAnalysis!=null||detailMeasure!=null||detailDragging||detailDirty||detailTile==null||detailOriginal||detailSelecting||detailExport!=null||(selectionOnly&&detailRegion.IsEmpty))return;
             string sourcePath=detailPathActive;
+            bool hasChannel=detailProvider==null && detailLevels[7]>0 && detailLevels[7]<detailChannels.Length;
             var dialog=new SaveFileDialog {Title=selectionOnly?I18n.T("只儲存框選區域…"):DetailSaveLabel(),
                 Filter="PNG (*.png)|*.png|JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg",InitialDirectory=Path.GetDirectoryName(ArchiveSource.Container(sourcePath)),AddExtension=true,
-                FileName=Path.GetFileNameWithoutExtension(sourcePath)+"_"+(DetailGray?I18n.T("色差分離"):I18n.T(detailLevels[7]==0?"細節檢視":detailChannels[detailLevels[7]]))};
+                FileName=Path.GetFileNameWithoutExtension(sourcePath)+"_"+(DetailGray?I18n.T("色差分離"):I18n.T(!hasChannel?"細節檢視":detailChannels[detailLevels[7]]))};
             FileStamp replace;
             if(!ChooseImageCopyPath(dialog,sourcePath,false,out replace)||detailPathActive!=sourcePath)return;
             await SaveDetailResult(dialog.FileName,selectionOnly,replace);

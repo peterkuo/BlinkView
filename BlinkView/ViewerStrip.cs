@@ -111,6 +111,10 @@ namespace BlinkView {
                 BitmapScalingMode.Fant);
         }
 
+        public void Stop() {
+            qualityTimer.Stop();
+        }
+
         public void Redraw(bool moving) {
             if (moving) {
                 ApplySampling(true);
@@ -237,6 +241,7 @@ namespace BlinkView {
             stripClosed = true;
             StopStripAnimation();
             stripPoll.Stop();
+            if (stripSurface != null) stripSurface.Stop();
         }
 
         double StripViewportWidth() {
@@ -507,6 +512,7 @@ namespace BlinkView {
             stripRetryTargets.Clear();
             StopStripAnimation();
             stripPoll.Stop();
+            if (stripSurface != null) stripSurface.Stop();
             stripScaleReplan=0;
             stripDrawnPaths.Clear();stripDrawnStamps.Clear();
             stripFilesSnapshot = null;
@@ -1227,7 +1233,7 @@ namespace BlinkView {
             stripDrawnPaths.Clear();stripDrawnStamps.Clear();
             stripTextPages.Clear();
             stripRetryTargets.Clear();
-            if (!stripMode || files.Length == 0 || vw <= 0 || vh <= 0) return;
+            if (stripClosed || !stripMode || files.Length == 0 || vw <= 0 || vh <= 0) return;
             if (stripPlan.Count != files.Length) return;
 
             double dpi = surface.DeviceScale;

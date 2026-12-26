@@ -892,8 +892,9 @@ namespace BlinkView {
 
         void CancelInlineText() {
             if(inlineEditor==null)return;
-            overlay.Children.Remove(inlineEditor);
+            var tb=inlineEditor;
             inlineEditor=null;
+            overlay.Children.Remove(tb);
         }
 
         Border CreateTextVisual(PdfTextNote note) {

@@ -148,13 +148,14 @@ namespace BlinkView {
             if(position<0)position=index;
             bool permanentDelete=action==FileAction.Delete&&!ShellFiles.SupportsRecycleBin(source);
             if(permanentDelete) {
+                int confirmGen=openVersion;
                 var answer=MessageBox.Show(this,
                     I18n.T("此位置（網路磁碟／卸除式磁碟）不提供資源回收桶。\n確定要直接永久刪除這個檔案嗎？（刪除後無法使用 Ctrl+Z 復原）")+"\n\n"+Path.GetFileName(source),
                     I18n.T("確認永久刪除"),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,
                     MessageBoxResult.No);
-                if(answer!=MessageBoxResult.Yes||!CanOrganize())return;
+                if(answer!=MessageBoxResult.Yes||!IsLoaded||confirmGen!=openVersion||!CanOrganize()||!CanModifyFiles())return;
             }
             bool wasPicked=picked.Contains(source);
             var views=action==FileAction.Copy?null:CaptureFileViews();

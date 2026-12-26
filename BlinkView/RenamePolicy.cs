@@ -17,8 +17,16 @@ namespace BlinkView {
    if(String.Equals(from,to,StringComparison.Ordinal)) return;
    if(!String.Equals(from,to,StringComparison.OrdinalIgnoreCase)) {FileJournal.Vacant(to);File.Move(from,to);return;}
    // Windows case-only renames need an intermediate vacant name.
-   string temp=Path.Combine(Path.GetDirectoryName(from),".blinkview-rename-"+Guid.NewGuid().ToString("N")+Path.GetExtension(from));
-   File.Move(from,temp);try {FileJournal.Vacant(to);File.Move(temp,to);}catch {if(!File.Exists(from)) File.Move(temp,from);throw;}
+   string temp=Path.Combine(Path.GetDirectoryName(from),".bv-"+Guid.NewGuid().ToString("N").Substring(0,8)+Path.GetExtension(from));
+   File.Move(from,temp);
+   try {FileJournal.Vacant(to);File.Move(temp,to);}
+   catch(Exception ex) {
+    if(!File.Exists(from) && File.Exists(temp)) {
+     try {File.Move(temp,from);}
+     catch(Exception rb) {throw new IOException("更名失敗且無法復原暫存檔："+temp+" ("+ex.Message+")",rb);}
+    }
+    throw;
+   }
   }
   public static string Replace(string path,string from,string to) {return PicturePath.Comparer.Equals(path,from)?to:path;}
   public static string[] Replace(string[] paths,string from,string to) {return paths==null?null:paths.Select(p=>Replace(p,from,to)).ToArray();}

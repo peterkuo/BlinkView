@@ -59,7 +59,7 @@ namespace BlinkView {
             string exe = ExePath;
             if (install) {
                 WriteShellVerb(@"Software\Classes\Directory\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟"), exe, "\"%1\"");
-                WriteShellVerb(@"Software\Classes\Directory\Background\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟此資料夾"), exe, "\"%V\"");
+                WriteShellVerb(@"Software\Classes\Directory\Background\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟此資料夾"), exe, "\"%V\\.\"");
                 WriteShellVerb(@"Software\Classes\SystemFileAssociations\image\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟"), exe, "\"%1\"");
                 foreach (string ext in ComicArchiveExtensions)
                     WriteShellVerb(@"Software\Classes\SystemFileAssociations\" + ext + @"\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟"), exe, "\"%1\"");
@@ -310,7 +310,7 @@ namespace BlinkView {
 
         public static void SetExplorerShortcutAutoStart(bool enable) {
             if (PackagePaths.IsPackaged) return;
-            using (var k = Registry.CurrentUser.OpenSubKey(RunKeyPath, true)) {
+            using (var k = enable ? Registry.CurrentUser.CreateSubKey(RunKeyPath) : Registry.CurrentUser.OpenSubKey(RunKeyPath, true)) {
                 if (k == null) return;
                 if (enable) {
                     string path = ExplorerShortcutExePath;
@@ -330,8 +330,21 @@ namespace BlinkView {
                     "Microsoft","WindowsApps","BlinkViewStore.exe");
             }
         }
+        internal static string EscapeEverythingExecPath(string path) {
+            if (String.IsNullOrEmpty(path)) return "";
+            var sb = new StringBuilder(path.Length + 8);
+            for (int i = 0; i < path.Length; i++) {
+                char ch = path[i];
+                if (ch == '$') sb.Append("$$");
+                else if (ch == '(') sb.Append("$(");
+                else if (ch == ')') sb.Append("$)");
+                else if (ch == '%') sb.Append("%%");
+                else sb.Append(ch);
+            }
+            return sb.ToString();
+        }
         public static string EverythingCommand() {
-            return "$exec(\"" + EverythingTarget + "\" \"%1\")";
+            return "$exec(\"" + EscapeEverythingExecPath(EverythingTarget) + "\" \"%1\")";
         }
 
         public static bool IsEverythingRunning() {

@@ -73,10 +73,11 @@ namespace BlinkViewExplorer {
         [PreserveSig] int QueryActiveShellView([MarshalAs(UnmanagedType.Interface)] out object view);
     }
     sealed class HotkeyWindow : NativeWindow, IDisposable {
-        readonly Action pressed;
-        public HotkeyWindow(Action action) { pressed=action; CreateHandle(new CreateParams { Caption="BlinkView shortcut receiver" }); }
+        readonly Action pressed,dropped;
+        public HotkeyWindow(Action action,Action onDrop) { pressed=action; dropped=onDrop; CreateHandle(new CreateParams { Caption="BlinkView shortcut receiver" }); }
         protected override void WndProc(ref Message message) {
             if(message.Msg==0x312 && message.WParam.ToInt32()==731) { pressed(); return; }
+            if(message.Msg==0x8001) { dropped(); return; }
             base.WndProc(ref message);
         }
         public void Dispose() { DestroyHandle(); }
@@ -85,6 +86,10 @@ namespace BlinkViewExplorer {
         delegate IntPtr HookProc(int code,IntPtr w,IntPtr l);
         [DllImport("user32.dll",SetLastError=true)] static extern IntPtr SetWindowsHookEx(int id,HookProc callback,IntPtr module,uint thread);
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window,int id,uint modifiers,uint key);
+        delegate void WinEventDelegate(IntPtr hWinEventHook,uint eventType,IntPtr hwnd,int idObject,int idChild,uint dwEventThread,uint dwmsEventTime);
+        [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint eventMin,uint eventMax,IntPtr hmodWinEventProc,WinEventDelegate lpfnWinEventProc,uint idProcess,uint idThread,uint dwFlags);
+        [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window,uint message,IntPtr w,IntPtr l);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window,int id);
         [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint processId);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -100,12 +105,13 @@ namespace BlinkViewExplorer {
         readonly NotifyIcon tray;
         readonly Control dispatcher=new Control();
         readonly HookProc callback;
+        readonly WinEventDelegate focusCallback;
         readonly Thread hookThread;
         readonly ManualResetEvent started=new ManualResetEvent(false);
-        IntPtr hook;
+        IntPtr hook,focusHook;
         uint hookThreadId;
         volatile bool enabled=true,closing;
-        bool lc,rc,ls,rs,la,ra,lw,rw,registered;
+        bool registered;
         HotkeyWindow receiver;
         int busy;
         // Per-process, session-local handshake. The updater holds the paused
@@ -121,9 +127,12 @@ namespace BlinkViewExplorer {
             toggle.CheckedChanged+=delegate {
                 enabled=toggle.Checked;
                 if(pausedState!=null) {if(enabled)pausedState.Reset();else pausedState.Set();}
+                if(!enabled && receiver!=null && receiver.Handle!=IntPtr.Zero)
+                    PostMessage(receiver.Handle,0x8001,IntPtr.Zero,IntPtr.Zero);
             };
             menu.Items.Add(toggle); menu.Items.Add(I18n.T("結束快捷鍵工具"),null,delegate { ExitThread(); }); tray.ContextMenuStrip=menu;
             callback=Keyboard;
+            focusCallback=ForegroundChanged;
             hookThread=new Thread(HookLoop) { IsBackground=true,Name="BlinkView Explorer keyboard hook" };
             hookThread.Start(); started.WaitOne(3000);
             if(hook==IntPtr.Zero) { if(!resume)MessageBox.Show(I18n.T("無法啟用鍵盤捷徑。請改用「傳送到」。"),"BlinkView"); closing=true; }
@@ -143,15 +152,26 @@ namespace BlinkViewExplorer {
         }
         void HookLoop() {
             hookThreadId=GetCurrentThreadId();
-            lc=Down(162);rc=Down(163);ls=Down(160);rs=Down(161);la=Down(164);ra=Down(165);lw=Down(91);rw=Down(92);
-            using(receiver=new HotkeyWindow(HotkeyPressed)) {
-                hook=SetWindowsHookEx(13,callback,GetModuleHandle(null),0); started.Set();
+            using(receiver=new HotkeyWindow(HotkeyPressed,DropHotkey)) {
+                hook=SetWindowsHookEx(13,callback,GetModuleHandle(null),0);
+                if(hook!=IntPtr.Zero) focusHook=SetWinEventHook(0x0003,0x0003,IntPtr.Zero,focusCallback,0,0,0x0000);
+                started.Set();
                 if(hook!=IntPtr.Zero) {
                     Application.Run();
-                    if(registered) UnregisterHotKey(receiver.Handle,731);
+                    DropHotkey();
+                    if(focusHook!=IntPtr.Zero) { UnhookWinEvent(focusHook); focusHook=IntPtr.Zero; }
                     UnhookWindowsHookEx(hook); hook=IntPtr.Zero;
                 }
             }
+        }
+        void DropHotkey() {
+            if(registered && receiver!=null && receiver.Handle!=IntPtr.Zero) {
+                UnregisterHotKey(receiver.Handle,731);
+                registered=false;
+            }
+        }
+        void ForegroundChanged(IntPtr hWinEventHook,uint eventType,IntPtr hwnd,int idObject,int idChild,uint dwEventThread,uint dwmsEventTime) {
+            if(registered && (!enabled || closing || !Explorer(hwnd))) DropHotkey();
         }
         static bool Explorer(IntPtr window) {
             var name=new StringBuilder(64); GetClassName(window,name,64);
@@ -159,7 +179,7 @@ namespace BlinkViewExplorer {
         }
         void HotkeyPressed() {
             IntPtr target=GetForegroundWindow();
-            if(!enabled || closing || !Explorer(target)) return;
+            if(!enabled || closing || !Explorer(target)) { DropHotkey(); return; }
             // WM_HOTKEY grants the receiver a normal user-input activation path.
             if(Interlocked.CompareExchange(ref busy,1,0)==0) {
                 try { dispatcher.BeginInvoke(new Action(()=>Open(target))); }
@@ -172,18 +192,15 @@ namespace BlinkViewExplorer {
                 int msg=w.ToInt32(),key=Marshal.ReadInt32(l);
                 bool down=msg==0x100 || msg==0x104,up=msg==0x101 || msg==0x105;
                 if(down||up) {
-                    switch(key) {
-                        case 162: case 17: lc=down; break; case 163: rc=down; break;
-                        case 160: case 16: ls=down; break; case 161: rs=down; break;
-                        case 164: case 18: la=down; break; case 165: ra=down; break;
-                        case 91: lw=down; break; case 92: rw=down; break;
-                    }
-                    // Register only while Ctrl is held in Explorer. Check every key before
-                    // forwarding it, so Ctrl+Q in a different application remains untouched.
-                    bool wanted=enabled && !closing && (lc||rc) && !(ls||rs||la||ra||lw||rw) && Explorer(GetForegroundWindow());
+                    bool ctrl=(key==162||key==163||key==17)?down:(Down(162)||Down(163));
+                    bool shift=(key==160||key==161||key==16)?down:(Down(160)||Down(161));
+                    bool alt=(key==164||key==165||key==18)?down:(Down(164)||Down(165));
+                    bool win=(key==91||key==92)?down:(Down(91)||Down(92));
+                    // Register only while Ctrl is held in Explorer. Query live key state so
+                    // UIPI elevated windows or Win+L never leave modifier flags stuck.
+                    bool wanted=enabled && !closing && ctrl && !(shift||alt||win) && Explorer(GetForegroundWindow());
                     if(wanted && !registered) registered=RegisterHotKey(receiver.Handle,731,0x4002,81);
-                    else if(!wanted && registered) { UnregisterHotKey(receiver.Handle,731); registered=false; }
-
+                    else if(!wanted && registered) DropHotkey();
                 }
             }
             return CallNextHookEx(hook,code,w,l);
@@ -231,11 +248,14 @@ namespace BlinkViewExplorer {
                 shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")); windows=((dynamic)shell).Windows();
                 var visible=new List<object>();
                 for(int i=0;i<(int)((dynamic)windows).Count;i++) {
-                    object window=((dynamic)windows).Item(i); bool retained=false;
+                    object window=null; bool retained=false;
                     try {
+                        window=((dynamic)windows).Item(i);
+                        if(window==null) continue;
                         if(Convert.ToInt64(((dynamic)window).HWND)!=target.ToInt64()) continue;
                         matches.Add(window); retained=true; if(VisibleView(window)==true) visible.Add(window);
-                    } finally { if(!retained) Release(window); }
+                    } catch { continue; }
+                    finally { if(!retained) Release(window); }
                 }
                 object active=visible.Count==1?visible[0]:matches.Count==1 && VisibleView(matches[0])!=false?matches[0]:null;
                 if(active==null) throw new InvalidOperationException(I18n.T("無法確認目前的檔案總管分頁。"));
@@ -268,7 +288,9 @@ namespace BlinkViewExplorer {
                 closing=true;
                 if(stopListener!=null)stopListener.Unregister(null);
                 if(hookThreadId!=0) PostThreadMessage(hookThreadId,0x12,IntPtr.Zero,IntPtr.Zero);
+                if(tray.ContextMenuStrip!=null)tray.ContextMenuStrip.Dispose();
                 tray.Dispose(); dispatcher.Dispose();
+                started.Dispose();
                 if(ready!=null)ready.Dispose();
                 if(stopRequest!=null)stopRequest.Dispose();
                 if(pausedState!=null)pausedState.Dispose();

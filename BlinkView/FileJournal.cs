@@ -208,11 +208,28 @@ namespace BlinkView {
         FileRecord partialBatch;
         public FileJournal(Func<string,string> recycle,Action<string,string> restore,Action<string,string> move) { this.recycle=recycle; this.restore=restore; this.move=move; }
         public static void Vacant(string path) { if(File.Exists(path)||Directory.Exists(path)) throw new IOException("目的位置已有同名檔案，未覆蓋："+path); }
+        static string SafeOutputLeaf(string source) {
+            string raw=source??"";
+            int sep=raw.LastIndexOfAny(new[]{'\\','/'});
+            string leaf=sep>=0?raw.Substring(sep+1):raw;
+            char[] invalid=Path.GetInvalidFileNameChars();
+            var sb=new System.Text.StringBuilder(leaf.Length);
+            for(int i=0;i<leaf.Length;i++) {
+                char ch=leaf[i];
+                sb.Append(ch<32||Array.IndexOf(invalid,ch)>=0?'_':ch);
+            }
+            string clean=sb.ToString().Trim().TrimEnd('.',' ');
+            if(String.IsNullOrEmpty(clean))clean="file";
+            if(RenamePolicy.IsWindowsDeviceName(clean))clean="_"+clean;
+            return clean;
+        }
         public static string Destination(string source,string folder) {
             folder=Path.GetFullPath(folder);
             if(!Directory.Exists(folder)) throw new DirectoryNotFoundException("請先建立並在選項指定目的資料夾："+folder);
-            if(String.Equals(Path.GetDirectoryName(Path.GetFullPath(source)).TrimEnd(Path.DirectorySeparatorChar),folder.TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase)) throw new IOException("目的資料夾與原資料夾相同。");
-            string name=Path.GetFileNameWithoutExtension(source),ext=Path.GetExtension(source),path=Path.Combine(folder,Path.GetFileName(source));
+            bool archiveEntry=ArchiveSource.IsEntry(source);
+            if(!archiveEntry && String.Equals(Path.GetDirectoryName(Path.GetFullPath(source)).TrimEnd(Path.DirectorySeparatorChar),folder.TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase)) throw new IOException("目的資料夾與原資料夾相同。");
+            string leaf=archiveEntry?SafeOutputLeaf(source):Path.GetFileName(source);
+            string name=Path.GetFileNameWithoutExtension(leaf),ext=Path.GetExtension(leaf),path=Path.Combine(folder,leaf);
             for(int i=1;File.Exists(path)||Directory.Exists(path);i++) { if(i>100000) throw new IOException("同名檔案過多。"); path=Path.Combine(folder,name+" ("+i+")"+ext); }
             return path;
         }
@@ -244,9 +261,10 @@ namespace BlinkView {
             }
         }
         public FileRecord Execute(FileAction action,string source,string folder,string[] catalog,int position,bool recordHistory=true) {
-            source=Path.GetFullPath(source);
+            bool archiveEntry=ArchiveSource.IsEntry(source);
+            if(!archiveEntry)source=Path.GetFullPath(source);
             var record=new FileRecord {Action=action,Source=source,Position=position};
-            if(ArchiveSource.IsEntry(source)) {
+            if(archiveEntry) {
                 if(action!=FileAction.Copy)throw new IOException("封存檔內圖片為唯讀。");
                 using(var lease=ArchiveSource.Materialize(source)) {
                     record.Destination=CopyDestination(source,lease.Path,folder);

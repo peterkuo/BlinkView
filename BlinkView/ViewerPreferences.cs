@@ -249,10 +249,12 @@ namespace BlinkView {
      details.Children.Add(status);
      status.IsVisibleChanged+=async delegate {
       if(!status.IsVisible||status.Children.Count!=0)return;
-      bool missing=await Task.Run(()=>PdfTextPlugin.MissingChineseRuntime());
-      if(!missing||!status.IsVisible||status.Children.Count!=0)return;
-      status.Children.Add(new TextBlock {Text=PdfRuntimeMessage(),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,6)});
-      status.Children.Add(PdfRuntimeDownload(dialog));
+      try {
+       bool missing=await Task.Run(()=>PdfTextPlugin.MissingChineseRuntime());
+       if(!missing||!status.IsVisible||status.Children.Count!=0)return;
+       status.Children.Add(new TextBlock {Text=PdfRuntimeMessage(),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,6)});
+       status.Children.Add(PdfRuntimeDownload(dialog));
+      } catch(Exception ex) {AppLog.Write("Preferences","Could not check PDF runtime",ex);}
      };
     }
     var package=PluginCatalog.Find(plugin.Id);
@@ -679,6 +681,7 @@ namespace BlinkView {
    runBenchmark.Click+=async delegate {
     runBenchmark.IsEnabled=false;
     try {await Benchmark();}
+    catch(Exception ex) {AppLog.Write("Benchmark",ex.Message,ex);}
     finally {runBenchmark.IsEnabled=current!=null&&!benchmarking;}
    };
    var copyDiagnostic=new Button {Content=I18n.T("複製診斷摘要（省略檔名／路徑）"),Padding=new Thickness(14,6,14,6),Margin=new Thickness(0,10,0,0),HorizontalAlignment=HorizontalAlignment.Stretch};

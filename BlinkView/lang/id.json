@@ -1795,5 +1795,6 @@
   "透過 Vulkan／DX12 GPU 與 AVX2 加速多廠牌 RAW 與富士 X-Trans 顯影。不支援或失敗時自動回退原有 LibRaw 路徑。": "Mempercepat pemrosesan RAW berbagai merek dan Fujifilm X-Trans melalui GPU Vulkan/DX12 dan AVX2. Otomatis kembali ke LibRaw jika tidak didukung atau gagal.",
   "自然去模糊（高斯反卷積＋無鬼影手震）": "Deblur alami (RL Gaussian + gerak bebas bayangan)",
   "自動背景讀取 RAW 直方圖": "Muat histogram RAW otomatis di latar belakang",
-  "上次簽名": "Tanda tangan terakhir"
+  "上次簽名": "Tanda tangan terakhir",
+  "僅支援 .exe 外部程式。": "Hanya program eksternal .exe yang didukung."
 }

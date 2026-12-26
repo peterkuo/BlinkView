@@ -266,9 +266,9 @@ namespace BlinkView {
   async void CopyMarkedPaths() {try {var paths=await Task.Run(()=>MarkedList.Read(settings.MarkListPath));if(paths.Length==0) {Notice(I18n.T("標記清單是空的。"));return;}Clipboard.SetText(String.Join("\r\n",paths));Notice(I18n.F("已複製標記清單 {0} 個路徑。",paths.Length));}catch(Exception ex) {Notice(I18n.T("複製標記清單失敗：")+ex.Message);}}
   void NewViewer() {try {Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location,"--new-window") {UseShellExecute=false});}catch(Exception ex) {Notice(I18n.T("無法另開視窗：")+ex.Message);}}
   ExternalProgram[] ExternalPrograms() {
-   if(String.IsNullOrEmpty(settings.ExternalEditors))
-    return ExternalProgram.ReadSettings(null,settings.ExternalEditor);
    try {
+    if(String.IsNullOrEmpty(settings.ExternalEditors))
+     return ExternalProgram.ReadSettings(null,settings.ExternalEditor);
     var entries=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<string[][]>(settings.ExternalEditors);
     return ExternalProgram.ReadSettings(entries??new string[0][],null);
    } catch(ArgumentException){return new ExternalProgram[0];}
@@ -358,6 +358,8 @@ namespace BlinkView {
     }
    }
    try {
+    if(!String.Equals(Path.GetExtension(program.Executable),".exe",StringComparison.OrdinalIgnoreCase))
+     throw new InvalidOperationException(I18n.T("僅支援 .exe 外部程式。"));
     var info=new ProcessStartInfo(program.Executable,ExternalCommandLine.Build(arguments,path)) {
      UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(program.Executable)
     };

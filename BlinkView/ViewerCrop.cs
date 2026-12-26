@@ -575,6 +575,8 @@ namespace BlinkView {
                 if (bmp == null) { EndCropMode(); return; }
                 string saved = SaveCroppedToDisk(bmp, I18n.F("另存截圖並以 {0} 開啟", program.Name));
                 if (saved == null) return;
+                if (!String.Equals(Path.GetExtension(program.Executable), ".exe", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(I18n.T("僅支援 .exe 外部程式。"));
                 var info = new System.Diagnostics.ProcessStartInfo(program.Executable, ExternalCommandLine.Build(arguments, saved)) {
                     UseShellExecute = false,
                     WorkingDirectory = Path.GetDirectoryName(program.Executable)

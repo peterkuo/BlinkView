@@ -45,7 +45,7 @@ namespace BlinkView {
             Loaded+=delegate {ResetReadingIdle();};
             Activated+=delegate {if(fullScreen)ResetReadingIdle();};
             Deactivated+=delegate {if(fullScreen)ResetReadingIdle();};
-            Closed+=delegate {idlePointerTimer.Stop();idleFocusTimer.Stop();};
+            Closed+=delegate {idlePointerTimer.Stop();idleFocusTimer.Stop();hoverHideTimer.Stop();};
         }
 
         void HideEmptyGridPicksForPaging() {
@@ -429,6 +429,7 @@ namespace BlinkView {
         }
 
         void ResetHoverTimer() {
+            if(!IsLoaded)return;
             hoverHideTimer.Stop();
             hoverHideTimer.Start();
         }

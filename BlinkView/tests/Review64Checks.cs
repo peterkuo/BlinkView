@@ -1163,6 +1163,21 @@ static class Review64Checks {
                         var hInfo=HeicContainer.Inspect(msHeic);
                         Check(hInfo!=null,"HEIC 64-bit high-bit box size terminates cleanly without infinite loop");
                     }
+
+                    // 1465 UI & Windows-integration audit regression checks
+                    Check(WindowsIntegration.EscapeEverythingExecPath(@"C:\Tools (x64)\100%$app\BlinkView.exe")==@"C:\Tools $(x64$)\100%%$$app\BlinkView.exe",
+                        "Everything $exec path escapes $, (, ), % metacharacters");
+                    string dummyArchive=Path.Combine(pdfDir,"reserved_test.cbz");
+                    File.WriteAllBytes(dummyArchive,new byte[]{0x50,0x4B,0x05,0x06,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0});
+                    string destReserved=FileJournal.Destination(dummyArchive+"\\CON.jpg",pdfDir);
+                    Check(Path.GetFileName(destReserved)=="_CON.jpg","FileJournal sanitizes Windows reserved device name from archive");
+                    string destInvalid=FileJournal.Destination(dummyArchive+"\\a:b?.jpg",pdfDir);
+                    Check(Path.GetFileName(destInvalid)=="a_b_.jpg","FileJournal sanitizes invalid filename chars from archive");
+                    string caseFrom=Path.Combine(pdfDir,"case_rename_1465.txt");
+                    string caseTo=Path.Combine(pdfDir,"CASE_RENAME_1465.txt");
+                    File.WriteAllText(caseFrom,"ok");
+                    RenamePolicy.Move(caseFrom,caseTo);
+                    Check(File.Exists(caseTo)&&File.ReadAllText(caseTo)=="ok","RenamePolicy case-only rename succeeds with short temp name");
                 }
                 byte[] samplePx=new byte[4];
                 rendered.CopyPixels(new System.Windows.Int32Rect(rw/4,rh/4,1,1),samplePx,4,0);
