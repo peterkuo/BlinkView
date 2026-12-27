@@ -196,6 +196,8 @@ static class Review64Checks {
         return Concat(ftyp,meta,mdat);
     }
 
+    // Match the WPF application and the isolated desktop review host.
+    [STAThread]
     public static int Main(string[] args) {
         string tmpDir=Path.Combine(Path.GetTempPath(),"BlinkView-Review64-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tmpDir);
@@ -1939,6 +1941,10 @@ static class Review64Checks {
             CheckNativeCodecsAndPlugins();
             CatalogChecks.Run();
             Check(true,"Sorted folder scan publishes bounded batches and observes cancellation");
+            // The overwrite check reopens the PDF. Release it before removing
+            // the fixtures and before native libraries start shutting down.
+            PdfTraditional.ReleaseNativeDocumentAndWait();
+            PdfSource.Cleanup(true);
             if(skipped==0)Console.WriteLine("Review64Checks PASS ("+passed+" checks)");
             else Console.WriteLine("Review64Checks PARTIAL ("+passed+" checks passed, "+skipped+" groups skipped)");
             return 0;

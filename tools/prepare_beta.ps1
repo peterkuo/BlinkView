@@ -84,8 +84,22 @@ try {
         } finally { $zip.Dispose() }
         Write-Host 'WebP fixtures and self-test with FFmpeg in disposable test copies only'
     }
+    $started = Get-Date
     & .\BlinkView\TestReview64.cmd --pdfium | Tee-Object -FilePath "$run/review.log"
-    Assert-NativeSuccess 'Core checks'
+    $reviewExit = $LASTEXITCODE
+    if ($reviewExit) {
+        if ($env:GITHUB_ACTIONS -eq 'true') {
+            # Diagnostic only on the disposable CI runner. Do not print paths.
+            $filter = @{LogName='Application'; ProviderName='Application Error'; Id=1000; StartTime=$started}
+            foreach ($event in (Get-WinEvent -FilterHashtable $filter -ErrorAction SilentlyContinue)) {
+                $fields = $event.Properties
+                if ($fields.Count -gt 6 -and $fields[0].Value -eq 'TestReview64.exe') {
+                    Write-Host "Core check fault module $($fields[3].Value), exception $($fields[6].Value)"
+                }
+            }
+        }
+        throw "Core checks failed with exit code $reviewExit"
+    }
     if (!(Select-String -LiteralPath "$run/review.log" -Pattern '^Review64Checks PASS \(\d+ checks\)$')) {
         throw 'Incomplete core checks. Supply the pinned WebpTestArchive for animated WebP fixtures.'
     }
