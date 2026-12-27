@@ -42,11 +42,6 @@ try {
     $helper = Join-Path $sensor 'BlinkView/plugins/photo-info/BlinkViewSensor.exe'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\validate_lang.ps1
     Assert-NativeSuccess 'Language validation'
-    & .\BlinkView\TestReview64.cmd --pdfium
-    Assert-NativeSuccess 'Core checks'
-    & .\BlinkView\TestReview64.exe --adaptive
-    Assert-NativeSuccess 'Adaptive replay'
-
     # The SDK tests need a host with no providers installed. Keep it out of the release.
     $fixture = Join-Path $run 'sdk-fixture'
     & .\tools\package_release.ps1 -LiteOnly -ExpectedVersion "v$version" -OutputDirectory $fixture
@@ -68,25 +63,34 @@ try {
     Assert-NativeSuccess 'Bundled OpenCC'
     if ([IO.File]::ReadAllText("$run/result.txt").Trim() -cne ([string][char]0x6f22 + [char]0x8a9e)) { throw 'OpenCC output mismatch' }
     Write-Host 'PASS bundled OpenCC s2tw'
-    # Windows Server may lack a WIC WebP decoder. Add the optional runtime
-    # only to this self-test installation, after packaging. Subsequent desktop
-    # probes extract the original Portable ZIP independently.
+    # The animation fixtures require ffmpeg.exe even when WIC supports WebP.
+    # Both test roots are disposable. All distributable archives are sealed
+    # before extracting the pinned codec. Desktop probes unpack the original ZIP.
     if ($WebpTestArchive) {
         $package = 'ffmpeg-N-129410-g7deb6639f9-win64-lgpl-shared'
         if ((Get-FileHash -LiteralPath $WebpTestArchive).Hash -ne 'DAC96D65FE5FD1DA67489BF0502AC1CD5507D39898603E54EE51EE5FCBD9BE9C') {
             throw 'WebP test dependency hash mismatch'
         }
         $codecDir = (New-Item -ItemType Directory -Path "$app/native/ffmpeg").FullName
+        $reviewCodec = (New-Item -ItemType Directory -Path "$work/BlinkView/native/ffmpeg").FullName
         $zip = [IO.Compression.ZipFile]::OpenRead($WebpTestArchive)
         try {
             foreach ($file in 'ffmpeg.exe','ffprobe.exe','avcodec-63.dll','avdevice-63.dll','avfilter-12.dll','avformat-63.dll','avutil-61.dll','swresample-7.dll','swscale-10.dll') {
                 $entry = $zip.GetEntry("$package/bin/$file")
                 if (!$entry) { throw "Missing WebP test dependency $file" }
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $codecDir $file))
+                Copy-Item -LiteralPath (Join-Path $codecDir $file) -Destination $reviewCodec
             }
         } finally { $zip.Dispose() }
-        Write-Host 'WebP self-test with optional FFmpeg in the extracted test copy only'
+        Write-Host 'WebP fixtures and self-test with FFmpeg in disposable test copies only'
     }
+    & .\BlinkView\TestReview64.cmd --pdfium | Tee-Object -FilePath "$run/review.log"
+    Assert-NativeSuccess 'Core checks'
+    if (!(Select-String -LiteralPath "$run/review.log" -Pattern '^Review64Checks PASS \(\d+ checks\)$')) {
+        throw 'Incomplete core checks. Supply the pinned WebpTestArchive for animated WebP fixtures.'
+    }
+    & .\BlinkView\TestReview64.exe --adaptive
+    Assert-NativeSuccess 'Adaptive replay'
     if (!('ReaderDesktop' -as [type])) { Add-Type -Path .\tools\ReaderDesktop.cs }
     $code = [ReaderDesktop]::Run("$app\BlinkView.exe",('"{0}\BlinkView.exe" --self-test' -f $app))
     $result = Join-Path $app 'self-test-result.txt'
