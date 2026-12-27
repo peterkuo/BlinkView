@@ -41,7 +41,7 @@
     },
     {
       "file": "licenses/libraw/bayer/sources.zip",
-      "sha256": "5DEEB5D008CAE9D753A5B7E088A59930A22A21D531515064000CB1F4BA862A55"
+      "sha256": "4F425DDAAEFD83697247E415627DFB017212A8CB39E2B74A8A63E76B300305D3"
     },
     {
       "file": "native/bayer/ahd.ptx",

@@ -115,7 +115,7 @@ $raf = Get-Content -LiteralPath $sourceFiles[$rafInventory] -Raw -Encoding UTF8 
 foreach ($item in $raf.files) { Assert-ComponentHash $item.file $item.sha256 }
 if ($includeBayer) {
     $inventory = 'licenses/libraw/bayer/SOURCE.json'
-    Assert-ComponentHash $inventory 'B2E154443E1C5829BF4A98F413F04CDA3E652E2708132E721C892B0877A190C2'
+    Assert-ComponentHash $inventory '0B1C6A06CAD908E3472D8415F20CE0886FC2EEF64B83F5D35D5DBAAF978EE6FE'
     $bayer = Get-Content -LiteralPath $sourceFiles[$inventory] -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($item in $bayer.files) { Assert-ComponentHash $item.file $item.sha256 }
     foreach ($file in $sourceFiles.Keys) {

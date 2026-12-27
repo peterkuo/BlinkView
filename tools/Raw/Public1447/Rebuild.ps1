@@ -12,7 +12,7 @@ function Test-Pin([string]$Path,[string]$Pin) {
 $root=(Resolve-Path "$PSScriptRoot/../../..").Path
 $dest="$root/tmp/results/$Tag"
 $manifest="$SourceDirectory/SOURCE.json"
-Test-Pin $manifest 'B2E154443E1C5829BF4A98F413F04CDA3E652E2708132E721C892B0877A190C2'
+Test-Pin $manifest '0B1C6A06CAD908E3472D8415F20CE0886FC2EEF64B83F5D35D5DBAAF978EE6FE'
 $m=Get-Content -Raw -LiteralPath $manifest|ConvertFrom-Json
 $source="$SourceDirectory/sources.zip"
 Test-Pin $source ($m.files|Where-Object file -like '*/sources.zip').sha256
