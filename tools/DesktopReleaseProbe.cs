@@ -1355,7 +1355,13 @@ static class DesktopReleaseProbe {
         byte[] original=File.ReadAllBytes(kept),restore=File.ReadAllBytes(normal);
         Open(kept,3);
         var targets=new[]{kept,normal,permanent};
-        foreach(string path in targets)Call(viewer,"TogglePickTarget",path);
+        foreach(string path in targets) {
+            if(Current!=path)Call(viewer,"JumpTo",Array.IndexOf(Files,path),true,false,true,true);
+            Wait(()=>Current==path&&Call(viewer,"DisplayedStamp",path)!=null,"display fixture before picking");
+            Call(viewer,"TogglePickTarget",path);
+            Check(Picks.Contains(path),"pick displayed fixture before batch confirmation");
+        }
+        Check(Picks.SetEquals(targets),"only the three confirmed fixtures are picked");
         bool confirmed=false;
         Func<string,bool> canRecycle=path=>path!=permanent&&(path!=kept||!confirmed);
         var confirmationTimer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(10)};
