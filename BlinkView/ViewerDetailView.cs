@@ -13,6 +13,16 @@ using Microsoft.Win32;
 
 namespace BlinkView {
     sealed partial class Viewer {
+        // Both registration and completion run on the window dispatcher.
+        sealed class SaveLifetime {
+            int active;
+            TaskCompletionSource<bool> drained;
+            public bool Busy {get{return active!=0;}}
+            public Task Completion {get{return drained.Task;}}
+            public void Enter(){if(active++==0)drained=new TaskCompletionSource<bool>();}
+            public void Leave(){if(--active==0)drained.TrySetResult(true);}
+        }
+        readonly SaveLifetime pendingCopies=new SaveLifetime();
         readonly MenuItem detailOption=new MenuItem {Visibility=Visibility.Collapsed};
         Grid detailHost;
         sealed class DetailInputLayer : Grid {
@@ -784,12 +794,13 @@ namespace BlinkView {
             var levels=DetailRenderSettings();var motion=detailMotion;int angle=surface.Rotation;
             bool flip=surface.FlipHorizontal;
             var job=CancellationTokenSource.CreateLinkedTokenSource(detailLife.Token);detailExport=job;RefreshDetailControls();
+            pendingCopies.Enter();
             try {
                 var render=detailRenderer;
                 await Task.Run(()=>WriteProviderCopy(render,sourcePath,destination,source,output,selected,levels,motion,angle,flip,replace,job.Token),job.Token);
                 if(!job.IsCancellationRequested)Notice(I18n.T("已儲存")+" "+destination);
             }catch(OperationCanceledException){}catch(Exception ex){if(!job.IsCancellationRequested)Notice(ex.GetBaseException().Message);}
-            finally {if(detailExport==job)detailExport=null;job.Dispose();RefreshDetailControls();}
+            finally {if(detailExport==job)detailExport=null;job.Dispose();pendingCopies.Leave();RefreshDetailControls();}
         }
         static void WriteDetailCopy(string original,string destination,BitmapSource source,Int32Rect output,Int32Rect selected,
                                     int[] levels,Vector motion,int angle,bool flip,FileStamp replace,CancellationToken token) {

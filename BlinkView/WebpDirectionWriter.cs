@@ -151,6 +151,29 @@ namespace BlinkView {
             }
         }
 
+        // The native static decoder returns scaled pixels only. Inspect the coded image, not an animated canvas.
+        internal static bool TryFrameSize(byte[] data,out int width,out int height) {
+            width=height=0;
+            if(data==null || data.Length<12 || Encoding.ASCII.GetString(data,0,4)!="RIFF" ||
+                Encoding.ASCII.GetString(data,8,4)!="WEBP")return false;
+            int pos=12;
+            while(pos<=data.Length-8) {
+                uint tag=ReadU32(data,pos),size=ReadU32(data,pos+4);
+                pos+=8;
+                long end=(long)pos+size+(size&1);
+                if(end>data.Length)return false;
+                if(tag==0x20385056 || tag==0x4c385056) { // VP8 or VP8L, with or without a preceding VP8X
+                    var header=new byte[Math.Min(size,10u)];
+                    Buffer.BlockCopy(data,pos,header,0,header.Length);
+                    if(tag==0x20385056)ParseVp8Size(header,out width,out height);
+                    else {bool alpha;ParseVp8lSize(header,out width,out height,out alpha);}
+                    return width>0 && height>0;
+                }
+                pos=(int)end;
+            }
+            return false;
+        }
+
         static void ParseVp8Size(byte[] data,out int width,out int height) {
             width=height=0;
             if(data.Length<10)return;

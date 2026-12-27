@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -13,14 +14,14 @@ using Microsoft.Win32;
 
 namespace BlinkView {
     sealed partial class Viewer {
-        bool TryGetCurrentPdfPage(out string pdfPath,out int pageIndexZeroBased,out string entry) {
+        bool TryGetCurrentPdfPage(out string pdfPath,out int pageIndexZeroBased,out string entry,bool checkExists=true) {
             pdfPath=null;
             pageIndexZeroBased=-1;
             entry=FocusedPicture();
             if(String.IsNullOrEmpty(entry)||!PdfAnnotator.IsAvailable)return false;
             string pageName;
             if(!PdfSource.Split(entry,out pdfPath,out pageName))return false;
-            if(String.IsNullOrEmpty(pdfPath)||!File.Exists(pdfPath))return false;
+            if(String.IsNullOrEmpty(pdfPath)||checkExists&&!File.Exists(pdfPath))return false;
             int ordinal;
             if(!Int32.TryParse(System.IO.Path.GetFileNameWithoutExtension(pageName),NumberStyles.None,CultureInfo.InvariantCulture,out ordinal)||ordinal<1)
                 return false;
@@ -28,47 +29,90 @@ namespace BlinkView {
             return true;
         }
 
-        bool CanAnnotateCurrentPdf() {
-            string pdfPath,entry;
-            int pageIndex;
-            return !fileBusy&&!restoringWork&&!benchmarking&&TryGetCurrentPdfPage(out pdfPath,out pageIndex,out entry);
+        static async Task<T> ReadPdfDetails<T>(string path,FileStamp drawn,CancellationToken token,Func<T> read) {
+            try {
+                return await Task.Run(()=>{
+                    using(new PdfSource.PriorityScope(PdfSource.RenderPriority.Preload)) {
+                        if(ArchiveSource.CheckPreload(path,token)!=PreloadDecision.AllowLocal)return default(T);
+                        var stamp=FileStamp.ReadPhysical(path);
+                        if(stamp==null||drawn!=null&&!FileStamp.Same(drawn,stamp))return default(T);
+                        T value=read();
+                        token.ThrowIfCancellationRequested();
+                        return FileStamp.Same(stamp,FileStamp.ReadPhysical(path))?value:default(T);
+                    }
+                },token);
+            } catch(OperationCanceledException) {}
+            catch(Exception ex) {AppLog.Write("PDF","Could not read document metadata",ex);}
+            return default(T);
         }
 
-        bool IsCurrentPdfEncrypted() {
-            string pdfPath,entry;
-            int pageIndex;
-            if(!TryGetCurrentPdfPage(out pdfPath,out pageIndex,out entry))return false;
-            bool enc,ro;
-            PdfAnnotator.IsProtectedOrReadOnly(pdfPath,out enc,out ro);
-            return enc;
+        async void AddPdfUnlockCommand(MenuItem menu,string path,string entry) {
+            int position=menu.Items.Count;
+            var list=files;
+            var drawn=DisplayedStamp(entry);
+            using(var owner=new CancellationTokenSource()) {
+                RoutedEventHandler close=(sender,e)=>{if(e.OriginalSource==menu)owner.Cancel();};
+                EventHandler quit=delegate {owner.Cancel();};
+                menu.SubmenuClosed+=close;
+                Closed+=quit;
+                try {
+                    var token=owner.Token;
+                    bool encrypted=await ReadPdfDetails(path,drawn,token,()=>PdfAnnotator.ShowUnlockCommand(path,token));
+                    if(!encrypted||token.IsCancellationRequested||!IsLoaded||!menu.IsSubmenuOpen||
+                        files!=list||entry!=FocusedPicture()||position>menu.Items.Count)return;
+                    menu.Items.Insert(position,Command("另存無密碼 PDF 副本…",()=>{
+                        if(files==list&&entry==FocusedPicture())SaveUnlockedPdfCopy();
+                    }));
+                } finally {
+                    menu.SubmenuClosed-=close;
+                    Closed-=quit;
+                }
+            }
+        }
+
+        FileStamp PdfDeliveryStamp(string pdfPath,string entry) {
+            var drawn=DisplayedStamp(entry);
+            if(drawn!=null&&FileStamp.Same(drawn,FileStamp.ReadPhysical(pdfPath)))return drawn;
+            Notice(I18n.T("檔案已變更或無法核對，已略過。"));
+            return null;
         }
 
         void CopyAllPdfText() {
             string pdfPath,entry;
             int pageIndex;
             if(!TryGetCurrentPdfPage(out pdfPath,out pageIndex,out entry))return;
+            var drawn=PdfDeliveryStamp(pdfPath,entry);
+            if(drawn==null)return;
             try {
                 Mouse.OverrideCursor=Cursors.Wait;
                 int totalPages,extractedPages;
                 bool truncated;
-                string allText=PdfAnnotator.ExtractAllText(pdfPath,out totalPages,out extractedPages,out truncated);
-                Mouse.OverrideCursor=null;
+                CancelClipboardImage();
+                int ticket=++inspectorCopyVersion;
+                uint sequence=ClipboardPictureData.Sequence();
+                string allText;
+                IntPtr hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                bool copied=false;
+                string clipError=null;
+                using(var input=PdfAnnotator.OpenSource(pdfPath,drawn)) {
+                    allText=PdfAnnotator.ExtractOpenedText(input,out totalPages,out extractedPages,out truncated);
+                    Mouse.OverrideCursor=null;
+                    if(!String.IsNullOrWhiteSpace(allText))for(int attempt=0;attempt<4&&!copied;attempt++) {
+                        try {
+                            if(!IsLoaded||ticket!=inspectorCopyVersion)return;
+                            ClipboardText.WriteIfCurrent(hwnd,allText,sequence);
+                            copied=true;
+                        } catch(OperationCanceledException){return;}
+                        catch(Exception cex) {
+                            clipError=cex.Message;
+                            Thread.Sleep(35);
+                        }
+                    }
+                }
                 if(String.IsNullOrWhiteSpace(allText)) {
                     MessageBox.Show(this,I18n.T("這份 PDF 沒有可複製的文字層（可能是純圖片掃描檔）。"),
                         I18n.T("複製 PDF 全文"),MessageBoxButton.OK,MessageBoxImage.Information);
                     return;
-                }
-                IntPtr hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;
-                bool copied=false;
-                string clipError=null;
-                for(int attempt=0;attempt<4&&!copied;attempt++) {
-                    try {
-                        ClipboardText.Write(hwnd,allText);
-                        copied=true;
-                    } catch(Exception cex) {
-                        clipError=cex.Message;
-                        Thread.Sleep(35);
-                    }
                 }
                 if(!copied) {
                     MessageBox.Show(this,I18n.F("寫入剪貼簿失敗：{0}",clipError??String.Empty),
@@ -95,6 +139,8 @@ namespace BlinkView {
             string pdfPath,entry;
             int pageIndex;
             if(!TryGetCurrentPdfPage(out pdfPath,out pageIndex,out entry))return;
+            var drawn=PdfDeliveryStamp(pdfPath,entry);
+            if(drawn==null)return;
             int totalPages=PdfCatalogPageCount(pdfPath);
             if(totalPages<1)totalPages=PdfTraditional.TryGetPageCount(pdfPath,CancellationToken.None);
             if(totalPages<1)return;
@@ -151,6 +197,8 @@ namespace BlinkView {
                 DefaultExt=".pdf",
                 OverwritePrompt=true
             };
+            FileStamp chosen=null;
+            sfd.FileOk+=delegate {chosen=FileStamp.ReadPhysical(sfd.FileName);};
             if(sfd.ShowDialog(this)!=true)return;
             if(String.Equals(System.IO.Path.GetFullPath(sfd.FileName),System.IO.Path.GetFullPath(pdfPath),StringComparison.OrdinalIgnoreCase)) {
                 MessageBox.Show(this,I18n.T("請另存為不同檔名，避免覆寫原檔。"),I18n.T("擷取 PDF 頁面另存"),MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -158,7 +206,7 @@ namespace BlinkView {
             }
             try {
                 Mouse.OverrideCursor=Cursors.Wait;
-                PdfAnnotator.ExtractPages(pdfPath,chosenRange,sfd.FileName);
+                PdfAnnotator.ExtractPagesChecked(pdfPath,chosenRange,sfd.FileName,drawn,chosen);
                 Mouse.OverrideCursor=null;
                 var openNew=MessageBox.Show(this,
                     I18n.F("已擷取頁面並儲存：\n{0}\n\n要立即開啟這份新檔案嗎？",sfd.FileName),
@@ -175,6 +223,8 @@ namespace BlinkView {
             string pdfPath,entry;
             int pageIndex;
             if(!TryGetCurrentPdfPage(out pdfPath,out pageIndex,out entry))return;
+            var drawn=PdfDeliveryStamp(pdfPath,entry);
+            if(drawn==null)return;
             var confirm=MessageBox.Show(this,
                 I18n.T("即將另存一份「移除開啟密碼」的 PDF 副本，方便本機歸檔或列印。\n請注意妥善保管，避免外流敏感個資。要繼續嗎？"),
                 I18n.T("另存無密碼 PDF 副本"),MessageBoxButton.YesNo,MessageBoxImage.Question);
@@ -190,6 +240,8 @@ namespace BlinkView {
                 DefaultExt=".pdf",
                 OverwritePrompt=true
             };
+            FileStamp chosen=null;
+            sfd.FileOk+=delegate {chosen=FileStamp.ReadPhysical(sfd.FileName);};
             if(sfd.ShowDialog(this)!=true)return;
             if(String.Equals(System.IO.Path.GetFullPath(sfd.FileName),System.IO.Path.GetFullPath(pdfPath),StringComparison.OrdinalIgnoreCase)) {
                 MessageBox.Show(this,I18n.T("請另存為不同檔名，避免覆寫原檔。"),I18n.T("另存無密碼 PDF 副本"),MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -197,7 +249,7 @@ namespace BlinkView {
             }
             try {
                 Mouse.OverrideCursor=Cursors.Wait;
-                PdfAnnotator.SaveUnlockedCopy(pdfPath,sfd.FileName);
+                PdfAnnotator.SaveUnlockedCopyChecked(pdfPath,sfd.FileName,drawn,chosen);
                 Mouse.OverrideCursor=null;
                 MessageBox.Show(this,I18n.F("已儲存無密碼副本：\n{0}",sfd.FileName),
                     I18n.T("另存無密碼 PDF 副本"),MessageBoxButton.OK,MessageBoxImage.Information);
@@ -215,6 +267,12 @@ namespace BlinkView {
             if(!TryGetCurrentPdfPage(out pdfPath,out pageIndex,out entry))return;
 
             StopSequentialHold();StopRandomHold();StopSlideshow();
+            var opened=FileStamp.ReadPhysical(pdfPath);
+            var drawn=DisplayedStamp(entry);
+            if(opened==null||drawn!=null&&!FileStamp.Same(drawn,opened)) {
+                Notice(I18n.T("檔案已變更或無法核對，已略過。"));
+                return;
+            }
             bool hasText;
             Size logicalSize=Size.Empty;
             BitmapSource pageImage=null;
@@ -236,7 +294,11 @@ namespace BlinkView {
             bool isEncrypted,isReadOnly;
             PdfAnnotator.IsProtectedOrReadOnly(pdfPath,out isEncrypted,out isReadOnly);
 
-            var dialog=new PdfAnnotateDialog(this,UiFlowDirection,pdfPath,pageIndex,totalPages,pageImage,pageWidthPt,isEncrypted,isReadOnly,
+            if(!FileStamp.Same(opened,FileStamp.ReadPhysical(pdfPath))) {
+                Notice(I18n.T("檔案已變更或無法核對，已略過。"));
+                return;
+            }
+            var dialog=new PdfAnnotateDialog(this,UiFlowDirection,pdfPath,opened,pageIndex,totalPages,pageImage,pageWidthPt,isEncrypted,isReadOnly,
                 settings.LastPdfSignaturePath,delegate(string sigPath) {
                     if(!String.IsNullOrEmpty(sigPath) && !String.Equals(settings.LastPdfSignaturePath,sigPath,StringComparison.OrdinalIgnoreCase)) {
                         settings.LastPdfSignaturePath=sigPath;
@@ -267,6 +329,7 @@ namespace BlinkView {
         }
 
         readonly string sourcePdfPath;
+        readonly FileStamp openedSource;
         readonly int totalPages;
         readonly bool isEncrypted;
         readonly bool isReadOnly;
@@ -314,9 +377,10 @@ namespace BlinkView {
             Color.FromRgb(255,255,255)  // White (for whiteout redact)
         };
 
-        public PdfAnnotateDialog(Window owner,FlowDirection flow,string pdfPath,int pageIndexZeroBased,int totalPageCount,
+        public PdfAnnotateDialog(Window owner,FlowDirection flow,string pdfPath,FileStamp opened,int pageIndexZeroBased,int totalPageCount,
             BitmapSource pageImage,double pageWidthPt,bool encrypted,bool readOnly,string initialSignaturePath=null,Action<string> signatureUsedCallback=null) {
             sourcePdfPath=pdfPath;
+            openedSource=opened;
             lastSignaturePath=initialSignaturePath??"";
             onSignaturePathUsed=signatureUsedCallback;
             pageIndex=pageIndexZeroBased;
@@ -362,9 +426,11 @@ namespace BlinkView {
             penBtn=MakeToolbarButton(I18n.T("畫筆"),delegate { SelectTool(AnnotTool.Pen); });
             hlBtn=MakeToolbarButton(I18n.T("螢光筆"),delegate { SelectTool(AnnotTool.Highlighter); });
             textBtn=MakeToolbarButton(I18n.T("文字"),delegate { SelectTool(AnnotTool.Text); });
-            redactBtn=MakeToolbarButton(I18n.T("遮蔽框"),delegate { SelectTool(AnnotTool.Redact); });
+            redactBtn=MakeToolbarButton(I18n.T("實心矩形"),delegate { SelectTool(AnnotTool.Redact); });
+            redactBtn.ToolTip=I18n.T("拖曳繪製實心矩形。底下的內容不會被刪除（Ctrl+Z 復原）。");
             imgBtn=MakeToolbarButton(I18n.T("貼上簽名圖…"),InsertSignatureImage);
-            lastImgBtn=MakeToolbarButton(I18n.T("上次簽名"),InsertLastSignatureImage);
+            lastImgBtn=MakeToolbarButton(I18n.T("上次簽名圖"),InsertLastSignatureImage);
+            imgBtn.ToolTip=lastImgBtn.ToolTip=I18n.T("貼上簽名圖只會加入圖片，不會建立數位簽章。");
             lastImgBtn.Visibility=!String.IsNullOrEmpty(lastSignaturePath)&&File.Exists(lastSignaturePath)?Visibility.Visible:Visibility.Collapsed;
             bar.Children.Add(penBtn);
             bar.Children.Add(hlBtn);
@@ -426,6 +492,7 @@ namespace BlinkView {
             statusText=new TextBlock {
                 Margin=new Thickness(12,6,12,6),
                 Foreground=new SolidColorBrush(Color.FromRgb(212,212,216)),
+                TextWrapping=TextWrapping.Wrap,
                 FontSize=12
             };
             var statusBorder=new Border {
@@ -522,6 +589,10 @@ namespace BlinkView {
             if(targetPage<0||targetPage>=totalPages||targetPage==pageIndex)return;
             Tuple<BitmapSource,double> cached;
             if(!pageImageCache.TryGetValue(targetPage,out cached)) {
+                if(!FileStamp.Same(openedSource,FileStamp.ReadPhysical(sourcePdfPath))) {
+                    statusText.Text=I18n.T("檔案已變更或無法核對，已略過。");
+                    return;
+                }
                 string entry=sourcePdfPath+"\\"+(targetPage+1).ToString("D6",CultureInfo.InvariantCulture)+".png";
                 bool hasText;
                 Size logicalSize=Size.Empty;
@@ -536,6 +607,10 @@ namespace BlinkView {
                     Mouse.OverrideCursor=null;
                 }
                 if(bmp==null)return;
+                if(!FileStamp.Same(openedSource,FileStamp.ReadPhysical(sourcePdfPath))) {
+                    statusText.Text=I18n.T("檔案已變更或無法核對，已略過。");
+                    return;
+                }
                 double wPt=logicalSize.Width>0?logicalSize.Width*72.0/96.0:595.0;
                 if(pageImageCache.Count>=12)pageImageCache.Clear();
                 cached=Tuple.Create(bmp,wPt);
@@ -997,31 +1072,43 @@ namespace BlinkView {
                 DefaultExt=".pdf",
                 OverwritePrompt=true
             };
+            FileStamp chosen=null;
+            sfd.FileOk+=delegate {chosen=FileStamp.ReadPhysical(sfd.FileName);};
             if(sfd.ShowDialog(this)!=true)return;
             bool sameFile=String.Equals(System.IO.Path.GetFullPath(sfd.FileName),System.IO.Path.GetFullPath(sourcePdfPath),StringComparison.OrdinalIgnoreCase);
             if(sameFile&&(isEncrypted||isReadOnly)) {
                 MessageBox.Show(this,I18n.T("加密或唯讀 PDF 無法覆寫原檔，請另存為不同檔名。"),I18n.T("PDF 標註"),MessageBoxButton.OK,MessageBoxImage.Warning);
                 return;
             }
-            ExecuteSave(sfd.FileName,sameFile);
+            ExecuteSave(sfd.FileName,sameFile,sameFile?openedSource:chosen);
         }
 
         void OverwriteOriginalFile() {
             CommitInlineText();
             int pc;
             if(TotalAnnotationCount(out pc)==0||isEncrypted||isReadOnly)return;
-            var confirm=MessageBox.Show(this,
-                I18n.T("確定要直接覆寫原始 PDF 檔案嗎？\n（若原檔含數位簽章，覆寫會使簽章失效；建議優先使用「另存新檔」。）"),
-                I18n.T("覆寫原檔"),MessageBoxButton.YesNo,MessageBoxImage.Warning);
-            if(confirm!=MessageBoxResult.Yes)return;
-            ExecuteSave(sourcePdfPath,true);
+            ExecuteSave(sourcePdfPath,true,openedSource);
         }
 
-        void ExecuteSave(string targetPath,bool overwriteOriginal) {
+        void ExecuteSave(string targetPath,bool overwriteOriginal,FileStamp chosenTarget) {
             var allPages=CollectAllPages();
+            bool hasRectangles=false;
+            foreach(var page in allPages.Values) {
+                if(page.Redacts.Count>0) { hasRectangles=true; break; }
+            }
+            if(hasRectangles||overwriteOriginal) {
+                string prompt=overwriteOriginal
+                    ?I18n.T("確定要直接覆寫原始 PDF 檔案嗎？\n（若原檔含數位簽章，覆寫會使簽章失效；建議優先使用「另存新檔」。）")
+                    :I18n.T("仍要儲存這份 PDF 嗎？");
+                if(hasRectangles)
+                    prompt=I18n.T("實心矩形只會蓋住畫面，底下的文字和圖片仍留在 PDF 中。其他人可能讀取或複製這些內容。請勿用來隱藏敏感資料。")+"\n\n"+prompt;
+                var confirm=MessageBox.Show(this,prompt,overwriteOriginal?I18n.T("覆寫原檔"):I18n.T("另存標註後的 PDF"),
+                    MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel);
+                if(confirm!=MessageBoxResult.OK)return;
+            }
             try {
                 Mouse.OverrideCursor=Cursors.Wait;
-                PdfAnnotator.SaveAnnotatedPages(sourcePdfPath,allPages,targetPath,overwriteOriginal);
+                PdfAnnotator.SaveAnnotatedPagesChecked(sourcePdfPath,allPages,targetPath,overwriteOriginal,openedSource,chosenTarget,null);
                 pageItems.Clear();
                 items=GetOrCreatePageItems(pageIndex);
                 if(overwriteOriginal)OverwroteOriginal=true;
@@ -1078,7 +1165,7 @@ namespace BlinkView {
             if(activeTool==AnnotTool.Text)
                 modeHint=I18n.T("點擊頁面新增文字（Enter 確認、Shift+Enter 換行；可拖曳移動、右鍵刪除）");
             else if(activeTool==AnnotTool.Redact)
-                modeHint=I18n.T("在頁面上拖曳框選要塗黑或塗白遮蔽的區域（Ctrl+Z 復原）");
+                modeHint=I18n.T("拖曳繪製實心矩形。底下的內容不會被刪除（Ctrl+Z 復原）。");
             else
                 modeHint=I18n.T("在頁面上按住左鍵拖曳即可塗鴉（Ctrl+Z 復原）");
             int pc;
@@ -1086,6 +1173,8 @@ namespace BlinkView {
             statusText.Text=pc>1
                 ?I18n.F("{0}  ｜  本頁 {1} 筆（共 {2} 頁 {3} 筆）",modeHint,items.Count,pc,totalCount)
                 :I18n.F("{0}  ｜  目前標註數：{1}",modeHint,totalCount);
+            if(items.Exists(item=>item.ImageStamp!=null))
+                statusText.Text+="\n"+I18n.T("貼上簽名圖只會加入圖片，不會建立數位簽章。");
         }
 
         static double Clamp01(double v) { return v<0?0:(v>1?1:v); }

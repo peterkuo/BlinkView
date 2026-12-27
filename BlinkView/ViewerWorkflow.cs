@@ -90,7 +90,11 @@ namespace BlinkView {
                         try {
                             if(t.IsCanceled || t.IsFaulted || Dispatcher.HasShutdownStarted) return;
                             long? val=t.Result;
-                            Dispatcher.BeginInvoke(new Action(()=> { if(current!=path) return;sizeText=val.HasValue?(val.Value/1048576.0).ToString("0.##")+" MiB":I18n.T("大小未知");UpdateStatus(); }));
+                            Dispatcher.BeginInvoke(new Action(()=> {
+                                if(sizeReadCts!=cts||current!=path||sizePath!=path)return;
+                                sizeText=val.HasValue?(val.Value/1048576.0).ToString("0.##")+" MiB":I18n.T("大小未知");
+                                UpdateStatus();
+                            }));
                         } finally {
                             try { cts.Dispose(); } catch {}
                         }

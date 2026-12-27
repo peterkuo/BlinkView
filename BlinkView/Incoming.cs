@@ -119,7 +119,7 @@ namespace BlinkView {
        bool book=classifyOpeningBook.HasValue&&paths.Length==1&&(ext==".pdf"||BookFormats.IsImageBook(path)||TiffBook.IsTiff(path));
        if(lazyVolumes&&paths.Length==1) {
         var comics=ArchiveSource.OpenComicWindow(primary,options.IncludeSubfolders,options.FolderExtensions,savedPage,token);
-        if(comics!=null)return new ListReadResult {Comics=comics,OpeningImageBook=true,Sources=new[]{primary},Files=comics.Files,Errors=new string[0],Examined=examined};
+        if(comics!=null)return new ListReadResult {Comics=comics,IncompleteBook=comics.Partial,OpeningImageBook=true,Sources=new[]{primary},Files=comics.Files,Errors=new string[0],Examined=examined};
        }
        bool imageBook;
        var entries=BookSources.For(primary).Read(primary,options.IncludeSubfolders,options.FolderExtensions,token,true,book&&classifyOpeningBook.Value,out imageBook);

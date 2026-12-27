@@ -180,6 +180,7 @@ namespace BlinkView {
                         return;
                     }
                     if(ArchiveSource.IsEntry(path)) {
+                        if(!PhotoMetadata.CanRead(path,token))return;
                         size=ArchiveSource.Size(path);
                         string container=ArchiveSource.Container(path);
                         if(!String.IsNullOrEmpty(container) && File.Exists(container)) {
@@ -258,7 +259,7 @@ namespace BlinkView {
             }
         }
 
-        // Fast header-only dimension LRU cache keyed by path|length|ticks
+        // Header-only dimension LRU keyed by path, length, timestamp and explicit rescan.
         sealed class DimEntry {
             public string Key;
             public int Width;
@@ -272,7 +273,9 @@ namespace BlinkView {
             width=0; height=0;
             token.ThrowIfCancellationRequested();
             if(String.IsNullOrEmpty(path) || PdfSource.IsEntry(path)) return;
+            int generation=PhotoMetadata.Generation;
             try {
+                if(!PhotoMetadata.CanRead(path,token))return;
                 if(ArchiveSource.IsEntry(path)) {
                     using(var lease=ArchiveSource.Materialize(path)) {
                         ReadDimensionsCached(lease.Path,token,out width,out height);
@@ -281,7 +284,7 @@ namespace BlinkView {
                 }
                 var fi=new FileInfo(path);
                 if(!fi.Exists) return;
-                string key=path+"|"+fi.Length+"|"+fi.LastWriteTimeUtc.Ticks;
+                string key=path+"|"+fi.Length+"|"+fi.LastWriteTimeUtc.Ticks+"|"+generation;
                 lock(dimGate) {
                     LinkedListNode<DimEntry> node;
                     if(dimMap.TryGetValue(key,out node)) {

@@ -163,6 +163,7 @@ namespace BlinkView {
 
   sealed class OpenDocHandle : IDisposable {
    public int Pins;
+   public bool Retired;
    public string Key;
    public string Path;
    public object WinRtDoc;
@@ -199,6 +200,8 @@ namespace BlinkView {
   sealed class CatalogLock {public int Users;}
   static readonly Dictionary<string,CatalogLock> catalogLocks=new Dictionary<string,CatalogLock>(StringComparer.OrdinalIgnoreCase);
   static readonly Dictionary<string,CacheEntry> cache=new Dictionary<string,CacheEntry>(StringComparer.Ordinal);
+  static long openGeneration;
+  static bool openClosed;
   static readonly Dictionary<string,OpenDocHandle> openDocs=new Dictionary<string,OpenDocHandle>(StringComparer.Ordinal);
   static string root;
   static FileStream rootLock;
@@ -358,7 +361,7 @@ namespace BlinkView {
    ArchiveScope.Token.ThrowIfCancellationRequested();
    MarkForegroundActivity();
    string full=Path.GetFullPath(pdfPath);
-   var cat=GetCatalog(full,ArchiveScope.Token);
+   var cat=GetCatalog(full,ArchiveScope.Token,true);
    PageInfo page;
    if(!cat.ByName.TryGetValue(entry,out page)) return false;
    EnsurePageInspected(full,cat,page,ArchiveScope.Token);
@@ -653,7 +656,7 @@ namespace BlinkView {
    if(!Split(path,out pdfPath,out entry)) return new ArchiveSource.Lease { Path=path };
    ArchiveScope.Token.ThrowIfCancellationRequested();
    string full=Path.GetFullPath(pdfPath);
-   var cat=GetCatalog(full,ArchiveScope.Token);
+   var cat=GetCatalog(full,ArchiveScope.Token,true);
    PageInfo page;
    if(!cat.ByName.TryGetValue(entry,out page)) throw new FileNotFoundException("PDF 內找不到指定頁面。");
    string key=cat.Identity+"|"+page.EntryName.ToUpperInvariant();
@@ -731,7 +734,7 @@ namespace BlinkView {
    if(!Split(path,out pdfPath,out entry)) throw new IOException("無效的 PDF 頁面路徑。");
    ArchiveScope.Token.ThrowIfCancellationRequested();
    string full=Path.GetFullPath(pdfPath);
-   var cat=GetCatalog(full,ArchiveScope.Token);
+   var cat=GetCatalog(full,ArchiveScope.Token,true);
    PageInfo page;
    if(!cat.ByName.TryGetValue(entry,out page)) throw new FileNotFoundException("PDF 內找不到指定頁面。");
    EnsurePageInspected(full,cat,page,ArchiveScope.Token);
@@ -907,13 +910,14 @@ namespace BlinkView {
    }
   }
 
-  public static void Cleanup() {
+  public static void Cleanup(bool shutdown=false) {
    lock(gate) {
+    openGeneration++;openClosed|=shutdown;
     lock(overlayCacheGate) {
      overlayCacheGeneration++;
      TrimOverlayCache(0);
     }
-    foreach(var h in openDocs.Values) h.Dispose();
+    foreach(var h in openDocs.Values) {h.Retired=true;if(h.Pins==0)h.Dispose();}
     openDocs.Clear();
     foreach(var c in cache.Values) { try { File.Delete(c.File); } catch {} }
     cache.Clear();
@@ -1039,7 +1043,7 @@ namespace BlinkView {
   }
 
   static PdfCatalog GetCatalog(string fullPath,CancellationToken token,bool opening=false) {
-   // Recheck the file ID on open/rescan, not on each page lookup.
+   // Recheck at open and pixel acquisition. Size-only UI lookups stay metadata-only.
    var physical=opening?FileStamp.ReadPhysical(fullPath):null;
    var fi=new FileInfo(fullPath);
    long fLen=fi.Exists?fi.Length:-1;
@@ -3204,9 +3208,12 @@ namespace BlinkView {
   }
 
   static OpenDocHandle GetOpenWinRtDoc(string fullPath,string identity,CancellationToken token) {
+   long generation;
+   lock(gate){if(openClosed)throw new OperationCanceledException();generation=openGeneration;}
    EnsureWinRt();
    string docKey=identity;
    lock(gate) {
+    ValidateOpenGeneration(generation,null);
     OpenDocHandle h;
     if(openDocs.TryGetValue(docKey,out h) && h.WinRtDoc!=null) {
      h.Used=++ticks;
@@ -3217,6 +3224,7 @@ namespace BlinkView {
 
    return ArchivePasswords.Run(fullPath,"#pdf",pw=>{
     lock(gate) {
+     ValidateOpenGeneration(generation,null);
      OpenDocHandle existing;
      if(openDocs.TryGetValue(docKey,out existing) && existing.WinRtDoc!=null) {
       existing.Used=++ticks;
@@ -3226,6 +3234,7 @@ namespace BlinkView {
     }
     Tuple<object,object> opened=OpenWinRtDocCore(fullPath,pw,token);
     lock(gate) {
+     ValidateOpenGeneration(generation,opened);
      OpenDocHandle existing;
      if(openDocs.TryGetValue(docKey,out existing) && existing.WinRtDoc!=null) {
       var disp1=opened.Item1 as IDisposable; if(disp1!=null) try { disp1.Dispose(); } catch {}
@@ -3268,8 +3277,16 @@ namespace BlinkView {
    }
   }
 
+  static void ValidateOpenGeneration(long generation,Tuple<object,object> opened) {
+   if(!openClosed&&generation==openGeneration)return;
+   if(opened!=null)new OpenDocHandle {WinRtDoc=opened.Item1,WinRtStream=opened.Item2}.Dispose();
+   throw new OperationCanceledException();
+  }
+
   static void ReleaseOpenDoc(OpenDocHandle handle) {
-   lock(gate) {if(handle.Pins>0)handle.Pins--;}
+   bool retire;
+   lock(gate) {retire=handle.Pins>0&&--handle.Pins==0&&handle.Retired;}
+   if(retire)handle.Dispose();
   }
 
   static Tuple<object,object> OpenWinRtDocCore(string fullPath,string password,CancellationToken token) {

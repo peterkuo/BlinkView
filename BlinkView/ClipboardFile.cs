@@ -7,6 +7,7 @@ namespace BlinkView {
     sealed class ClipboardFile : IDisposable {
         static readonly string cacheRoot=System.IO.Path.Combine(PackagePaths.TempRoot,"BlinkView-Clipboard");
         readonly string stage;
+        internal IDisposable SourceGuard;
         bool published;
         public readonly string Path;
 
@@ -15,25 +16,34 @@ namespace BlinkView {
             this.stage=stage;
         }
 
+        internal static bool IsPaste(string path) {
+            return System.IO.Path.GetFullPath(path).StartsWith(
+                System.IO.Path.Combine(PackagePaths.TempRoot,"BlinkView-Paste")+System.IO.Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase);
+        }
         public static ClipboardFile Prepare(string source,CancellationToken token,string root=null) {
             token.ThrowIfCancellationRequested();
             string archive,member;
-            if(!ArchiveSource.Split(source,out archive,out member)) {
+            bool entry=ArchiveSource.Split(source,out archive,out member);
+            if(!entry) {
                 string file=System.IO.Path.GetFullPath(source);
                 if(!File.Exists(file))throw new FileNotFoundException("目前無法存取圖片檔案，可能離線或已移除。",source);
-                return new ClipboardFile(file);
+                if(!IsPaste(file))return new ClipboardFile(file);
+                // A pasted screenshot is deleted with its window. Give the
+                // clipboard its own copy, just as for an extracted archive page.
+                member=System.IO.Path.GetFileName(file);
             }
 
             string name=member.Substring(member.LastIndexOf('/')+1);
             if(name.Length>255||RenamePolicy.IsWindowsDeviceName(name))
                 throw new IOException("壓縮檔內的圖片檔名無法用於 Windows。");
-            using(var lease=ArchiveSource.Materialize(source)) {
+            using(var lease=entry?ArchiveSource.Materialize(source):null) {
                 string stage=System.IO.Path.Combine(root??cacheRoot,Guid.NewGuid().ToString("N"));
                 string file=System.IO.Path.Combine(stage,name);
                 Directory.CreateDirectory(stage);
                 var prepared=new ClipboardFile(file,stage);
                 try {
-                    using(var input=new FileStream(lease.Path,FileMode.Open,FileAccess.Read,FileShare.Read))
+                    using(var input=new FileStream(entry?lease.Path:source,FileMode.Open,FileAccess.Read,FileShare.Read))
                     using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                         var buffer=new byte[65536];
                         int read;
@@ -54,6 +64,7 @@ namespace BlinkView {
         public void KeepForPaste() {published=true;}
 
         public void Dispose() {
+            if(SourceGuard!=null){SourceGuard.Dispose();SourceGuard=null;}
             if(stage!=null&&!published)TryDeleteStage(stage);
         }
 

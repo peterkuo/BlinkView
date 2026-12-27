@@ -49,7 +49,7 @@ Click a preview to play. Each demo runs under 30 seconds at real speed, with Eng
 <summary>Down to two favorites? Pin one and let the next shot challenge it.</summary>
 
 - Choose **View → Pin photo for comparison**. Change challengers with `←` and `→`. If one wins, press `↑` to make it the new reference. To judge focus on local RAW files, press `1` and wait for both sides to say **RAW · Full decode**.
-- Zoom or pan the grid together, or hold `Alt` and drag one photo into alignment. Press `I` to compare settings or see the sensor histogram for supported RAW files.
+- Zoom or pan the grid together, or hold `Alt` and drag one photo into alignment. Press `I` to compare settings or see the sensor histogram for supported RAW files. `U` checks brightness in the displayed image. `G` marks high-contrast edges. Zoom in to confirm focus.
 - **Sort / Filter** can show a matching RAW and JPEG as one shot. The picks window can copy pairs and write ratings to supported RAW sidecars. Single-file actions in the viewer affect only the current file.
 
 </details>
@@ -60,7 +60,7 @@ Click a preview to play. Each demo runs under 30 seconds at real speed, with Eng
   - **Don't save passwords for private or confidential files.** Leave both boxes unchecked when unlocking a file to use the password only for this session. Windows encrypts saved passwords for your account, but other programs running under that account may still be able to read them.
   - Passwords are hidden each time you open the manager. Importing a TXT file leaves the original passwords in plain text. Keep that file secure or delete it yourself.
 - **Pick up halfway down a long comic page.** Continuous reading remembers your spot. Switch views with `Ctrl+W` without losing your width or position. Press `J` to jump to a page, a PDF bookmark, or a mapped EPUB chapter. Under **View options → Comic Text Clarity**, turn on GPU **Line Rebuild (Ultra Clear)** to sharpen low-res manga bubbles without OCR typos.
-- **Work with PDFs without switching apps.** Even after switching Simplified to Traditional Chinese, `Ctrl+F` searches the original text. Copy selected text or full-document text, send a page to Google Translate Web (no API key needed), pick or save custom RGB reading themes (including iPhone Dark), or annotate, redact, sign, extract pages and save unlocked copies directly. Translation opens the text in a browser URL—avoid sending private text.
+- **Work with PDFs without switching apps.** Even after switching Simplified to Traditional Chinese, `Ctrl+F` searches the original text. Copy selected text or full-document text, send a page to Google Translate Web (no API key needed), pick or save custom RGB reading themes (including iPhone Dark), add annotations, extract pages or save unlocked copies. A filled rectangle leaves the underlying text and images recoverable. Never use it to hide sensitive data. A pasted signature is an image and provides no digital signature. Translation opens the text in a browser URL—avoid sending private text.
 
 <details>
 <summary>Book formats, color management and what happens to your RAM</summary>

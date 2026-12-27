@@ -7,7 +7,7 @@ namespace BlinkView {
    public bool NeedsArrangement;
    public string[] Files,Catalog,Deferred,ReturnSample,PendingUnmarks,RotationHold;public BrowsePoint Point,EmptyView;public bool OldResults;public BrowsePoint[] Back,Forward;public int[] Trail;
    public OpeningSource Source;
-   public string Folder,Root,List,ReturnSelected,ReturnFirst,FocusPath;public int ReturnSide,ReturnIndex,ReturnStart,SingleInfo,MultiInfo;public bool Selection,Hold,Marks;
+   public string Folder,Root,List,ReturnSelected,ReturnFirst,FocusPath,HiddenTarget;public int ReturnSide,ReturnIndex,ReturnStart,SingleInfo,MultiInfo;public bool Selection,Hold,Marks;
    public CatalogOptions Options;public ListReadOptions ListOptions;public WorkSnapshot MarkParent;
    public GridViewportBookmark ReturnViewport;public string ReturnFocus;public int ReturnFocusColumn;
   }
@@ -15,12 +15,18 @@ namespace BlinkView {
   readonly HashSet<string> pendingUnmarks=new HashSet<string>(PicturePath.Comparer);
   static BrowsePoint ClonePoint(BrowsePoint p) {if(p==null) return null;return new BrowsePoint {Path=p.Path,First=p.First,Side=p.Side,Index=p.Index,Rotation=p.Rotation,Zoom=p.Zoom,Pan=p.Pan,Fit=p.Fit,Fill=p.Fill,Sample=p.Sample==null?null:(string[])p.Sample.Clone()};}
   static CatalogOptions CopyOptions(CatalogOptions value) {var copy=new CatalogOptions();foreach(var f in typeof(CatalogOptions).GetFields()) f.SetValue(copy,f.GetValue(value));return copy;}
+  // The loader's primary image and the last clicked page can differ on a spread.
+  // Never transfer the click to a different page occupying the same slot.
+  string HiddenTargetOnPage(string path) {
+   return path==null||stripMode||gridSide<=1||focusPath!=null||gridSelectionVisible?null:
+    VisiblePage().FirstOrDefault(p=>PicturePath.Comparer.Equals(p,path));
+  }
   WorkSnapshot CaptureWork(bool includeEmpty=false) {
    if(!includeEmpty&&files.Length==0&&catalogFiles.Length==0) return null;var point=CaptureBrowse();if(awaitingPicture) {point.Fit=true;point.Fill=false;point.Rotation=0;}
-   return new WorkSnapshot {Id=workId,EmptyView=ClonePoint(emptyFilterView),OldResults=oldFilterResults,Files=files,Catalog=catalogFiles.Length>0?catalogFiles:files,Deferred=deferredFiles,Point=point,Back=browseBack.Select(ClonePoint).ToArray(),Forward=browseForward.Select(ClonePoint).ToArray(),Trail=pageTrail.ToArray(),Folder=openedFolder,Root=recursiveRoot,List=listSource,Source=openingSource,Options=CopyOptions(catalogOptions),ListOptions=lastListOptions,ReturnSide=returnGridSide,ReturnIndex=returnGridIndex,ReturnStart=returnGridStart,ReturnSelected=returnGridSelected,ReturnFirst=returnGridFirst,ReturnSample=returnSample,ReturnViewport=returnGridViewport,ReturnFocus=returnGridFocus,ReturnFocusColumn=returnGridFocusColumn,SingleInfo=singleInfoMode,MultiInfo=multiInfoMode,Selection=gridSelectionVisible,FocusPath=focusPath,Hold=holdRenamedOrder,Marks=viewingMarks,MarkParent=marksReturn,PendingUnmarks=pendingUnmarks.ToArray(),RotationHold=rotationFilterHold.ToArray()};
+   return new WorkSnapshot {Id=workId,EmptyView=ClonePoint(emptyFilterView),OldResults=oldFilterResults,Files=files,Catalog=catalogFiles.Length>0?catalogFiles:files,Deferred=deferredFiles,Point=point,Back=browseBack.Select(ClonePoint).ToArray(),Forward=browseForward.Select(ClonePoint).ToArray(),Trail=pageTrail.ToArray(),Folder=openedFolder,Root=recursiveRoot,List=listSource,Source=openingSource,Options=CopyOptions(catalogOptions),ListOptions=lastListOptions,ReturnSide=returnGridSide,ReturnIndex=returnGridIndex,ReturnStart=returnGridStart,ReturnSelected=returnGridSelected,ReturnFirst=returnGridFirst,ReturnSample=returnSample,ReturnViewport=returnGridViewport,ReturnFocus=returnGridFocus,ReturnFocusColumn=returnGridFocusColumn,SingleInfo=singleInfoMode,MultiInfo=multiInfoMode,Selection=gridSelectionVisible,FocusPath=focusPath,HiddenTarget=HiddenTargetOnPage(hiddenGridTarget),Hold=holdRenamedOrder,Marks=viewingMarks,MarkParent=marksReturn,PendingUnmarks=pendingUnmarks.ToArray(),RotationHold=rotationFilterHold.ToArray()};
   }
   void CancelActiveWork() {CancelWorkForBook(null);}
-  void CancelWorkForBook(string keepComic) {
+  void CancelWorkForBook(string keepComic,bool replaceSources=false) {
    CancelComicJump();
    if(openingSource!=null&&openingSource.Comics!=null&&openingSource.Comics.Identity!=keepComic)
     ArchiveSource.ReleaseComicVolumes(openingSource.Comics.Identity);
@@ -28,7 +34,7 @@ namespace BlinkView {
    ReleaseRawInspection();
    surface.ClearHistory();
    bookPace.Reset();
-   RememberFolder();StopSlideshow();StopFolderSync();++openVersion;++viewRevision;if(scanCancellation!=null) scanCancellation.Cancel();if(viewCancellation!=null) viewCancellation.Cancel();activeScan=null;scanning=arranging=false;deferredFiles=null;refreshOrder=null;refreshSelected=null;scanNotice.Visibility=System.Windows.Visibility.Collapsed;loader.Reset(false);version=-1;
+   RememberFolder();StopSlideshow();StopFolderSync();++openVersion;++viewRevision;if(scanCancellation!=null) scanCancellation.Cancel();if(viewCancellation!=null) viewCancellation.Cancel();activeScan=null;scanning=arranging=false;deferredFiles=null;refreshOrder=null;refreshSelected=null;scanNotice.Visibility=System.Windows.Visibility.Collapsed;loader.Reset(replaceSources);version=-1;
   }
   void LeaveMarksContext() {emptyFilterView=null;oldFilterResults=false;viewingMarks=false;marksReturn=null;pendingUnmarks.Clear();}
   static void MapSavedPairs(WorkSnapshot saved,RawPairView view) {
@@ -39,6 +45,7 @@ namespace BlinkView {
    }
    point.First=view.ForDisplay(point.First);
    saved.FocusPath=view.ForDisplay(saved.FocusPath);
+   saved.HiddenTarget=view.ForDisplay(saved.HiddenTarget);
    saved.ReturnFocus=view.ForDisplay(saved.ReturnFocus);
    saved.ReturnFirst=view.ForDisplay(saved.ReturnFirst);
    saved.ReturnSelected=view.ForDisplay(saved.ReturnSelected);
@@ -72,7 +79,12 @@ namespace BlinkView {
      MapSavedPairs(saved,view);
     }
     switchingWork=true;try {
-     workId=saved.Id;ClearBrowseHistory();ClearGridReturn();files=visible.Where(p=>!missing.Contains(p)).ToArray();catalogFiles=source.Where(p=>!missing.Contains(p)).ToArray();deferredFiles=saved.Deferred==null?null:saved.Deferred.Where(p=>!missing.Contains(p)).ToArray();
+     // ActiveComics and retained picks belong to the exact lazy catalog, not the subset.
+     bool sameSpan=missing.Count==0&&visible==source&&saved.Source!=null&&saved.Source.Comics!=null&&source==saved.Source.Comics.Files;
+     workId=saved.Id;ClearBrowseHistory();ClearGridReturn();
+     files=sameSpan?visible:visible.Where(p=>!missing.Contains(p)).ToArray();
+     catalogFiles=sameSpan?source:source.Where(p=>!missing.Contains(p)).ToArray();
+     deferredFiles=saved.Deferred==null?null:saved.Deferred.Where(p=>!missing.Contains(p)).ToArray();
      if(held.Count>0)rotationFilterHold.UnionWith(files.Where(held.Contains));
      emptyFilterView=ClonePoint(saved.EmptyView);oldFilterResults=saved.OldResults;catalogOptions=CopyOptions(saved.Options);lastListOptions=saved.ListOptions;openedFolder=saved.Folder;recursiveRoot=saved.Root;listSource=saved.List;openingSource=saved.Source;holdRenamedOrder=saved.Hold;viewingMarks=saved.Marks;marksReturn=saved.MarkParent;
      pendingUnmarks.Clear();foreach(var p in saved.PendingUnmarks) pendingUnmarks.Add(p);
@@ -84,7 +96,9 @@ namespace BlinkView {
      singleInfoMode=saved.SingleInfo;multiInfoMode=saved.MultiInfo;focusPath=saved.FocusPath;gridSelectionVisible=saved.Selection;gridSelectionPage=PageStart;pendingView=ClonePoint(saved.Point);if(pendingView.Path!=selected) pendingView=null;
     }finally {switchingWork=false;}
     foreach(var image in cellImages) {image.Picture=null;image.ReleaseFastView();}StopSingleGpu();surface.Picture=null;surface.ReleaseFastView();
-    if(index>=0) {restoringBrowse=true;try {Navigate();}finally {restoringBrowse=false;}}else EmptyWork();WatchFolder();UpdateChrome();return true;
+    if(index>=0) {restoringBrowse=true;try {Navigate();}finally {restoringBrowse=false;}}else EmptyWork();
+    hiddenGridTarget=HiddenTargetOnPage(saved.HiddenTarget);
+    WatchFolder();UpdateChrome();return true;
    }catch(Exception ex) {(report??Notice)(I18n.T("無法切換清單")+" · "+ex.Message);return false;}finally {if(ticket==workVersion) restoringWork=false;}
   }
   void EmptyWork() {waitingForOpeningFrame=false;if(stripMode)ExitStripMode(false,false);index=-1;current=detailPath=presentedPath=null;presentedPosition=null;surface.Picture=null;surface.ReleaseFastView();foreach(var cell in cellImages){cell.Picture=null;cell.ReleaseFastView();}awaitingPicture=false;surface.AcceptInput=true;surface.Refresh();hint.Text=I18n.T("目前列表沒有可顯示的圖片。Ctrl+L 修改篩選，或右鍵暫停／清除篩選。");hint.Visibility=System.Windows.Visibility.Visible;RefreshGrid();UpdateStatus();}
@@ -107,6 +121,7 @@ namespace BlinkView {
    if(work==null)return;
    if(work.ReturnViewport!=null)work.ReturnViewport=work.ReturnViewport.Remap(from,to);
    work.ReturnFocus=RenamePolicy.Replace(work.ReturnFocus,from,to);
+   work.HiddenTarget=RenamePolicy.Replace(work.HiddenTarget,from,to);
    if((settings.RenameRefresh||work.Options.Pairing!=RawPairMode.Separate)&&work.Catalog.Contains(from,PicturePath.Comparer)) {
     work.NeedsArrangement=true;work.Deferred=null;work.RotationHold=new string[0];
    }

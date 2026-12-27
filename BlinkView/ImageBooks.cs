@@ -94,10 +94,10 @@ namespace BlinkView {
 
         // Read only metadata from the catalog already opened for this import.
         internal static bool IncompleteBook(string primary) {
-            if(!BookFormats.IsEpub(primary)&&!BookFormats.IsMobi(primary))return false;
+            if(!BookFormats.IsEpub(primary)&&!BookFormats.IsMobi(primary)&&!CollectionContainer(primary))return false;
             Catalog c;
             lock(gate)if(!catalogs.TryGetValue(primary,out c))return false;
-            return c.Partial || (c.Epub!=null&&c.Epub.HasOmittedText) ||
+            return c.Partial || (c.Volumes!=null&&c.Volumes.Partial) || (c.Epub!=null&&c.Epub.HasOmittedText) ||
                 (c.Mobi!=null&&c.Mobi.HasOmittedText);
         }
 

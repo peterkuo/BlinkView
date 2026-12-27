@@ -321,12 +321,13 @@ namespace BlinkView {
     if(sfd.ShowDialog(dialog)!=true)return;
     busy=true;openBtn.IsEnabled=saveBtn.IsEnabled=false;
     status.Text=I18n.T("正在另存檔案…");
+    pendingCopies.Enter();
     try {
      await Task.Run(()=>ArchiveSource.ExtractOtherToFile(item.ArchivePath,item.Name,sfd.FileName,confirmed,token),token);
      status.Text=I18n.F("已另存至：{0}",sfd.FileName);
     } catch(OperationCanceledException) {}
     catch(Exception ex) {if(!token.IsCancellationRequested){status.Text=ex.Message;MessageBox.Show(dialog,ex.Message,I18n.T("儲存失敗"));}}
-    finally {busy=false;openBtn.IsEnabled=saveBtn.IsEnabled=entries.Length>0;}
+    finally {pendingCopies.Leave();busy=false;openBtn.IsEnabled=saveBtn.IsEnabled=entries.Length>0;}
    };
    closeBtn.Click+=delegate{dialog.Close();};
    dialog.Loaded+=async delegate {

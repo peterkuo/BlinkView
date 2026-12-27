@@ -24,7 +24,7 @@ namespace BlinkView {
             if(app != null) {
                 app.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e) {
                     var ex = e.Exception;
-                    AppLog.Write("UI-Unhandled", "Recovered from unexpected UI exception.", ex);
+                    AppLog.WriteCrash(AppLog.Fault.Ui,ex);
                     if(ex is OutOfMemoryException || ex is StackOverflowException || ex is AccessViolationException) return;
                     DateTime now = DateTime.UtcNow;
                     if((now - recentWindowStart).TotalSeconds > 10) { recentWindowStart = now; recentUnhandledCount = 0; }
@@ -32,10 +32,10 @@ namespace BlinkView {
                 };
             }
             AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) {
-                AppLog.Write("AppDomain-Unhandled", "Terminating=" + e.IsTerminating, e.ExceptionObject as Exception);
+                AppLog.WriteCrash(e.IsTerminating?AppLog.Fault.Terminating:AppLog.Fault.Domain,e.ExceptionObject as Exception);
             };
             TaskScheduler.UnobservedTaskException += delegate(object sender, UnobservedTaskExceptionEventArgs e) {
-                AppLog.Write("Task-Unobserved", "Observed background task exception.", e.Exception);
+                AppLog.WriteCrash(AppLog.Fault.Task,e.Exception.InnerException??e.Exception);
                 e.SetObserved();
             };
         }
@@ -251,13 +251,15 @@ namespace BlinkView {
     }
     sealed class Settings {
         public static bool Temporary;
-        public int ResourceMode=0;public bool ReadOnlyReview=false,SaveJpegRotation=true,PreloadNextCloudPhoto=true;
+        // Round-trip the legacy INI value only. It used to default to enabled.
+        public int ResourceMode=0;public bool ReadOnlyReview=false,SaveJpegRotation=true,PreloadNextCloudPhoto=false;
         public int CacheMiB=0, Workers=4, BufferAhead=48, BufferBehind=16;
         public bool DisableBackgroundPreload;
         public bool LegacyWindow {get {return BufferAhead!=48||BufferBehind!=16;}}
         public int AheadLimit {get {return DisableBackgroundPreload?0:LegacyWindow?BufferAhead:Int32.MaxValue;}}
         public int BehindLimit {get {return DisableBackgroundPreload?0:LegacyWindow?BufferBehind:Int32.MaxValue;}}
         public bool FullscreenAutoHide=true;
+        public bool PinActionBar;
         public int FullscreenIdleSeconds=3;
         public bool IncludeSubfolders=true,SingleImageIncludeSubfolders=false,RandomWholePage=false,EscapeClosesViewer=true,WheelZoom=false,StartFullscreen=false;
         public int WindowLeft=0,WindowTop=0,WindowWidth=0,WindowHeight=0;
@@ -328,7 +330,7 @@ namespace BlinkView {
         string[] SerializeLines() {
             var lines=new [] { "# Pixel cache ceiling (MiB), not whole-process RAM.","Language="+Language,"ResourceMode="+ResourceMode,"SlideMilliseconds="+SlideMilliseconds,"SlideRandom="+(SlideRandom?1:0),"SlideLoop="+(SlideLoop?1:0),"ReadOnlyReview="+(ReadOnlyReview?1:0),"SaveRotation="+(SaveJpegRotation?1:0),"SaveJpegRotation="+(SaveJpegRotation?1:0),"PreloadNextCloudPhoto="+(PreloadNextCloudPhoto?1:0),"CacheMiB="+CacheMiB,"BufferAhead="+BufferAhead,"BufferBehind="+BufferBehind,"Workers="+Workers,"UseGpuJpeg="+(UseGpuJpeg?1:0),"RememberFolder="+(RememberFolder?1:0),"OpenImageBooksContinuous="+(OpenImageBooksContinuous?1:0),"OpenOtherPdfsContinuous="+(OpenOtherPdfsContinuous?1:0),"StripSmoothScroll="+(StripSmoothScroll?1:0),"StripUniformWidth="+(StripUniformWidth?1:0),"MangaRtl="+(MangaRtl?1:0),"MangaSoloWide="+(MangaSoloWide?1:0),"LeftHoldZoom="+(LeftHoldZoom?1:0),"AutoLongImageScroll="+(AutoLongImageScroll?1:0),"PdfReadingTheme="+PdfReadingTheme,"PdfReadingFont="+PdfReadingFont,"PdfReadingFamily="+PdfReadingFamily,"PdfThemeScope="+PdfThemeScope,"PdfPageRenderWidth="+PdfPageRenderWidth,"PdfTraditionalEnabled="+(PdfTraditionalEnabled?1:0),"PdfPreloadScreens="+PdfPreloadScreens,"IncludeSubfolders="+(IncludeSubfolders?1:0),"SingleImageIncludeSubfolders="+(SingleImageIncludeSubfolders?1:0),"RandomWholePage="+(RandomWholePage?1:0),"EscapeClosesViewer="+(EscapeClosesViewer?1:0),"WheelZoom="+(WheelZoom?1:0),"StartFullscreen="+(StartFullscreen?1:0),"FullscreenAutoHide="+(FullscreenAutoHide?1:0),"FullscreenIdleSeconds="+FullscreenIdleSeconds,"WindowLeft="+WindowLeft,"WindowTop="+WindowTop,"WindowWidth="+WindowWidth,"WindowHeight="+WindowHeight,"WindowMaximized="+(WindowMaximized?1:0),"ExternalEditors="+(ExternalEditors??""),"ExternalEditor="+ExternalEditor,"MarkListPath="+MarkListPath,"MarkAdvance="+(MarkAdvance?1:0),"RenameRefresh="+(RenameRefresh?1:0),"GridDrawing="+GridDrawing,"GridModes="+GridModes,"InfoFields="+InfoFields,"LastPreferenceTab="+LastPreferenceTab,"CanvasBgMode="+CanvasBgMode,"ScalingMode="+ScalingMode,"FlowFirst="+(FlowFirst?1:0),"SeparateFolders="+(SeparateFolders?1:0),"FastVersion=1","FastEnabled="+(FastEnabled?1:0),"FastStrength="+FastStrength,"CopyFolder="+CopyFolder,"MoveFolder="+MoveFolder,"ScanFormats="+ScanFormats };
             lines=lines.Concat(new[]{"ComicAutoTrim="+(ComicAutoTrim?1:0),"MangaAutoDirection="+(MangaAutoDirection?1:0),"ComicTextClarity="+ComicTextClarity,"ComicClarityStrength="+ComicClarityStrength,
-                "ComicClarityStyle="+ComicClarityStyle,
+                "PinActionBar="+(PinActionBar?1:0),"ComicClarityStyle="+ComicClarityStyle,
                 "DisableBackgroundPreload="+(DisableBackgroundPreload?1:0),"KeepGridTextures="+(KeepGridTextures?1:0),"SingleGpuDisplay="+(SingleGpuDisplay?1:0),
                 "JpegHistory="+(JpegHistory?1:0),"PreparePhotoOriginal="+(PreparePhotoOriginal?1:0),"GridComparisonPreload="+(GridComparisonPreload?1:0)})
                 .Concat(new[]{"JpegScaledDecode="+(JpegScaledDecode?1:0),"JpegScaleLimited="+(JpegScaleLimited?1:0),
@@ -456,6 +458,8 @@ namespace BlinkView {
             string portable=PortableIniPath();
             string fallback=LocalAppDataIniPath();
             string path=File.Exists(portable)?portable:(File.Exists(fallback)?fallback:null);
+            // Preserve the edge-only controls on upgrade, including old INIs with no key.
+            value.PinActionBar=path==null;
             string[] lines=null;
             if(path!=null) {
                 try { lines=File.ReadAllLines(path); }
@@ -521,6 +525,7 @@ namespace BlinkView {
                     case "RandomWholePage": value.RandomWholePage=n!=0;break;
                     case "EscapeClosesViewer": value.EscapeClosesViewer=n!=0;break;
                     case "WheelZoom": value.WheelZoom=n!=0;break;
+                    case "PinActionBar": value.PinActionBar=n!=0;break;
                     case "FullscreenAutoHide": value.FullscreenAutoHide=n!=0;break;
                     case "FullscreenIdleSeconds": value.FullscreenIdleSeconds=n==2||n==5?n:3;break;
                     case "StartFullscreen": value.StartFullscreen=n!=0;break;
@@ -1408,11 +1413,11 @@ namespace BlinkView {
                 var sw=Stopwatch.StartNew();
                 byte[] bytes=encoded??FileBytes.Read(path);
                 long readMs=sw.ElapsedMilliseconds; sw.Restart();
-                BitmapSource bmp; int orient; ColorContext icc;
-                if(!AvifNativeDecoder.TryDecodeBitmap(bytes,edge,out bmp,out orient,out icc)||bmp==null)return false;
+                BitmapSource bmp; int orient,width,height; ColorContext icc;
+                if(!AvifNativeDecoder.TryDecodePreview(bytes,edge,out bmp,out orient,out icc,out width,out height)||bmp==null)return false;
                 long decMs=sw.ElapsedMilliseconds;
                 picture=new Picture {
-                    Bitmap=bmp,Width=bmp.PixelWidth,Height=bmp.PixelHeight,
+                    Bitmap=bmp,Width=width,Height=height,
                     DecodedWidth=bmp.PixelWidth,DecodedHeight=bmp.PixelHeight,
                     Engine="libavif+dav1d",SourceProfile=icc,
                     Detail="libavif + dav1d 原生解碼（BSD），讀檔 "+readMs+" ms，解碼 "+decMs+" ms"
@@ -1430,9 +1435,21 @@ namespace BlinkView {
                 long readMs=sw.ElapsedMilliseconds; sw.Restart();
                 BitmapSource bmp; int orient; ColorContext icc;
                 if(!WebpNativeDecoder.TryDecodeStaticBitmap(bytes,edge,out bmp,out orient,out icc)||bmp==null)return false;
+                int width=bmp.PixelWidth,height=bmp.PixelHeight;
+                if(edge>0 && Math.Max(width,height)==edge) {
+                    int w,h;
+                    if(!WebpDirectionWriter.TryFrameSize(bytes,out w,out h))return false;
+                    // Match the integer scaling of bv_webp_decode_static before accepting the source dimensions.
+                    int side=Math.Max(w,h);
+                    bool swap=orient>=5 && orient<=8;
+                    int originalW=swap?h:w,originalH=swap?w:h;
+                    if(side<edge || Math.Max(1,(long)originalW*edge/side)!=width ||
+                        Math.Max(1,(long)originalH*edge/side)!=height)return false;
+                    width=originalW;height=originalH;
+                }
                 long decMs=sw.ElapsedMilliseconds;
                 picture=new Picture {
-                    Bitmap=bmp,Width=bmp.PixelWidth,Height=bmp.PixelHeight,
+                    Bitmap=bmp,Width=width,Height=height,Orientation=orient,
                     DecodedWidth=bmp.PixelWidth,DecodedHeight=bmp.PixelHeight,
                     Engine="libwebp",SourceProfile=icc,
                     Detail="libwebp 原生解碼（BSD），讀檔 "+readMs+" ms，解碼 "+decMs+" ms"
@@ -2251,7 +2268,10 @@ namespace BlinkView {
             return SpareGpu()?Math.Max(slots,GpuJpeg.AggressiveSlots):slots;
         }
         int DispatchLimit() {
+            // Homogeneous UNC plans need only one reader. Mixed plans and mapped
+            // drives are classified by the worker, outside the navigation lock.
             int cap=ResourcePolicy.Workers(resourceMode,activity,pressureLevel);
+            if(route==Route.Network)return Math.Min(1,pacing.Dispatch(cap,Int32.MaxValue));
             if(lane==null||pressureLevel!=0||activity!=2)return pacing.Dispatch(cap,Int32.MaxValue);
             if(backgroundBusy>0&&!SpareSlot())return 1;
             int allowed=ElasticRoute?availableCpus:Math.Min(cap,availableCpus);
@@ -2277,7 +2297,7 @@ namespace BlinkView {
         int cellEdge,cellMode,peakVisible;
         internal int PeakVisible {get {lock(gate)return peakVisible;}}
         int cellPage,cellStep,cellCount,cellVersion;
-        bool cellCold,cellGpu;
+        bool cellCold,cellGpu,needCellSample;
         long gridReadyAt;
         PhotoDisplay cellColors;
         long cellScratch;
@@ -2298,8 +2318,13 @@ namespace BlinkView {
                 int initial=visibleWorkers+(cellMode==ResourcePolicy.Performance?poolSize:0);
                 cells=new DecodeConcurrency(Math.Min(availableCpus,initial));
                 cellMemory=new DecodeFootprint();
-                if(!String.IsNullOrEmpty(focus.Path)) {
-                    try { cellMemory.SeedFromFileBytes(new FileInfo(focus.Path).Length); } catch {}
+                // No filesystem calls under gate. On a cold grid the first
+                // decoder supplies its file size before allocating pixels.
+                FileStamp known;
+                needCellSample=monitorMemory;
+                if(stamps.TryGetValue(focus.Path,out known)&&known!=null) {
+                    cellMemory.SeedFromFileBytes(known.Length);
+                    needCellSample=false;
                 }
             } else if(step!=0) {
                 if(Math.Abs(step)>Math.Max(cellCount,page.Length)||Math.Sign(step)*cellStep<0)
@@ -2333,7 +2358,7 @@ namespace BlinkView {
             if(cellRoute==Route.GpuJpeg)room=Math.Min(room,GpuJpeg.GridSlots);
             return Math.Max(1,room);
         }
-        int CellLimit() {return Math.Min(cells.Target,CellCeiling());}
+        int CellLimit() {return needCellSample?1:Math.Min(cells.Target,CellCeiling());}
         bool CanHelpCells() {
             return cells!=null&&visibleJobs.Count>0&&visibleJobs.Peek().GridPreview&&
                 activity==2&&pressureLevel==0&&resourceMode!=ResourcePolicy.Economy&&
@@ -2402,10 +2427,10 @@ namespace BlinkView {
         string[] workingKeys=new string[0];string[] nearKeys=new string[0];
         readonly Dictionary<string,FileStamp> stamps=new Dictionary<string,FileStamp>(PicturePath.Comparer);
         readonly Dictionary<string,string> previewErrors=new Dictionary<string,string>(PicturePath.Comparer);
+        readonly HashSet<string> retryableErrors=new HashSet<string>(PicturePath.Comparer);
         int preloadErrors; string lastPreloadError="";
         readonly LoadDiagnosticsTracker tracker=new LoadDiagnosticsTracker();
         public LoadDiagnosticsTracker Diagnostics { get { return tracker; } }
-        public volatile bool PreloadNextCloudPhoto=true;
         int pdfPageRenderWidth,pdfTextPageRenderWidth;
         string readingScaleDocument;
         double readingScale=1,readingWidthReference;
@@ -2440,9 +2465,7 @@ namespace BlinkView {
         volatile Dictionary<string,FontChoice> pdfFontChoices=new Dictionary<string,FontChoice>(StringComparer.OrdinalIgnoreCase);
         volatile Typeface pdfReadingFont;
 
-        HashSet<string> directionalCloudCandidates;
-        bool cloudCandidateClaimed;
-        int cloudPreloadBusy;
+        readonly SemaphoreSlim remotePreload=new SemaphoreSlim(1,1);
         readonly PreloadPacing pacing=new PreloadPacing();
         readonly object pacingGate=new object();
         long paintInput,overlapStart,overlapTicks;
@@ -2553,7 +2576,6 @@ namespace BlinkView {
             ApplyReadingBudget(MemoryInfo.Budget(settings));
             lastPressureCheck=0;
             PhotoExperiments(settings);
-            PreloadNextCloudPhoto=settings.PreloadNextCloudPhoto&&!settings.DisableBackgroundPreload;
             inspectPdfText=PdfTraditional.HasRenderer;
             if(inspectPdfText&&PdfFontPlugin.Available)
                 pdfReadingFont=PdfTraditional.GetReadingTypeface(settings.PdfReadingFont,settings.PdfReadingFamily);
@@ -2564,7 +2586,7 @@ namespace BlinkView {
             poolSize=workers;
             this.readAvailable=readAvailable??MemoryInfo.ReadAvailable;
             this.readPrivateBytes=readPrivateBytes??MemoryInfo.ReadPrivateBytes;
-            readingBudget=desiredBudget=budget;cache=new LruCache(budget,retiredPdf,retiredPhotos); this.deliver=deliver; this.decode=decode; this.monitorMemory=monitorMemory;this.allowPreload=allowPreload??(monitorMemory?new Func<string,int,bool>(PathAvailability.AllowPreload):(p,r)=>true);
+            readingBudget=desiredBudget=budget;cache=new LruCache(budget,retiredPdf,retiredPhotos); this.deliver=deliver; this.decode=decode; this.monitorMemory=monitorMemory;this.allowPreload=allowPreload??((p,r)=>true);
             Start(Foreground,"BlinkView foreground",ThreadPriority.Normal);
             visibleWorkers=Math.Min(4,Math.Max(2,workers));
             for(int i=0;i<visibleWorkers;i++) Start(Visible,"BlinkView visible page "+i,ThreadPriority.Normal);
@@ -2657,6 +2679,16 @@ namespace BlinkView {
         public Picture GetBestCached(string path) { return cache.GetBest(path)??DisplayFrame(path); }
         public Picture PeekRows(string path) {return cache.GetBest(path,false)??DisplayFrame(path);}
         public string PreviewError(string path,int edge) { lock(gate) { string error;return previewErrors.TryGetValue(edge+"|"+path,out error)?error:""; } }
+        // The visible page needs an error state to settle. A later request
+        // must still get a fresh attempt after a disconnect or file lock.
+        void RecordVisibleError(LoadRequest job,Exception error) {
+            string key=Key(job);
+            if(PathAvailability.IsReadFailure(error)) {
+                if(job.Version!=version)return;
+                retryableErrors.Add(key);
+            }
+            previewErrors[key]=error.Message;
+        }
         public bool VisibleWorkPending {
             get { lock(gate) return pending!=null||foregroundBusy>0||visibleBusy>0||visibleJobs.Count>0; }
         }
@@ -3017,7 +3049,7 @@ namespace BlinkView {
             }
             CancelRetired(retired);
         }
-        public bool Supplement(int ticket,string path,PhotoFit fit,int at,IEnumerable<string> neighbors,IEnumerable<string> cloud) {
+        public bool Supplement(int ticket,string path,PhotoFit fit,int at,IEnumerable<string> neighbors) {
             List<CancellationTokenSource> retired;
             lock(gate) {
                 var first=openingPhoto;
@@ -3029,17 +3061,19 @@ namespace BlinkView {
                 if(photoPath==path)photoIndex=at;
                 beforeFirstDraw=false;openingPhoto=null;
                 ClearPlan();capacityReached=false;lastPlanTime=Stopwatch.GetTimestamp();
-                retired=PublishWindow(first,window,fit.Edge,null,0,false,true,cloud,new string[0],0,default(PdfStripDemand));
+                retired=PublishWindow(first,window,fit.Edge,null,0,false,true,new string[0],0,default(PdfStripDemand));
             }
             CancelRetired(retired);
             return true;
         }
-        public LoadRequest Request(string path,int edge,IEnumerable<string> neighbors,int previewEdge,out Picture ready,int total=-1,IEnumerable<string> visible=null,IEnumerable<string> cloudNextCandidates=null,int singleEdge=0,IEnumerable<string> pdfReadingAhead=null,bool rankReadingWindow=false,bool reserveStripBases=false,PhotoFit fit=null,int screenRows=0,PdfStripDemand stripDemand=default(PdfStripDemand),int readingIndex=-1,bool skipOriginalPrediction=false,string[] returnCells=null) {
+        public LoadRequest Request(string path,int edge,IEnumerable<string> neighbors,int previewEdge,out Picture ready,int total=-1,IEnumerable<string> visible=null,int singleEdge=0,IEnumerable<string> pdfReadingAhead=null,bool rankReadingWindow=false,bool reserveStripBases=false,PhotoFit fit=null,int screenRows=0,PdfStripDemand stripDemand=default(PdfStripDemand),int readingIndex=-1,bool skipOriginalPrediction=false,string[] returnCells=null) {
             CancellationTokenSource oldFg=null,oldPreload=null,cancelPdf=null;
             List<CancellationTokenSource> retired;
             LoadRequest job;
             lock(gate) {
                 // Long rasters keep a viewport-sized overview, not a whole monitor of rows.
+                foreach(string failed in retryableErrors)previewErrors.Remove(failed);
+                retryableErrors.Clear();
                 overviewRows=screenRows>0?screenRows:fit!=null && rankReadingWindow?fit.Height:0;
                 job=new LoadRequest { Path=path,Edge=edge,Epoch=epoch,Version=++version,OverviewRows=overviewRows };
                 job.SkipOriginalPrediction=skipOriginalPrediction;
@@ -3165,7 +3199,7 @@ namespace BlinkView {
                 string[] window=pdfWindow.Concat(neighbors.Take(neighborLimit)).ToArray();
                 beforeFirstDraw=false;photoStage=0;openingPhoto=null;
                 retired=PublishWindow(job,window,previewEdge,visibleList,singleEdge,reserveStripBases,rankReadingWindow,
-                    cloudNextCandidates,pdfWindow,screenRows,stripDemand,preparePdfReading,returnCells);
+                    pdfWindow,screenRows,stripDemand,preparePdfReading,returnCells);
                 if(ready==null && readingIndex>=0 && window.Length==0 && singleFit!=null && singleQueued && monitorMemory &&
                    route==Route.CpuJpeg && edge==previewEdge && edge>640 && !skipOriginalPrediction)openingPhoto=job;
             }
@@ -3176,7 +3210,7 @@ namespace BlinkView {
             return job;
         }
         List<CancellationTokenSource> PublishWindow(LoadRequest job,string[] window,int previewEdge,string[] visibleList,
-            int singleEdge,bool reserveStripBases,bool rankReadingWindow,IEnumerable<string> cloudNextCandidates,
+            int singleEdge,bool reserveStripBases,bool rankReadingWindow,
             string[] pdfWindow,int screenRows,PdfStripDemand stripDemand,bool preparePdfReading=false,string[] returnCells=null) {
             string path=job.Path;
             int edge=job.Edge;
@@ -3232,8 +3266,6 @@ namespace BlinkView {
                 else plan.AddRange(small.Skip(adjacent));
                 plan.InsertRange(0,small.Take(adjacent));
             } else if(rankReadingWindow)cache.RankReadingWindow(workingKeys,nearKeys,returnCells);
-            directionalCloudCandidates=cloudNextCandidates!=null?new HashSet<string>(cloudNextCandidates,PicturePath.Comparer):null;
-            cloudCandidateClaimed=false;
             if(pdfWindow.Length>0)plan.InsertRange(0,pdfWindow.Select(p=>new KeyValuePair<string,int>(p,previewEdge)));
             if(!gridHistory)foreach(string neighbor in window.Skip(pdfWindow.Length))plan.Add(new KeyValuePair<string,int>(neighbor,previewEdge));
             planTime=Stopwatch.GetTimestamp();
@@ -3306,6 +3338,13 @@ namespace BlinkView {
             }
             long started=Stopwatch.GetTimestamp();
             var before=FileStamp.ForPicture(job.Path);Picture picture;
+            if(job.GridPreview&&needCellSample)lock(gate) {
+                if(needCellSample&&cells!=null&&job.Version==version) {
+                    if(before!=null)cellMemory.SeedFromFileBytes(before.Length);
+                    needCellSample=false;
+                    Monitor.PulseAll(gate);
+                }
+            }
             try {
                 var prior=PhotoFit.Current;
                 int oldRows=PhotoFit.OverviewRows;
@@ -3484,7 +3523,39 @@ namespace BlinkView {
         }
         public string[] ValidateCached(string[] paths=null) {
             KeyValuePair<string,FileStamp>[] snapshot;lock(gate) {var live=new HashSet<string>(paths??cache.Paths(),PicturePath.Comparer);snapshot=stamps.Where(p=>live.Contains(p.Key)).ToArray();}
-            var stale=new List<string>();foreach(var entry in snapshot) {var now=FileStamp.ForPicture(entry.Key);if((now!=null || PathAvailability.Missing(entry.Key)) && !FileStamp.Same(now,entry.Value)) lock(gate) {FileStamp latest;if(stamps.TryGetValue(entry.Key,out latest) && Object.ReferenceEquals(latest,entry.Value)) {displayOnly=null;cache.Invalidate(entry.Key);stamps.Remove(entry.Key);stale.Add(entry.Key);}}}return stale.ToArray();
+            var stale=new List<string>();
+            foreach(var entry in snapshot) {
+                // ReadPhysical opens a handle, which can itself cause recall.
+                var now=ArchiveSource.CheckPreload(entry.Key,CancellationToken.None)==PreloadDecision.AllowLocal
+                    ?FileStamp.ForPicture(entry.Key):null;
+                if((now!=null || PathAvailability.Missing(entry.Key)) && !FileStamp.Same(now,entry.Value)) lock(gate) {
+                    FileStamp latest;
+                    if(stamps.TryGetValue(entry.Key,out latest) && Object.ReferenceEquals(latest,entry.Value)) {
+                        displayOnly=null;cache.Invalidate(entry.Key);stamps.Remove(entry.Key);stale.Add(entry.Key);
+                    }
+                }
+            }
+            return stale.ToArray();
+        }
+        // On an explicit reopen the old folder may have changed while unwatched.
+        // Recheck only cached members of this tree. Do not recall remote/placeholder files.
+        public void RecheckOpeningFolder(string folder,bool recursive,CancellationToken token) {
+            string prefix=folder.TrimEnd('\\')+"\\";
+            foreach(var p in cache.Paths()) {
+                token.ThrowIfCancellationRequested();
+                var container=ArchiveSource.Container(p);
+                if(!container.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||
+                   (!recursive&&container.IndexOf('\\',prefix.Length)>=0))continue;
+                FileStamp prior;
+                lock(gate)stamps.TryGetValue(p,out prior);
+                if(prior!=null&&ArchiveSource.CheckPreload(p,token)==PreloadDecision.AllowLocal&&
+                   FileStamp.Same(prior,FileStamp.ForPicture(p)))continue;
+                lock(gate) {
+                    FileStamp latest;
+                    stamps.TryGetValue(p,out latest);
+                    if(latest==prior){cache.Invalidate(p);stamps.Remove(p);}
+                }
+            }
         }
         // Under gate. A preload can finish after its page entered the viewport.
         // Notify outside the lock, even when it was never promoted to a visible job.
@@ -3741,7 +3812,7 @@ namespace BlinkView {
                     if(Current(job)) deliver(job,pic,timer.ElapsedMilliseconds,hit,null);
                 } catch(OperationCanceledException) {
                     if(Current(job) && !fgToken.IsCancellationRequested) deliver(job,null,timer.ElapsedMilliseconds,false,"載入已中斷，請重試。");
-                } catch(Exception ex) { lock(gate) { if(job.Epoch==epoch && (job.Fit==null || job.Fit.Matches(singleFit)) && (job.Dispatch==null || Current(job))) previewErrors[Key(job)]=ex.Message; } if(Current(job)) deliver(job,null,timer.ElapsedMilliseconds,false,ex.Message); }
+                } catch(Exception ex) { lock(gate) { if(job.Epoch==epoch && (job.Fit==null || job.Fit.Matches(singleFit)) && (job.Dispatch==null || Current(job))) RecordVisibleError(job,ex); } if(Current(job)) deliver(job,null,timer.ElapsedMilliseconds,false,ex.Message); }
                 finally { CpuDecoder.OpeningStage=null;lock(gate) { ReleaseSingle(job);foregroundBusy--;if(owns) active.Remove(activeKey); Monitor.PulseAll(gate); }
                     if(PdfSource.IsEntry(job.Path)&&OnPdfPreloadReady!=null)OnPdfPreloadReady();
                 }
@@ -3815,7 +3886,7 @@ namespace BlinkView {
                 if(selected && Current(job) && !visToken.IsCancellationRequested) deliver(job,null,timer.ElapsedMilliseconds,false,"載入已中斷，請重試。");
             } catch(Exception ex) {
                 if(!job.GridDetail) {
-                    lock(gate)if(job.Epoch==epoch && (job.Dispatch==null || Current(job)))previewErrors[Key(job)]=ex.Message;
+                    lock(gate)if(job.Epoch==epoch && (job.Dispatch==null || Current(job)))RecordVisibleError(job,ex);
                     if(selected&&Current(job))deliver(job,null,timer.ElapsedMilliseconds,false,ex.Message);
                     else if(OnVisibleReady!=null)OnVisibleReady();
                 }
@@ -4012,38 +4083,26 @@ namespace BlinkView {
                 }
                 if(job==null) { Thread.Yield(); continue; }
                 if(elastic)idle=Seconds;
-                bool isCloudDownload=false,prepareJpeg=false;
+                bool ownsRemote=false,prepareJpeg=false;
                 SingleGpuPool jpegPool=null;
-                var cloudClock=Stopwatch.StartNew();
                 try {
                     if(job.Dispatch!=null?job.Dispatch.Cancelled:!Current(job))continue;
                     if(monitorMemory) {
-                        string attrErr;
-                        if(job.OpeningNeighbor && PathAvailability.Remote(job.Path))continue;
-                        var kind=PathAvailability.Inspect(job.Path,out attrErr);
-                        bool isCloudCandidate=false;
-                        int activeCloud;
-                        lock(gate) {
-                            isCloudCandidate=!cloudCandidateClaimed&&directionalCloudCandidates!=null&&directionalCloudCandidates.Contains(job.Path);
-                            activeCloud=cloudPreloadBusy;
+                        var storage=PathAvailability.Storage(job.Path);
+                        if(job.OpeningNeighbor&&PathAvailability.Remote(storage))continue;
+                        if(storage==DriveType.Network) {
+                            // Serialize speculative SMB reads per viewer, never
+                            // foreground requests. Relinquish a promoted ticket
+                            // instead of making the user join a queued read.
+                            while(!(ownsRemote=remotePreload.Wait(50,bgToken))&&Current(job)) { }
+                            if(!ownsRemote||!Current(job))continue;
                         }
-                        var decision=CloudPreloadPolicy.Evaluate(kind,PreloadNextCloudPhoto,isCloudCandidate,activeCloud);
-                        if(decision==PreloadDecision.AllowCloudNext) {
-                            lock(gate) {
-                                if(cloudPreloadBusy>=1||cloudCandidateClaimed) {
-                                    tracker.RecordPreloadSkip(CloudPreloadPolicy.ReasonLabel(PreloadDecision.SkipCloudBusy,""));
-                                    continue;
-                                }
-                                cloudCandidateClaimed=true;
-                                cloudPreloadBusy++;
-                                isCloudDownload=true;
-                            }
-                            tracker.RecordCloudPreloadStart();
-                            cloudClock.Restart();
-                        } else if(decision!=PreloadDecision.AllowLocal) {
-                            tracker.RecordPreloadSkip(CloudPreloadPolicy.ReasonLabel(decision,attrErr));
+                        var decision=ArchiveSource.CheckPreload(job.Path,bgToken);
+                        if(decision!=PreloadDecision.AllowLocal) {
+                            tracker.RecordPreloadSkip(CloudPreloadPolicy.ReasonLabel(decision));
                             continue;
                         }
+                        bgToken.ThrowIfCancellationRequested();
                     } else if(!allowPreload(job.Path,preloadRank)) {
                         continue;
                     }
@@ -4089,29 +4148,25 @@ namespace BlinkView {
                     if(notifyVisible&&OnVisibleReady!=null)OnVisibleReady();
                     if(pic!=null && pic.Direct!=null && job.Path==SingleNext && OnSingleNextReady!=null)
                         OnSingleNextReady();
-                    if(isCloudDownload) tracker.RecordCloudPreloadDone(cloudClock.ElapsedMilliseconds,pic!=null&&pic.Metrics!=null?pic.Metrics.ReadWaitMs:0,true);
                     if(pic!=null&&(pic.PdfTextReadingPage||pic.PdfDirectOriginal)&&OnPdfPreloadReady!=null)OnPdfPreloadReady();
                     prepareJpeg=job.PrepareJpegSession;
                 }
-                catch(OperationCanceledException) {
-                    if(isCloudDownload) tracker.RecordCloudPreloadDone(cloudClock.ElapsedMilliseconds,0,false);
-                }
+                catch(OperationCanceledException) { }
                 catch(Exception ex) {
-                    if(isCloudDownload) tracker.RecordCloudPreloadDone(cloudClock.ElapsedMilliseconds,0,false);
                     lock(gate) {
                         // A visible worker is waiting for this key. Let it retry a
                         // failed speculative read with its own priority and scope.
                         if(job.WarmBytes==0&&job.Epoch==epoch&&(job.Fit==null||job.Fit.Matches(singleFit))&&
                            (job.Dispatch==null||!job.Dispatch.Cancelled&&job.Dispatch.Priority!=DisplayPriority.VisibleBase)&&
                            (pdfWork==null||!pdfWork.Abandoned&&pdfWork.Foreground==null)) {
-                            if(!isCloudDownload)previewErrors[Key(job)]=ex.Message;
-                            preloadErrors++;lastPreloadError=Path.GetFileName(job.Path)+"："+ex.Message;
+                            if(!ownsRemote&&!PathAvailability.IsReadFailure(ex))previewErrors[Key(job)]=ex.Message;
+                            preloadErrors++;lastPreloadError=ex.GetBaseException().GetType().Name;
                         }
                     }
                 }
                 finally {
+                    if(ownsRemote)remotePreload.Release();
                     lock(gate) {
-                        if(isCloudDownload)cloudPreloadBusy=Math.Max(0,cloudPreloadBusy-1);
                         if(pdfWork!=null)activePdfPreload=null;
                         if(coldJpegRead==job)coldJpegRead=null;
                         if(job.ExpectedGpu)gpuAhead--;
@@ -4464,6 +4519,7 @@ namespace BlinkView {
             var stage=new Grid(); stageArea=stage; canvasBgMode=Math.Max(0,Math.Min(3,settings.CanvasBgMode)); ApplyCanvasBackground(); Grid.SetRow(stage,1); root.Children.Add(stage); stage.Children.Add(surface); HookPdfSelection(surface);
             // Before the wheel handlers for keyboard repeat, zoom, grids and strips.
             PreviewMouseWheel+=delegate(object sender,MouseWheelEventArgs e) {
+            AppLog.LastAction=AppLog.ActionKind.Wheel;
                 if(!waitingForOpeningFrame)return;
                 var target=e.OriginalSource as Visual;
                 if(target==stage || (target!=null && stage.IsAncestorOf(target)))e.Handled=true;
@@ -4581,6 +4637,7 @@ namespace BlinkView {
             loadingHint.Tick+=delegate { loadingHint.Stop();if(awaitingPicture && gridSide==1) hint.Visibility=Visibility.Visible; };
             InitializeIncoming();InitializeResources();InitializePresentation();InitializeRandomPlayback();InitializeNisRecovery();InitializeExchange();InitializeFolderSync();surface.Changed=UpdateStatus; surface.NeedDetail=Detail;
             diagnostics.Tick+=delegate { UpdateDiagnostics(); }; diagnostics.Start();
+            AppLog.DisplayTier=RenderCapability.Tier>>16;
             RenderCapability.TierChanged+=OnTierChanged;
             ComicClarityEffect.DetailUnavailable+=OnDetailUnavailable;
             Closed+=delegate {ComicClarityEffect.DetailUnavailable-=OnDetailUnavailable;};
@@ -4596,13 +4653,34 @@ namespace BlinkView {
             Deactivated+=delegate { repeatGeneration++;bookPace.Reset(); };
             DragOver+=delegate(object sender,DragEventArgs e) {if(draggingOutFile){e.Effects=DragDropEffects.None;e.Handled=true;return;}if(EditingText()) return;e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)||e.Data.GetDataPresent(DataFormats.UnicodeText)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
             Drop+=delegate(object sender,DragEventArgs e) {if(draggingOutFile){e.Handled=true;return;}DropIncoming(e);};
-            Closing+=async delegate(object sender,System.ComponentModel.CancelEventArgs e) {if(batchExportBusy||!historySave.IsCompleted){e.Cancel=true;if(closingAfterExport)return;closingAfterExport=true;try{if(viewCancellation!=null)viewCancellation.Cancel();++viewRevision;StopSequentialHold();StopRandomHold();if(batchExportCancel!=null)batchExportCancel.Cancel();Notice(I18n.T("正在完成複製與清理，完成後關閉。"));if(batchExportBusy)await batchExportFinished.Task;try{await historySave;}catch{}}catch(Exception ex){AppLog.Write("Closing",ex.Message,ex);}finally{closingAfterExport=false;}if(IsLoaded)Close();}};
+            Closing+=async delegate(object sender,System.ComponentModel.CancelEventArgs e) {
+                if(!batchExportBusy&&!pendingCopies.Busy&&historySave.IsCompleted&&!closingAfterExport)return;
+                e.Cancel=true;
+                if(closingAfterExport)return;
+                closingAfterExport=true;
+                try {
+                    // Let the canceled arrangement clear its own busy flag if
+                    // the user subsequently cancels the close confirmation.
+                    if(viewCancellation!=null)viewCancellation.Cancel();
+                    StopSequentialHold();StopRandomHold();
+                    if(batchExportCancel!=null)batchExportCancel.Cancel();
+                    if(detailExport!=null)detailExport.Cancel();
+                    Notice(I18n.T("正在完成複製與清理，完成後關閉。"));
+                    if(batchExportBusy)await batchExportFinished.Task;
+                    if(pendingCopies.Busy)await pendingCopies.Completion;
+                    try{await historySave;}catch{}
+                }catch(Exception ex){AppLog.Write("Closing",ex.Message,ex);}
+                // Do not reenter Closing synchronously from a completion or cancellation.
+                await Task.Yield();
+                closingAfterExport=false;
+                if(IsLoaded)Close();
+            };
             Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e) { if(fileBusy) { e.Cancel=true; Notice(I18n.T("檔案操作進行中，完成後即可退出。")); } };
             Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e) {
                 if(!e.Cancel&&(picked.Count>0||starsDirty||autoPending)&&!ConfirmExitWithPicks(picked.Count))e.Cancel=true;
                 if(!e.Cancel)StopPickSave();
             };
-            Closed+=delegate {version=-1;FlushSingleTrace();StopSingleGpu();StopAnimation();SaveWindowPlacementOnExit();if(batchExportCancel!=null)batchExportCancel.Cancel();ArchivePasswords.Prompt=null;ArchivePasswords.Unlocked=null;StopRandomHold();resourceTimer.Stop();++workVersion;CancelIncoming();CloseIncomingQueue();exchangeTimer.Stop();RememberFolder();StopFolderSync();folderSyncTimer.Stop(); CloseGrid(); CloseStrip(); surface.ClearHistory();surface.CloseFast();  ++openVersion; ++viewRevision; if(viewCancellation!=null) viewCancellation.Cancel(); if(scanCancellation!=null) scanCancellation.Cancel(); loadingHint.Stop();diagnostics.Stop(); noticeTimer.Stop(); scanTimer.Stop(); seekTimer.Stop(); RenderCapability.TierChanged-=OnTierChanged; loader.Dispose(); HeicHardware.StopAll(); slideshow.Stop();ArchiveSource.Cleanup();ArchivePasswords.ClearSession(); };
+            Closed+=delegate {version=-1;FlushSingleTrace();StopSingleGpu();StopAnimation();SaveWindowPlacementOnExit();if(batchExportCancel!=null)batchExportCancel.Cancel();ArchivePasswords.Prompt=null;ArchivePasswords.Unlocked=null;StopRandomHold();resourceTimer.Stop();++workVersion;CancelIncoming();CloseIncomingQueue();exchangeTimer.Stop();RememberFolder();StopFolderSync();folderSyncTimer.Stop(); CloseGrid(); CloseStrip(); surface.ClearHistory();surface.CloseFast();  ++openVersion; ++viewRevision; if(viewCancellation!=null) viewCancellation.Cancel(); if(scanCancellation!=null) scanCancellation.Cancel(); loadingHint.Stop();diagnostics.Stop(); noticeTimer.Stop(); scanTimer.Stop(); seekTimer.Stop(); RenderCapability.TierChanged-=OnTierChanged; loader.Dispose(); HeicHardware.StopAll(); slideshow.Stop();ArchiveSource.Cleanup(true);ArchivePasswords.ClearSession(); };
             Activated+=delegate {UpdateResourceState();if(!fileBusy)RefreshExternalImages();};
             Loaded+=delegate { surface.InitializeFast(new System.Windows.Interop.WindowInteropHelper(this).Handle); if(settings.StartFullscreen) ToggleFullscreen(); Activate(); surface.Focus(); ChoosePreviewEdge(); UpdateDiagnostics(); if(!String.IsNullOrWhiteSpace(initial)) OpenPath(initial,recursiveInitial); };
         }
@@ -4720,6 +4798,7 @@ namespace BlinkView {
             openingRaster=new OpeningRaster(path,photoScreen,photoDisplay,loader.CacheBudget);
         }
         async void OpenPathCore(string path,bool? recursive,string preferred,bool clearCache,bool fromExplorer) {
+            AppLog.LastAction=AppLog.ActionKind.Open;
             var opening=openingRaster;openingRaster=null;
             if(fileBusy || restoringWork) return;
             CancelRawInspection();
@@ -4822,6 +4901,10 @@ namespace BlinkView {
                 folderMonitor=monitor; pendingMonitor=null;
                 if(gridGpu!=null)gridGpu.Reset();
                 loader.Reset(clearCache); direction=1; ChoosePreviewEdge();
+                if(!clearCache&&openingSource!=null) {
+                    await Task.Run(()=>loader.RecheckOpeningFolder(folder,effRecursive,token),token);
+                    if(ticket!=openVersion||probe!=pathProbeVersion||token.IsCancellationRequested||!IsLoaded)return;
+                }
                 bool resumeReady=previewStrip||resume!=null && (completedScan!=null?completedScan.Files.Contains(resume,PicturePath.Comparer):
                     await Task.Run(()=>ArchiveSource.Exists(resume) && (!isFolder || included.Contains(Path.GetExtension(resume)) && FileFilter.Compile(catalogOptions)(resume))));
                 if(ticket!=openVersion || token.IsCancellationRequested || !IsLoaded) return;
@@ -4967,25 +5050,6 @@ namespace BlinkView {
                 Notice(I18n.T("無法開啟檔案總管（細節已記入紀錄檔）。"));
             }
         }
-        IEnumerable<string> DirectionalCloudCandidates() {
-            if(settings.DisableBackgroundPreload||!settings.PreloadNextCloudPhoto || files.Length<2 || index<0) return null;
-            if(gridSide==1) {
-                int next=index+(direction>=0?1:-1);
-                return next>=0 && next<files.Length ? new[] { files[next] } : null;
-            }
-            // Multi-grid: pass next-page paths without doing filesystem calls on the UI thread;
-            // the background preload worker picks only the first online photo in browse direction.
-            int start=PageStart;
-            int nextStart=direction>=0?start+PageCount(start):PreviousPageStart(start);
-            if(nextStart<0 || nextStart>=files.Length) return null;
-            int count=PageCount(nextStart);
-            var list=new List<string>(count);
-            for(int i=0;i<count;i++) {
-                int at=nextStart+i;
-                if(at>=0 && at<files.Length) list.Add(files[at]);
-            }
-            return list;
-        }
         void Request(bool full) { RequestPicture(full,false); }
         void RequestForDisplay() {
             // A display change is not a reload. Keep the same image on screen
@@ -5007,7 +5071,6 @@ namespace BlinkView {
             if(!full&&current!=presentedPath&&PdfSource.IsEntry(current))readingMetrics.Input();
             Picture ready;
             bool preload=!settings.DisableBackgroundPreload;
-            loader.PreloadNextCloudPhoto=preload&&settings.PreloadNextCloudPhoto;
             loader.ConfigureNeighbors(preload?files.Length:0,0);
             if(SinglePhotoView)SyncPhotoMonitor();
             ConfigureSingleGpu();
@@ -5017,7 +5080,7 @@ namespace BlinkView {
                 ready=null;
                 job=loader.RequestOpening(startingPhoto,index,(int)Math.Ceiling(imageHost.ActualHeight*surface.DeviceScale),preload);
                 startingPhoto=null;
-            } else job=loader.Request(current,full?0:GridEdge,Neighbors(),GridEdge,out ready,Math.Max(0,files.Length-1),gridSide>1?VisiblePage():null,DirectionalCloudCandidates(),gridSide>1?(preload?previewEdge:Loader.GridVisibleOnly):0,
+            } else job=loader.Request(current,full?0:GridEdge,Neighbors(),GridEdge,out ready,Math.Max(0,files.Length-1),gridSide>1?VisiblePage():null,gridSide>1?(preload?previewEdge:Loader.GridVisibleOnly):0,
                 PdfReadingPagesAhead(current,index,direction),SinglePhotoView,fit:CurrentPhotoFit(),
                 screenRows:SinglePhotoView?(int)Math.Ceiling(imageHost.ActualHeight*surface.DeviceScale):0,
                 readingIndex:gridSide>1?GridComparisonStart:!stripMode&&!SingleBook&&!slidePlaying&&!randomPriority&&!readingDrag?index:-1,
@@ -5065,6 +5128,7 @@ namespace BlinkView {
             RefreshGrid();UpdateRetryActions();
         }
         void Navigate(bool applyRotationFilter=false) {
+            AppLog.LastAction=AppLog.ActionKind.Navigate;
             hiddenGridTarget=null;pendingCrop=null;
             if(switchingWork) return;
             ReleaseRawInspection(!stripMode && gridSide==1 && index>=0 && index<files.Length?files[index]:null);
@@ -5098,6 +5162,7 @@ namespace BlinkView {
         }
         void Move(int delta) {
             if(files.Length==0) return;
+            CancelOppositeComicJump(delta);
             if((index+delta<0||index+delta>=files.Length)&&TryComicJump(Math.Sign(delta)))return;
             int next=Math.Max(0,Math.Min(files.Length-1,index+delta));if(next!=index) next=LeaveMarkedPage(next);if(next<0) return;
             if(next!=index||rotationFilterHold.Count>0) { direction=delta>=0?1:-1; index=next; Navigate(applyRotationFilter:true);
@@ -5265,6 +5330,7 @@ namespace BlinkView {
 
         }
         void OnTierChanged(object sender,EventArgs e) {
+            AppLog.DisplayTier=RenderCapability.Tier>>16;
             if(settings.ComicClarityStyle!=0)RefreshComicClarity();
             UpdateDiagnostics();
         }
@@ -5289,7 +5355,7 @@ namespace BlinkView {
         void UpdateStatus() {
             UpdateRawViewport();
             NoteRecentPage();
-            if(hoverBar!=null&&hoverBar.IsVisible)UpdateHoverUiState();
+            RefreshPinnedActionBar();
             if(!stripMode && longRows!=null && !RegionEnabled() && (gridSide!=1 || !LongRasterSource.Active(surface.Picture) ||
                 surface.Rotation%360!=0 || surface.Zoom*surface.DeviceScale*surface.Picture.Width<=surface.Picture.PixelWidth))
                 longRows.Reset();
@@ -5383,6 +5449,7 @@ namespace BlinkView {
         }
         bool ScrollOneScreen(int dir,bool allowTurn) {
             if(stripMode) {
+                if(!allowTurn&&comicJump!=null&&!readingWholeComic&&comicDirection==dir&&comicScroll!=0)return true;
                 stripQualityAction=dir>0?"PageDown":"PageUp";
                 StripScrollBy(dir*StripPlan.PageScrollStep(StripViewportHeight()),settings.StripSmoothScroll);
                 return true;
@@ -5390,6 +5457,7 @@ namespace BlinkView {
             return ScrollLongImage(dir,StripPlan.PageScrollStep(surface.ActualHeight),allowTurn,true);
         }
         bool ScrollLongImage(int dir,double stepPx,bool allowConfirm=true,bool screenStep=false) {
+            CancelOppositeComicJump(dir);
             pdfSearchRevealPath=null;
             if(gridSide==1&&!stripMode&&WaitingForPdfScrollPage)return true;
             double maxPanY=SinglePageScrollExtent;
@@ -5482,6 +5550,7 @@ namespace BlinkView {
             if(!fullScreen) { savedWindowBounds=RestoreBounds;MinWidth=MinHeight=0;oldState=WindowState; oldStyle=WindowStyle; oldResizeMode=ResizeMode; WindowState=WindowState.Normal; WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.CanMinimize;FillCurrentMonitor(); }
             else { WindowState=WindowState.Normal; WindowStyle=oldStyle; ResizeMode=oldResizeMode;MinWidth=320;MinHeight=240;if(!savedWindowBounds.IsEmpty) {Left=savedWindowBounds.Left;Top=savedWindowBounds.Top;Width=savedWindowBounds.Width;Height=savedWindowBounds.Height;}WindowState=oldState; }
             fullScreen=!fullScreen; UpdateChrome(); ResetReadingIdle();
+            HideHoverUi();RefreshPinnedActionBar();
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(delegate {
                 RefreshDisplayView(physicalZoom,false);
                 ChoosePreviewEdge();ChooseGridEdge();
@@ -5496,16 +5565,30 @@ namespace BlinkView {
         }
         void Reopen() {
             if(!HasRescanSource)return;
+            PhotoMetadata.Rescan();
+            infoDataPath=sizePath=null;
             CancelRawInspection();
             if(viewingMarks) RefreshIncoming(new[]{settings.MarkListPath});
             else if(listSource!=null) RefreshIncoming(new[]{listSource},lastListOptions);
-            else if(openedFolder!=null && folderMonitor!=null) folderMonitor.RefreshAll();
+            else if(openedFolder!=null && folderMonitor!=null) RequestFolderRefresh();
             else if(inSubset) RefreshSubset();
             else if(openingSource!=null) RefreshIncoming(openingSource.OtherPaths,scans:openingSource.Scans);
             else if(recursiveRoot!=null||openedFolder!=null) RefreshIncoming(new[]{recursiveRoot??openedFolder},lastListOptions);
             else RefreshIncoming(catalogFiles.Select(p=>ArchiveSource.IsEntry(p)?ArchiveSource.Container(p):p).Distinct(PicturePath.Comparer).ToArray());
         }
         bool ConfirmExitWithPicks(int count) {
+            // A modal dialog pumps timers. Let a started publication finish
+            // before describing unsaved work, and hold queued writes meanwhile.
+            pausePickSave++;
+            try {
+                var current=PickSessionGuard();
+                if(autoWriting!=null&&!RunPickSessionJob(this,t=>pickWriteTask))return false;
+                if(!current())return false;
+                if(!starsDirty&&!autoPending&&count==0)return true;
+                return ShowPickExitPrompt(count)&&current();
+            }finally {pausePickSave--;}
+        }
+        bool ShowPickExitPrompt(int count) {
             var dlg=new Window {
                 Owner=this,Title=I18n.T("勾選視窗"),FlowDirection=UiFlowDirection,
                 Width=440,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
@@ -5541,14 +5624,21 @@ namespace BlinkView {
                 Notice(I18n.T("無法開啟新視窗：")+ex.Message);
             }
         }
+        static void WithDragSource(string target,FileStamp stamp,Action<string> deliver) {
+            using(var guard=ExportBatch.GuardSource(target,stamp))
+            using(var prepared=ClipboardFile.Prepare(target,CancellationToken.None)) {
+                prepared.KeepForPaste();
+                deliver(prepared.Path);
+            }
+        }
         void BeginDragOutCurrentFile() {
             if(draggingOutFile || gridSide!=1 || cropActive || fileBusy || benchmarking || restoringWork || FileSearchOpen || menuActive) return;
             string target=DisplayedSinglePath??current;
             if(String.IsNullOrEmpty(target)) return;
             try {
-                using(var prepared=ClipboardFile.Prepare(target,CancellationToken.None)) {
-                    if(ArchiveSource.IsEntry(target)) prepared.KeepForPaste();
-                    var data=new DataObject(DataFormats.FileDrop,new[] { prepared.Path });
+                var stamp=DisplayedStamp(target);
+                WithDragSource(target,stamp,path=>{
+                    var data=new DataObject(DataFormats.FileDrop,new[] { path });
                     altPressed=false;
                     draggingOutFile=true;
                     try {
@@ -5556,7 +5646,7 @@ namespace BlinkView {
                     } finally {
                         draggingOutFile=false;
                     }
-                }
+                });
             } catch(Exception ex) {
                 draggingOutFile=false;
                 AppLog.Write("DragOut","Failed to drag out "+AppLog.SafeName(target),ex);
@@ -5675,6 +5765,7 @@ namespace BlinkView {
             if(current!=null) Request(detailPath==current);
         }
         void JumpTo(int next,bool newPage=true,bool alignPage=false,bool activateOrder=true,bool applyRotationFilter=true) {
+            if(newPage&&comicJump!=null&&!readingWholeComic)CancelComicJump();
             if(newPage){hiddenGridTarget=null;focusPath=null;gridSelectionVisible=false;preferredFocusColumn=-1;waitingFocusPage=-1;ForgetClick();}
             if(newPage) {if(activateOrder)ActivateDeferredOrder();next=LeaveMarkedPage(next);}
             bool leavingSample=newPage && IsSample;
@@ -5690,6 +5781,7 @@ namespace BlinkView {
             direction=next>index?1:-1; index=next; Navigate(applyRotationFilter:newPage&&applyRotationFilter);
         }
         void OnKey(object sender,KeyEventArgs e) {
+            AppLog.LastAction=AppLog.ActionKind.Key;
             if(singleTrace && (e.Key==Key.Left||e.Key==Key.Right))
                 singleEvents.Append("# nav,").Append(index).Append(',').Append(e.Key).Append(',')
                     .Append(Keyboard.Modifiers).Append(',').AppendLine(e.IsRepeat?"repeat":"press");
@@ -5852,13 +5944,13 @@ namespace BlinkView {
             switch(e.Key) {
                 case Key.O: if(Keyboard.Modifiers==ModifierKeys.Control) OpenDialog(); else handled=false; break;
                 case Key.Right: case Key.Down: Browse(1); break;
-                case Key.PageDown: if(Keyboard.Modifiers==ModifierKeys.None){if(gridSide>1)BrowseGridPage(1);else Browse(1);} else handled=false; break;
+                case Key.PageDown: if(Keyboard.Modifiers==ModifierKeys.None)BrowsePageKey(1,e.IsRepeat);else handled=false; break;
                 case Key.J: if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat)GotoPicture();else handled=false;break;
                 case Key.B: if(Keyboard.Modifiers==ModifierKeys.Shift&&!e.IsRepeat)ToggleQuickPickedView();else if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat)TogglePickedWindow();else handled=false;break;
                 case Key.P: if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat)ToggleSlideshow();break;
                 case Key.F2: if(Keyboard.Modifiers==ModifierKeys.None && !e.IsRepeat) RenameCurrent(); break;
                 case Key.Left: case Key.Up: Browse(-1); break;
-                case Key.PageUp: if(Keyboard.Modifiers==ModifierKeys.None){if(gridSide>1)BrowseGridPage(-1);else Browse(-1);} else handled=false; break;
+                case Key.PageUp: if(Keyboard.Modifiers==ModifierKeys.None)BrowsePageKey(-1,e.IsRepeat);else handled=false; break;
                 case Key.L: if((Keyboard.Modifiers&ModifierKeys.Control)!=0) LibraryOptions(); else if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat) ToggleViewLock(); else handled=false; break;
                 case Key.I: if(Keyboard.Modifiers==ModifierKeys.Control) OpenDialog(true); else if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat) ShowImageInspector(); else handled=false; break;
                 case Key.H: if(Keyboard.Modifiers==ModifierKeys.None&&!e.IsRepeat) ToggleFlipHorizontal(); else handled=false; break;
@@ -6678,6 +6770,24 @@ namespace BlinkView {
             }
         }
         static void CheckGridDispatch(Picture image) {
+            // A completed speculative failure must not poison the next explicit
+            // request. Keep the visible error for that request only, then retry.
+            int attempts=0;
+            using(var loader=new Loader(4096,1,delegate {},(path,size)=>{
+                if(path=="retry.jpg"&&Interlocked.Increment(ref attempts)<3)throw new IOException("disconnected");
+                return image;
+            },false)) {
+                Picture ready;
+                loader.Request("local.jpg",320,new[]{"retry.jpg"},320,out ready);
+                Check(SpinWait.SpinUntil(()=>attempts==1,5000)&&loader.WaitIdle(5000)&&
+                    loader.PreviewError("retry.jpg",320).Length==0,"transient preload failure is not cached");
+                loader.Request("retry.jpg",320,new string[0],320,out ready);
+                Check(SpinWait.SpinUntil(()=>loader.PreviewError("retry.jpg",320).Length>0,5000)&&
+                    loader.WaitIdle(5000)&&attempts==2,"visible failure settles the current page");
+                loader.Request("retry.jpg",320,new string[0],320,out ready);
+                Check(SpinWait.SpinUntil(()=>loader.PreviewReady("retry.jpg",320),5000)&&
+                    loader.WaitIdle(5000)&&attempts==3,"explicit request recovers after reconnect");
+            }
             Check(Loader.CatalogRaster(@"\\server\share\photo.cr2")&&Loader.CatalogRaster(@"\\server\photos.cbz\A.jpg")&&
                 !Loader.CatalogRaster(@"\\server\share\photo.jpg",true)&&!Loader.CatalogRaster(@"book.pdf\0001.png")&&
                 !Loader.CatalogRaster(@"book.rar\0001.jpg"),"path-only dispatch without probing the network");

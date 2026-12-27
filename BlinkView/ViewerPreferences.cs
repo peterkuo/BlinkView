@@ -334,7 +334,6 @@ namespace BlinkView {
    var singleImageRecursive=checkbox(pages[7],"單獨開圖時，掃描所在目錄下的子資料夾與壓縮檔",settings.SingleImageIncludeSubfolders);
    var recursive=checkbox(pages[7],"開啟資料夾時，掃描子資料夾與壓縮檔",settings.IncludeSubfolders);
    var saveRotation=checkbox(pages[7],"按 T 旋轉時將方向無損存回原檔（JPEG／HEIC／PNG／WebP／BMP）",settings.SaveJpegRotation);
-   var preloadCloud=checkbox(pages[7],"停留時預先下載瀏覽方向的下一張雲端照片（每次最多一張）",settings.PreloadNextCloudPhoto);
    var escapeCloses=checkbox(pages[7],"視窗模式下按 Esc 關閉程式（全螢幕時先退出全螢幕）",settings.EscapeClosesViewer);
    var leftHoldZoom=checkbox(pages[7],"適合視窗時按住左鍵暫時放大 100%（Ctrl／Alt + 左鍵拖出檔案）",settings.LeftHoldZoom);
    var autoLongImage=checkbox(pages[7],"單張長圖自動貼齊寬度並垂直捲動（高寬比 ≥ 2.5）",settings.AutoLongImageScroll);
@@ -738,7 +737,7 @@ namespace BlinkView {
      }
      var chosenLang=langBox.SelectedItem as LangOption;
      value.Language=chosenLang!=null?chosenLang.Code:"auto";
-     value.EscapeClosesViewer=escapeCloses.IsChecked==true;value.SlideMilliseconds=(int)Math.Round(seconds*1000);value.SlideRandom=slideMode.SelectedIndex==1;value.SlideLoop=slideLoop.IsChecked==true;value.ResourceMode=resourceModes[resources.SelectedIndex];value.PreloadNextCloudPhoto=preloadCloud.IsChecked==true;value.ReadOnlyReview=readOnly.IsChecked==true;value.SaveJpegRotation=saveRotation.IsChecked==true;value.ExternalEditors=editors;value.ExternalEditor="";value.MarkListPath=markPath;value.RenameRefresh=renameMode.SelectedIndex==1;value.ScanFormats=String.Join(";",formats.Where(k=>k.Value.IsChecked==true).Select(k=>k.Key));if(value.ScanFormats.Length==0) throw new ArgumentException(I18n.T("至少選擇一種掃描格式。"));
+     value.EscapeClosesViewer=escapeCloses.IsChecked==true;value.SlideMilliseconds=(int)Math.Round(seconds*1000);value.SlideRandom=slideMode.SelectedIndex==1;value.SlideLoop=slideLoop.IsChecked==true;value.ResourceMode=resourceModes[resources.SelectedIndex];value.ReadOnlyReview=readOnly.IsChecked==true;value.SaveJpegRotation=saveRotation.IsChecked==true;value.ExternalEditors=editors;value.ExternalEditor="";value.MarkListPath=markPath;value.RenameRefresh=renameMode.SelectedIndex==1;value.ScanFormats=String.Join(";",formats.Where(k=>k.Value.IsChecked==true).Select(k=>k.Key));if(value.ScanFormats.Length==0) throw new ArgumentException(I18n.T("至少選擇一種掃描格式。"));
      value.FullscreenAutoHide=idleHide.IsChecked==true;
      value.FullscreenIdleSeconds=(int)idleSeconds.SelectedItem;
      value.OpenImageBooksContinuous=imageBooks.IsChecked==true;
@@ -775,7 +774,7 @@ namespace BlinkView {
      bool singleChanged=trimChanged || settings.SingleGpuDisplay!=value.SingleGpuDisplay ||
       settings.JpegScaledDecode!=value.JpegScaledDecode || (value.JpegScaledDecode&&settings.JpegScaleLimited!=value.JpegScaleLimited) ||
       settings.HugePhotoRegions!=value.HugePhotoRegions || settings.PhotoRegionFirst!=value.PhotoRegionFirst;
-     bool langChanged=!String.Equals(settings.Language,value.Language,StringComparison.OrdinalIgnoreCase);settings.CopyFrom(value);Decoder.UseFlashRaw=settings.UseFlashRaw;ResetReadingIdle();if(langChanged){I18n.Load(value.Language);RefreshMenuHeaders();}loader.PreloadNextCloudPhoto=value.PreloadNextCloudPhoto;UpdateResourceState();surface.ScalingMode=value.ScalingMode;surface.FastEnabled=value.FastEnabled;surface.FastStrength=value.FastStrength;surface.FlowFirst=value.FlowFirst;
+     bool langChanged=!String.Equals(settings.Language,value.Language,StringComparison.OrdinalIgnoreCase);settings.CopyFrom(value);Decoder.UseFlashRaw=settings.UseFlashRaw;ResetReadingIdle();if(langChanged){I18n.Load(value.Language);RefreshMenuHeaders();}UpdateResourceState();surface.ScalingMode=value.ScalingMode;surface.FastEnabled=value.FastEnabled;surface.FastStrength=value.FastStrength;surface.FlowFirst=value.FlowFirst;
      if(singleChanged) {
       singleBypass=null;
       if(!stripMode && surface.Picture!=null && surface.Picture.Region!=null)longRows.Reset();

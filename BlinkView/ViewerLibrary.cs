@@ -64,6 +64,9 @@ namespace BlinkView {
                 if(candidate!=null||newSource!=null){prior=files;priorSelected=current;}
                 var saved=current==null?ClonePoint(emptyFilterView):CaptureBrowse();if(awaitingPicture&&saved!=null){saved.Fit=true;saved.Fill=false;saved.Rotation=0;}
                 string first=files.Length>0?files[PageStart]:null;bool selection=gridSelectionVisible;
+                string remembered=HiddenTargetOnPage(hiddenGridTarget);
+                if(watchedChanges!=null)remembered=watchedChanges.Renamed(remembered);
+                if(trackPairs)remembered=view.ForDisplay(remembered);
                 if(trackPairs) {
                     priorSelected=PairTarget(priorSelected??(saved==null?null:saved.Path));
                     if(watchedChanges!=null)priorSelected=watchedChanges.Renamed(priorSelected);
@@ -123,6 +126,7 @@ namespace BlinkView {
                     if(saved!=null&&PicturePath.Comparer.Equals(saved.Path,current)){pendingView=saved;if(!awaitingPicture)RestorePendingView();}emptyFilterView=null;
                 }
                 arranging=false;
+                hiddenGridTarget=HiddenTargetOnPage(remembered);
                 if(candidate!=null){Notice(FilterSummary()+(wasSample&&!IsSample&&files.Length>0?" · "+I18n.T("抽樣頁已無符合圖片，回到連續瀏覽。"):""));RememberFilter(options);}
                 return true;
             }catch(OperationCanceledException){return false;}catch(Exception ex){

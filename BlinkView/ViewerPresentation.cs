@@ -45,6 +45,8 @@ namespace BlinkView {
      if(page!=playbackPageVersion||!IsActive||!IsEnabled||WindowState==WindowState.Minimized||!PageWasDrawn())return;
      if(!success){failedConfirmationPage=page;StopSequentialHold();StopRandomHold();Notice(I18n.T("畫面同步失敗，已停止連續翻頁。可用 Home、End 或滑桿重新定位。"));return;}
      presentation.Confirm(page,success);
+     // The last cell can finish before presentation. No other grid refresh is guaranteed.
+     if(waitingFocusPage==page&&PagePresented){waitingFocusPage=-1;UpdatePickMarks();}
      QueuePresentedAdvance();
     }));
    }
@@ -66,7 +68,8 @@ namespace BlinkView {
    for(int slot=0;slot<PageCount(PageStart);slot++){
     int at=PageIndex(slot);if(at<0)return false;string path=files[at];var image=at==index?surface:cellImages[slot];
     if(image.Picture!=null){if(!image.IsVisible||!Object.ReferenceEquals(image.Picture,image.DrawnPicture)||(at!=index&&cellPaths[slot]!=path))return false;}
-    else if(loader.PreviewError(path,GridEdge).Length==0||cellMessages[slot].Text!="無法載入 · 可重試"||cellMessages[slot].Visibility!=Visibility.Visible)return false;
+    else if(!cellFailed[slot]||cellPaths[slot]!=path||!cellMessages[slot].IsVisible||
+     (loader.PreviewError(path,GridEdge).Length==0&&(at!=index||pageLoadErrorPath!=path)))return false;
    }
    return true;
   }

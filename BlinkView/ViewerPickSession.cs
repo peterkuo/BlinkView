@@ -24,6 +24,7 @@ namespace BlinkView {
    [ScriptIgnore] internal bool Automatic;
    [ScriptIgnore] internal int ChangedPhotos;
    [ScriptIgnore] internal Dictionary<string,StarMark> Marks;
+   [ScriptIgnore] internal Dictionary<string,FileStamp> CheckedStamps;
    public string SingleSource,Folder,RecursiveRoot;
    public Scan[] Scans;
    public View Original,Subset;
@@ -42,16 +43,16 @@ namespace BlinkView {
     public string[] Visible,Deferred;
     public CatalogOptions Options;
     public bool Hold,ShowFocus,Fit,Fill;
-    public string Focus,Path,First,ReturnFocus,ReturnFirst,ReturnSelected;
+    public string Focus,HiddenTarget,Path,First,ReturnFocus,ReturnFirst,ReturnSelected;
     public int Side,Rotation,ReturnSide,ReturnColumn;
     public double Zoom,X,Y;
     public static View Capture(WorkSnapshot work,double scale) {
-     var p=work.Point;
+     var p=work.Files.Length==0&&work.EmptyView!=null?work.EmptyView:work.Point;
      if(p.Sample!=null || work.ReturnSample!=null || work.List!=null || work.Marks || work.NeedsArrangement)
       throw new NotSupportedException();
      return new View {
       Visible=work.Files,Deferred=work.Deferred,Options=CopyOptions(work.Options),
-      Hold=work.Hold,ShowFocus=work.Selection,Focus=work.FocusPath,
+      Hold=work.Hold,ShowFocus=work.Selection,Focus=work.FocusPath,HiddenTarget=work.HiddenTarget,
       Path=p.Path,First=p.First,Side=p.Side,Rotation=p.Rotation,
       Fit=p.Fit,Fill=p.Fill,Zoom=p.Zoom*scale,X=p.Pan.X*scale,Y=p.Pan.Y*scale,
       ReturnSide=work.ReturnSide,ReturnFirst=work.ReturnFirst,ReturnSelected=work.ReturnSelected,
@@ -59,10 +60,19 @@ namespace BlinkView {
      };
     }
     public WorkSnapshot Rebuild(HashSet<string> live,OpeningSource source,string[] originals,
-      ListReadOptions options,double scale,bool separate,bool skipped,CancellationToken token) {
+      ListReadOptions options,double scale,bool separate,bool skipped,CancellationToken token,bool allowEmpty=false) {
      Require(Side>=1&&Side<=GridModes.PairSide&&ReturnSide>=0&&ReturnSide<=GridModes.PairSide&&
        Options!=null&&Enum.IsDefined(typeof(PhotoSort),Options.Sort)&&Enum.IsDefined(typeof(RawPairMode),Options.Pairing)&&
        Zoom>=0&&Zoom<=10000&&Math.Abs(X)<1e12&&Math.Abs(Y)<1e12);
+     if(allowEmpty&&Visible.Length==0&&!Options.FilterPaused&&FilterHistory.HasCriteria(Options)) {
+      return new WorkSnapshot {
+       Id=new object(),Files=Visible,Catalog=originals,Source=source,Options=Options,ListOptions=options,Hold=Hold,
+       Point=new BrowsePoint {Side=Side,Index=-1,Fit=true},
+       EmptyView=Path!=null&&live.Contains(Path)?new BrowsePoint {Path=Path,First=First,Side=Side,Fit=Fit,Fill=Fill,
+        Zoom=Zoom/scale,Rotation=Rotation,Pan=new Vector(X/scale,Y/scale)}:null,
+       Back=new BrowsePoint[0],Forward=new BrowsePoint[0],Trail=new int[0],RotationHold=new string[0],PendingUnmarks=new string[0]
+      };
+     }
      // Rebuild only when a saved file disappeared. A former representative's
      // surviving mate must already belong to the identity-checked catalog.
      var pairs=skipped&&originals!=null&&Options.Pairing!=RawPairMode.Separate
@@ -84,6 +94,7 @@ namespace BlinkView {
       Deferred=Deferred==null?null:Deferred.Where(live.Contains).Distinct(PicturePath.Comparer).ToArray(),
       Source=source,Options=Options,ListOptions=options,Hold=Hold,
       Selection=ShowFocus,FocusPath=included.Contains(map(Focus))?map(Focus):ShowFocus?selected:null,
+      HiddenTarget=included.Contains(map(HiddenTarget))?map(HiddenTarget):null,
       Point=new BrowsePoint {Side=Side,Index=at,Path=selected,First=list[first],Fit=Fit||!same||Zoom==0,
        Fill=Fill&&same,Zoom=Zoom/scale,Rotation=same?Rotation:0,Pan=new Vector(X/scale,Y/scale)},
       ReturnSide=ReturnSide,ReturnStart=Math.Max(0,back),ReturnFirst=back<0?null:list[back],
@@ -100,6 +111,7 @@ namespace BlinkView {
     internal WorkSnapshot Full,Review;
     internal PickBrowseMode Mode;
     internal string[] Candidates,Checked;
+    internal Dictionary<string,FileStamp> CheckedStamps;
     internal int Skipped;
    }
 
@@ -110,6 +122,7 @@ namespace BlinkView {
     if(source==null||all.Catalog.Length==0||source.OtherPaths.Length==0)throw new NotSupportedException();
     return new PickSession {
      Marks=new Dictionary<string,StarMark>(viewer.photoStars,PicturePath.Comparer),
+     CheckedStamps=viewer.CapturePickStamps(viewer.picked),
      Catalog=all.Catalog,Original=View.Capture(all,viewer.surface.DeviceScale),
      Mode=viewer.pickBrowseMode,Subset=viewer.inSubset?View.Capture(current,viewer.surface.DeviceScale):null,
      Folder=all.Folder,RecursiveRoot=all.Root,SingleSource=source.SinglePath,Roots=source.OtherPaths,
@@ -196,6 +209,10 @@ namespace BlinkView {
      var stamp=FileStamp.ReadPhysical(Catalog[i]);
      Require(stamp!=null);
      string identity=stamp.SessionIdentity();
+     FileStamp selected;
+     if(CheckedStamps!=null&&CheckedStamps.TryGetValue(Catalog[i],out selected)&&!FileStamp.Same(selected,stamp)) {
+      changed.Add(Catalog[i]);continue;
+     }
      StarMark mark;
      if(Marks!=null&&Marks.TryGetValue(Catalog[i],out mark)) {
       // Never bind an earlier decision to a same-name replacement. Leave
@@ -208,13 +225,20 @@ namespace BlinkView {
     }
     ChangedPhotos=changed.Count;
     if(ChangedPhotos!=0) {
-     // An empty original view would produce an unrestorable checkpoint.
-     Require(Original.Visible.Any(p=>!changed.Contains(p)));
      Candidates=Candidates.Where(p=>!changed.Contains(p)).ToArray();
      Checked=Checked.Where(p=>!changed.Contains(p)).ToArray();
     }
     token.ThrowIfCancellationRequested();
-    var bytes=ProtectedData.Protect(Encoding.UTF8.GetBytes(Serializer().Serialize(this)),purpose,DataProtectionScope.CurrentUser);
+    var raw=Encoding.UTF8.GetBytes(Serializer().Serialize(this));
+    Require(raw.Length<=MaxBytes);
+    // Exercise the same schema and view reconstruction before publication.
+    // Only the verified source paths from the write pass may be restored.
+    var decoded=Serializer().Deserialize<PickSession>(Encoding.UTF8.GetString(raw));
+    var live=new HashSet<string>(Catalog,PicturePath.Comparer);
+    live.ExceptWith(changed);
+    Require(live.Count>0);
+    decoded.Rebuild(live,Catalog.Where(live.Contains).ToArray(),1,false,token);
+    var bytes=ProtectedData.Protect(raw,purpose,DataProtectionScope.CurrentUser);
     Require(bytes.Length<=MaxBytes);
     using(var guard=prior==null?null:new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,1)) {
      if(guard!=null&&!FileStamp.Same(prior,FileStamp.FromHandle(guard.SafeFileHandle)))throw new IOException();
@@ -232,6 +256,8 @@ namespace BlinkView {
     data.CheckRoots(local);
     Require(data.Stars==null||data.Stars.Length==data.Catalog.Length);
     data.Marks=new Dictionary<string,StarMark>(PicturePath.Comparer);
+    var selected=new HashSet<string>(data.Checked,PicturePath.Comparer);
+    var checkedStamps=new Dictionary<string,FileStamp>(PicturePath.Comparer);
     var live=new HashSet<string>(PicturePath.Comparer);
     var list=new List<string>();
     for(int i=0;i<data.Catalog.Length;i++) {
@@ -242,6 +268,7 @@ namespace BlinkView {
       var stamp=FileStamp.ReadPhysical(photo);
       if(stamp!=null&&stamp.SessionIdentity()==data.Identities[i]&&live.Add(photo)) {
        list.Add(photo);
+       if(selected.Contains(photo))checkedStamps.Add(photo,stamp);
        int n=data.Stars==null?0:data.Stars[i];
        if(n>=1&&n<=6)data.Marks[photo]=new StarMark(n-1,data.Identities[i]);
       }
@@ -249,18 +276,30 @@ namespace BlinkView {
     }
     token.ThrowIfCancellationRequested();
     Require(list.Count>0);
+    var result=data.Rebuild(live,list.ToArray(),dpi,separate,token);
+    result.CheckedStamps=checkedStamps;
+    return result;
+   }
+   Resumed Rebuild(HashSet<string> live,string[] list,double dpi,bool separate,CancellationToken token) {
+    var data=this;
     var opening=new OpeningSource(data.SingleSource==null?data.Roots:new[]{data.SingleSource});
     opening.SetOtherPaths(data.Roots);
     foreach(var scan in data.Scans)opening.RememberScan(scan.Paths,scan.Options());
     var options=data.Scans.Last().Options();
-    var full=data.Original.Rebuild(live,opening,list.ToArray(),options,dpi,separate,list.Count<data.Catalog.Length,token);
+    var subset=data.Subset==null?null:data.Subset.Rebuild(live,opening,null,options,dpi,separate,false,token);
+    var full=data.Original.Rebuild(live,opening,list,options,dpi,separate,list.Length<data.Catalog.Length,token,
+     subset!=null&&data.Mode!=PickBrowseMode.Source);
     Require(full!=null);
     full.Folder=data.Folder;full.Root=data.RecursiveRoot;
-    var subset=data.Subset==null?null:data.Subset.Rebuild(live,opening,null,options,dpi,separate,false,token);
     return new Resumed {OriginalData=data,Full=full,Review=subset,Mode=subset==null?PickBrowseMode.Source:data.Mode,
      Candidates=data.Candidates.Where(live.Contains).ToArray(),Checked=data.Checked.Where(live.Contains).ToArray(),
-     Skipped=data.Catalog.Length-list.Count};
+     Skipped=data.Catalog.Length-list.Length};
    }
+  }
+  Dictionary<string,FileStamp> CapturePickStamps(IEnumerable<string> paths) {
+   var stamps=new Dictionary<string,FileStamp>(PicturePath.Comparer);
+   foreach(string path in paths)stamps[path]=PickedCopyStamp(path);
+   return stamps;
   }
   bool CanSavePickSession {
    get {return ReviewControlsAvailable&&!preparingFiles&&!batchExportBusy&&!scanning&&!arranging&&!stripMode&&!IsSample&&
@@ -353,6 +392,11 @@ namespace BlinkView {
   }
 
   async Task<bool> ResumePickSession(PickSession.Resumed data) {
+   pausePickSave++;
+   try {return await ResumePickSessionCore(data);}
+   finally {pausePickSave--;}
+  }
+  async Task<bool> ResumePickSessionCore(PickSession.Resumed data) {
    // Validation, cancellation and the decision about the existing picks all
    // precede the switch. Never execute an old journal or an imported command.
    if(!IsLoaded||!CanOrganize()||cropActive)return false;
@@ -382,7 +426,7 @@ namespace BlinkView {
    mother=data.Review!=null?data.Full:null;pickBrowseMode=data.Mode;
    focusPath=saved.FocusPath;gridSelectionVisible=saved.Selection;gridSelectionPage=PageStart;
    photoStars=data.OriginalData.Marks;
-   pickRound.Record(data.Candidates);AddPicks(data.Checked);PicksChanged();
+   pickRound.Record(data.Candidates);AddVerifiedPicks(data.Checked,data.CheckedStamps);PicksChanged();
    lastImportErrors=new string[0];lastOtherTargets=null;
    UpdatePickMarks();RefreshGrid();UpdateSelectionButtons();UpdateChrome();
    Notice(I18n.F("已恢復挑片進度，略過 {0} 張遺失或變更的照片。",data.Skipped.ToString("N0")));

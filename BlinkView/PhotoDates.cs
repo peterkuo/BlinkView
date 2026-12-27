@@ -3,20 +3,35 @@ using System.IO;
 using System.Globalization;
 using System.Collections.Generic;
 using System.Windows.Media.Imaging;
+using System.Threading;
 namespace BlinkView {
+    static class PhotoMetadata {
+        // F5 must invalidate even same-length, same-time replacements. Keep normal cache
+        // hits metadata-only and do not open every file on each sort or HUD refresh.
+        static int generation;
+        public static int Generation {get{return Volatile.Read(ref generation);}}
+        public static void Rescan() {Interlocked.Increment(ref generation);}
+        public static bool CanRead(string path,CancellationToken token) {
+            return ArchiveSource.CheckPreload(path,token)==PreloadDecision.AllowLocal;
+        }
+    }
+
     static class PhotoDates {
-        sealed class Entry { public long Length,Ticks; public DateTime? Date; }
+        sealed class Entry { public int Generation; public long Length,Ticks; public DateTime? Date; }
         static readonly MetadataCache<Entry> cache=new MetadataCache<Entry>(100000,StringComparer.OrdinalIgnoreCase);
         static readonly object gate=new object();
         public static string CachedText(string path) { lock(gate) {
-            Entry value; return path!=null && cache.TryGetValue(path,out value)?value.Date.HasValue?value.Date.Value.ToString("yyyy-MM-dd HH:mm:ss"):"未知":"尚未讀取（選日期排序時讀取）";
+            Entry value; return path!=null && cache.TryGetValue(path,out value)&&value.Generation==PhotoMetadata.Generation?
+                value.Date.HasValue?value.Date.Value.ToString("yyyy-MM-dd HH:mm:ss"):"未知":"尚未讀取（選日期排序時讀取）";
         } }
         public static DateTime? Read(string path) {
             try {
-                if(PdfSource.IsEntry(path)) return null;
+                int generation=PhotoMetadata.Generation;
+                if(PdfSource.IsEntry(path)||!PhotoMetadata.CanRead(path,ArchiveScope.Token)) return null;
                 if(ArchiveSource.IsEntry(path)) {using(var lease=ArchiveSource.Materialize(path)) return Read(lease.Path);}
                 var info=new FileInfo(path); long length=info.Length,ticks=info.LastWriteTimeUtc.Ticks; Entry prior;
-                lock(gate) if(cache.TryGetValue(path,out prior) && prior.Length==length && prior.Ticks==ticks) return prior.Date;
+                lock(gate) if(cache.TryGetValue(path,out prior)&&prior.Generation==generation&&
+                    prior.Length==length&&prior.Ticks==ticks) return prior.Date;
                 DateTime? result=null;
                 using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
                     var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
@@ -29,7 +44,8 @@ namespace BlinkView {
                         if(!result.HasValue) { try { result=Parse(metadata.DateTaken); } catch { } }
                     }
                 }
-                lock(gate) { cache[path]=new Entry { Length=length,Ticks=ticks,Date=result }; }
+                lock(gate) if(generation==PhotoMetadata.Generation)
+                    cache[path]=new Entry { Generation=generation,Length=length,Ticks=ticks,Date=result };
                 return result;
             } catch { return null; }
         }
@@ -45,7 +61,7 @@ namespace BlinkView {
     }
 
     static class PhotoExif {
-        sealed class Entry { public long Length,Ticks; public string Summary; public string Camera; }
+        sealed class Entry { public int Generation; public long Length,Ticks; public string Summary; public string Camera; }
         static readonly MetadataCache<Entry> cache=new MetadataCache<Entry>(50000,StringComparer.OrdinalIgnoreCase);
         static readonly object gate=new object();
 
@@ -62,19 +78,21 @@ namespace BlinkView {
         static Entry ReadEntry(string path) {
             try {
                 if(String.IsNullOrEmpty(path)) return EmptyEntry;
-                if(PdfSource.IsEntry(path)) return EmptyEntry;
+                int generation=PhotoMetadata.Generation;
+                if(PdfSource.IsEntry(path)||!PhotoMetadata.CanRead(path,ArchiveScope.Token)) return EmptyEntry;
                 if(ArchiveSource.IsEntry(path)) { using(var lease=ArchiveSource.Materialize(path)) return ReadEntry(lease.Path); }
                 var info=new FileInfo(path); if(!info.Exists) return EmptyEntry;
                 long length=info.Length,ticks=info.LastWriteTimeUtc.Ticks; Entry prior;
-                lock(gate) if(cache.TryGetValue(path,out prior) && prior.Length==length && prior.Ticks==ticks) return prior;
+                lock(gate) if(cache.TryGetValue(path,out prior)&&prior.Generation==generation&&
+                    prior.Length==length&&prior.Ticks==ticks) return prior;
                 string summary="", camera="";
                 using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
                     var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
                     var meta=decoder.Frames[0].Metadata as BitmapMetadata;
                     if(meta!=null) { summary=Format(meta); camera=FormatCamera(meta); }
                 }
-                var entry=new Entry { Length=length,Ticks=ticks,Summary=summary,Camera=camera };
-                lock(gate) { cache[path]=entry; }
+                var entry=new Entry { Generation=generation,Length=length,Ticks=ticks,Summary=summary,Camera=camera };
+                lock(gate) if(generation==PhotoMetadata.Generation)cache[path]=entry;
                 return entry;
             } catch { return EmptyEntry; }
         }
@@ -162,13 +180,16 @@ namespace BlinkView {
 
             double? exp=QueryRational(meta,"/app1/ifd/exif/{ushort=33434}","/ifd/exif/{ushort=33434}");
             if(exp.HasValue && exp.Value>0) {
-                string expText=exp.Value<0.5
-                    ? "1/"+Math.Max(1,(int)Math.Round(1.0/exp.Value))+"s"
-                    : exp.Value.ToString("0.##",CultureInfo.InvariantCulture)+"s";
+                double reciprocal=1/exp.Value;
+                string expText=exp.Value<1&&Math.Abs(reciprocal-Math.Round(reciprocal))<0.0001
+                    ? "1/"+Math.Round(reciprocal).ToString(CultureInfo.InvariantCulture)+"s"
+                    : exp.Value.ToString("0.######",CultureInfo.InvariantCulture)+"s";
                 parts.Add(expText);
             }
 
-            int? iso=QueryInt(meta,"/app1/ifd/exif/{ushort=34855}","/ifd/exif/{ushort=34855}","/app1/ifd/exif/{ushort=34867}","/ifd/exif/{ushort=34867}");
+            int? iso=QueryInt(meta,"/app1/ifd/exif/{ushort=34855}","/ifd/exif/{ushort=34855}");
+            if(!iso.HasValue||iso==0||iso==65535)
+                iso=QueryInt(meta,"/app1/ifd/exif/{ushort=34867}","/ifd/exif/{ushort=34867}");
             if(iso.HasValue && iso.Value>0) parts.Add("ISO "+iso.Value);
 
             return String.Join(" · ",parts);

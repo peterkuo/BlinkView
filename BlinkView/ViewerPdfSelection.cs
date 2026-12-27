@@ -264,8 +264,9 @@ namespace BlinkView {
             CancelClipboardImage();
             int ticket=++inspectorCopyVersion;
             var owner=new WindowInteropHelper(this).Handle;
-            var error=await WriteInspectorClipboardAsync(()=>writeClipboardText(owner,text),()=>IsLoaded&&ticket==inspectorCopyVersion);
-            if(!IsLoaded||ticket!=inspectorCopyVersion)return false;
+            var write=CheckedTextWriter(owner,text,writeClipboardText,ClipboardPictureData.Sequence(),ClipboardPictureData.Sequence);
+            var error=await WriteInspectorClipboardAsync(write,()=>IsLoaded&&ticket==inspectorCopyVersion);
+            if(!IsLoaded||ticket!=inspectorCopyVersion||error is OperationCanceledException)return false;
             if(error!=null)Notice(I18n.T("複製失敗：")+error.Message);
             return error==null;
         }

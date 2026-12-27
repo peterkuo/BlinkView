@@ -86,24 +86,68 @@ namespace BlinkView {
         public string Source,Destination,Recycled;
         public bool CopyUndoUnavailable;
         FileFingerprint fingerprint;
-        public string AdvanceRotation(string path,FileFingerprint before,FileFingerprint after) {
+        // The other end of this edge, from the last time the file was there.
+        // A cross-volume return normally has a different NTFS file ID.
+        internal FileFingerprint PreviousEnd {get; private set;}
+        internal FileFingerprint CurrentEnd {get{return fingerprint;}}
+        internal FileStamp MoveSource,MoveTarget;
+        internal int? MovedRating;
+        // Only transfer UI marks to the exact version that was delivered.
+        // Metadata access works even when a reader has just locked the image.
+        internal FileStamp CheckedTarget(string path) {
+            var expected=MoveTarget;
+            if(expected==null)return null;
+            var current=VerifiedFile.ReadIdentity(path);
+            return expected.SameObject(current)&&FileStamp.Same(expected,current)?expected:null;
+        }
+        internal void CaptureMove(string path,FileFingerprint before,FileStamp delivered) {
+            var actual=FileFingerprint.ReadDelivered(path,before,delivered);
+            // A competing writer can replace the new path before Capture.
+            // Never grant undo permission over that replacement.
+            if(!before.MatchesMove(actual)||delivered==null||!delivered.SameFile(actual.Stamp))
+                throw new FileChangedException(path);
+            fingerprint=actual;
+            PreviousEnd=before;
+            MoveSource=before.Stamp;
+            MoveTarget=fingerprint.Stamp;
+        }
+        internal FileFingerprint VerifiedMove(string path) {
+            var actual=FileFingerprint.Read(path);
+            if(fingerprint==null||!fingerprint.Matches(actual))throw new FileChangedException(path);
+            // A verified rename round trip changes ChangeTime without changing identity.
+            return actual;
+        }
+        internal void BeforeRecycle(string path,FileFingerprint verified) {
+            fingerprint=verified??FileFingerprint.Read(path);
+            FileAccessCheck.Verify(path,fingerprint.Stamp);
+            MoveSource=fingerprint.Stamp;MoveTarget=null;
+        }
+        internal void AfterRestore(string path) {
+            // Never authorize another undo/redo over a different file occupying this path.
+            var actual=FileFingerprint.ReadDelivered(path,fingerprint,fingerprint.Stamp);
+            if(!fingerprint.Matches(actual))throw new FileChangedException(path);
+            fingerprint=actual;
+            MoveTarget=fingerprint.Stamp;
+        }
+        internal bool RebindEnd(string path,FileFingerprint before,FileFingerprint after,FileRecord skip) {
+            if(this==skip)return false;
             if(Batch!=null) {
-                foreach(var item in Batch)item.AdvanceRotation(path,before,after);
-                return path;
+                foreach(var item in Batch)if(item.RebindEnd(path,before,after,skip))return true;
+                return false;
             }
             if(Action==FileAction.Rotate) {
-                if(RotationStamp!=null&&PicturePath.Comparer.Equals(Source,path)&&RotationStamp.Matches(before))
+                if(!ViewOnly&&PicturePath.Comparer.Equals(Source,path)) {
+                    if(RotationStamp==null||!RotationStamp.Matches(before))return true;
                     RotationStamp=after;
-                return path;
+                }
+                return false;
             }
-            // Destination is the live path for an applied rename, move or copy.
-            // Rebase only the verified predecessor, never an external edit.
+            // Stop at the FIRST matching path, even if its ID rejects the transfer.
+            // Earlier paths are only reached by actually replaying the intervening move.
             string live=Applied?Destination:Source;
-            if((!Applied&&Action==FileAction.Copy)||!PicturePath.Comparer.Equals(live,path))return path;
-            if(fingerprint==null||!fingerprint.Matches(before))return Action==FileAction.Rename?null:path;
-            fingerprint=after;
-            if(Action==FileAction.Rename)return Applied?Source:Destination;
-            return path;
+            if((!Applied&&Action==FileAction.Copy)||!PicturePath.Comparer.Equals(live,path))return false;
+            if(fingerprint!=null&&fingerprint.Matches(before))fingerprint=after;
+            return true;
         }
         public int QuarterTurns;
         public bool ViewOnly;
@@ -122,22 +166,51 @@ namespace BlinkView {
             return !Applied&&Action==FileAction.Delete&&PicturePath.Comparer.Equals(Source,path)&&
                 fingerprint!=null&&FileStamp.Same(displayed,fingerprint.Stamp)?fingerprint:null;
         }
-        public void VerifyConfirmation(FileFingerprint expected) {
-            if(!expected.Matches(fingerprint)||!FileStamp.Same(expected.Stamp,fingerprint.Stamp))throw new FileChangedException(Source);
-        }
-        public void Verify(string path) {
-            if(fingerprint==null || !fingerprint.Matches(path)) throw new FileChangedException(path);
-        }
     }
     sealed class FileChangedException : IOException {
-        public FileChangedException(string path) : base("檔案已遺失或被外部修改，停止操作："+path) {}
+        public FileChangedException(string path) : base(I18n.T("檔案已變更或無法核對")+Environment.NewLine+path) {}
+    }
+    static class FileAccessCheck {
+        internal static IOException Error(int code,string path,string fallback) {
+            if(code==2||code==3)return new FileChangedException(path);
+            string reason=code==32||code==33?I18n.T("檔案使用中，請關閉占用的程式後重試。"):
+                code==5?I18n.T("檔案唯讀或權限不足"):
+                code==80||code==183?I18n.T("目的地已有同名檔案或資料夾"):fallback;
+            return new IOException(reason+Environment.NewLine+path,unchecked((int)0x80070000)|code);
+        }
+        internal static FileStream Read(string path,FileShare share) {
+            try {return new FileStream(path,FileMode.Open,FileAccess.Read,share,65536,FileOptions.SequentialScan);}
+            catch(IOException e){throw Error(e.HResult&65535,path,I18n.T("無法讀寫檔案"));}
+            catch(UnauthorizedAccessException){throw Error(5,path,null);}
+        }
+        internal static void Verify(string path,FileStamp expected) {
+            using(var file=Read(path,FileShare.ReadWrite|FileShare.Delete))
+                if(!FileStamp.Same(expected,FileStamp.FromHandle(file.SafeFileHandle)))throw new FileChangedException(path);
+        }
     }
     sealed class FileFingerprint {
         public FileStamp Stamp {get; private set;}
         byte[] digest;
         public static FileFingerprint Read(string path) {
+            using(var stream=FileAccessCheck.Read(path,FileShare.Read))
+                return ReadStream(stream,path);
+        }
+        internal static FileFingerprint ReadDelivered(string path,FileFingerprint before,FileStamp receipt) {
+            try {return Read(path);}
+            catch(IOException error) {
+                int code=error.HResult&65535;
+                if((code!=32&&code!=33)||before==null||receipt==null)throw;
+                // A reader acquired an exclusive lock after a successful move.
+                // Keep the expected digest only for the exact delivered object.
+                // VerifiedMove always re-reads the bytes before undo or redo.
+                var current=VerifiedFile.ReadIdentity(path);
+                if(current==null)throw;
+                if(!receipt.SameObject(current)||!receipt.SameFile(current))throw new FileChangedException(path);
+                return new FileFingerprint {Stamp=current,digest=before.digest};
+            }
+        }
+        internal static FileFingerprint ReadStream(FileStream stream,string path) {
             var result=new FileFingerprint();
-            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.SequentialScan))
             using(var hash=SHA256.Create()) {
                 result.Stamp=FileStamp.FromHandle(stream.SafeFileHandle);
                 if(result.Stamp==null)throw new FileChangedException(path);
@@ -157,6 +230,15 @@ namespace BlinkView {
         public bool Matches(FileFingerprint other) {
             return other!=null && Stamp.SameFile(other.Stamp) && digest.SequenceEqual(other.digest);
         }
+        internal bool SameBytes(FileFingerprint other) {
+            return other!=null&&Stamp.Length==other.Stamp.Length&&digest.SequenceEqual(other.digest);
+        }
+        internal bool MatchesMove(FileFingerprint other) {
+            // A cross-volume move creates a new object. Accept only the
+            // complete verified contents, then bind history to its new ID.
+            return other!=null&&Stamp.Length==other.Stamp.Length&&
+                (!Stamp.SameVolume(other.Stamp)||Stamp.SameFile(other.Stamp))&&digest.SequenceEqual(other.digest);
+        }
         public bool Matches(string path) {
             try {
                 return Matches(Read(path));
@@ -169,15 +251,25 @@ namespace BlinkView {
 
     class ConfirmedFiles {
         readonly Dictionary<string,FileFingerprint> confirmed=new Dictionary<string,FileFingerprint>(StringComparer.OrdinalIgnoreCase);
-        public ConfirmedFiles(IEnumerable<string> paths) {
+        public ConfirmedFiles(IEnumerable<string> paths):this(paths,null) {}
+        public ConfirmedFiles(IEnumerable<string> paths,IDictionary<string,FileStamp> selected) {
             foreach(string path in paths) {
-                try {confirmed[path]=FileFingerprint.Read(path);}
+                try {
+                    FileStamp picked;
+                    if(selected==null)confirmed[path]=FileFingerprint.Read(path);
+                    else if(selected.TryGetValue(path,out picked)&&picked!=null) {
+                        // Match the handle used to hash the file, not a later path lookup.
+                        var candidate=FileFingerprint.Read(path);
+                        if(FileStamp.Same(picked,candidate.Stamp))confirmed[path]=candidate;
+                    }
+                }
                 catch(IOException) {} catch(UnauthorizedAccessException) {}
             }
         }
-        public void Verify(string path) {
+        public FileFingerprint Verify(string path) {
             FileFingerprint original;
-            if(!confirmed.TryGetValue(path,out original)||!original.Matches(path))throw new FileChangedException(path);
+            if(!confirmed.TryGetValue(path,out original)||!original.Matches(FileFingerprint.Read(path)))throw new FileChangedException(path);
+            return original;
         }
     }
 
@@ -185,7 +277,8 @@ namespace BlinkView {
     sealed class BatchDeletePlan : ConfirmedFiles {
         readonly HashSet<string> permanent;
         readonly Func<string,bool> canRecycle;
-        public BatchDeletePlan(IEnumerable<string> paths,Func<string,bool> canRecycle):base(paths) {
+        public BatchDeletePlan(IEnumerable<string> paths,Func<string,bool> canRecycle):this(paths,canRecycle,null) {}
+        public BatchDeletePlan(IEnumerable<string> paths,Func<string,bool> canRecycle,IDictionary<string,FileStamp> selected):base(paths,selected) {
             this.canRecycle=canRecycle;
             permanent=new HashSet<string>(paths.Where(p=>!canRecycle(p)),StringComparer.OrdinalIgnoreCase);
         }
@@ -194,8 +287,8 @@ namespace BlinkView {
         public FileRecord Execute(FileJournal journal,string path,string[] catalog) {
             bool direct=!canRecycle(path);
             if(direct&&!IsPermanent(path))return null;
-            Verify(path);
-            try {return journal.DeleteConfirmed(path,catalog,direct);}
+            var verified=Verify(path);
+            try {return journal.DeleteConfirmed(path,catalog,direct,verified);}
             catch(RecycleUnavailableException) {return null;}
         }
     }
@@ -204,10 +297,21 @@ namespace BlinkView {
         public Func<string,bool> CanRecycleCopy;
         readonly Func<string,string> recycle;
         readonly Action<string,string> restore,move;
+        internal Func<string,string,FileStamp,FileStamp> CheckedMove;
+        internal Func<string,FileStamp,string> CheckedRecycle;
+        internal Action<string,string,FileStamp> CheckedRestore;
+        string RecycleExpected(string path,FileRecord record) {
+            return CheckedRecycle==null?recycle(path):CheckedRecycle(path,record.MoveSource);
+        }
+        FileStamp MoveExpected(string source,string target,FileStamp stamp) {
+            if(CheckedMove!=null)return CheckedMove(source,target,stamp);
+            move(source,target);
+            return FileStamp.ReadPhysical(target);
+        }
         readonly List<FileRecord> undo=new List<FileRecord>(),redo=new List<FileRecord>();
         FileRecord partialBatch;
         public FileJournal(Func<string,string> recycle,Action<string,string> restore,Action<string,string> move) { this.recycle=recycle; this.restore=restore; this.move=move; }
-        public static void Vacant(string path) { if(File.Exists(path)||Directory.Exists(path)) throw new IOException("目的位置已有同名檔案，未覆蓋："+path); }
+        public static void Vacant(string path) { if(File.Exists(path)||Directory.Exists(path)) throw FileAccessCheck.Error(183,path,null); }
         static string SafeOutputLeaf(string source) {
             string raw=source??"";
             int sep=raw.LastIndexOfAny(new[]{'\\','/'});
@@ -241,7 +345,7 @@ namespace BlinkView {
             return Destination(source,folder);
         }
         // S and "Copy this image" publish a visible file. Batch export uses ExportBatch.
-        static void CopyVisible(string from,string to) {
+        static void CopyVisible(string from,string to,FileRecord record) {
             Vacant(to); string temp=Path.Combine(Path.GetDirectoryName(to),".blinkview-"+Guid.NewGuid().ToString("N")+".tmp");
             try {
                 File.Copy(from,temp,false);
@@ -250,6 +354,7 @@ namespace BlinkView {
                     attributes&=~FileAttributes.Hidden;
                     File.SetAttributes(temp,attributes==0?FileAttributes.Normal:attributes);
                 }
+                record.Capture(temp);
                 File.Move(temp,to);
             } finally {
                 // A read-only source can also leave a read-only staging file.
@@ -261,6 +366,9 @@ namespace BlinkView {
             }
         }
         public FileRecord Execute(FileAction action,string source,string folder,string[] catalog,int position,bool recordHistory=true) {
+            return ExecuteVerified(action,source,folder,catalog,position,recordHistory,null);
+        }
+        public FileRecord ExecuteVerified(FileAction action,string source,string folder,string[] catalog,int position,bool recordHistory,FileFingerprint expected) {
             bool archiveEntry=ArchiveSource.IsEntry(source);
             if(!archiveEntry)source=Path.GetFullPath(source);
             var record=new FileRecord {Action=action,Source=source,Position=position};
@@ -268,34 +376,44 @@ namespace BlinkView {
                 if(action!=FileAction.Copy)throw new IOException("封存檔內圖片為唯讀。");
                 using(var lease=ArchiveSource.Materialize(source)) {
                     record.Destination=CopyDestination(source,lease.Path,folder);
-                    CopyVisible(lease.Path,record.Destination);
+                    CopyVisible(lease.Path,record.Destination,record);
                 }
-                record.Capture(record.Destination);
             } else {
                 File.GetAttributes(source);
-                if(action==FileAction.Delete)record.Recycled=recycle(source);
+                if(action==FileAction.Delete) {
+                    record.BeforeRecycle(source,expected);
+                    record.Recycled=RecycleExpected(source,record);
+                }
                 else {
+                    if(action==FileAction.Move&&expected==null)expected=FileFingerprint.Read(source);
                     record.Destination=Destination(source,folder);
-                    if(action==FileAction.Copy)CopyVisible(source,record.Destination);else move(source,record.Destination);
-                    record.Capture(record.Destination);
+                    if(action==FileAction.Copy) {
+                        CopyVisible(source,record.Destination,record);
+                    } else {
+                        // Resolving a free destination can take time on a network share.
+                        if(expected==null)throw new FileChangedException(source);
+                        FileAccessCheck.Verify(source,expected.Stamp);
+                        var delivered=MoveExpected(source,record.Destination,expected.Stamp);
+                        record.CaptureMove(record.Destination,expected,delivered);
+                    }
                 }
             }
             if(recordHistory)Remember(record);
             return record;
         }
 
-        public FileRecord ExecutePermanentDelete(string source,string[] catalog,int position) {
+        public FileRecord ExecutePermanentDelete(string source,string[] catalog,int position,FileFingerprint expected=null) {
             source=Path.GetFullPath(source);
             if(ArchiveSource.IsEntry(source))throw new IOException("封存檔內圖片為唯讀。");
             var record=new FileRecord {Action=FileAction.Delete,Permanent=true,Source=source,Position=position};
             File.GetAttributes(source);
-            File.Delete(source);
-            if(File.Exists(source))throw new IOException("無法刪除檔案："+source);
+            VerifiedFile.Delete(source,(expected??FileFingerprint.Read(source)).Stamp);
             return record;
         }
-        internal FileRecord DeleteConfirmed(string source,string[] catalog,bool permanent) {
+        internal FileRecord DeleteConfirmed(string source,string[] catalog,bool permanent,FileFingerprint verified) {
             var record=new FileRecord {Action=FileAction.Delete,Source=source,Position=-1,Permanent=permanent};
-            if(permanent)File.Delete(source);else record.Recycled=recycle(source);
+            record.BeforeRecycle(source,verified);
+            if(permanent)VerifiedFile.Delete(source,verified.Stamp);else record.Recycled=RecycleExpected(source,record);
             return record;
         }
 
@@ -304,9 +422,8 @@ namespace BlinkView {
         }
         public FileRecord RenameVerified(string source,string destination,string[] catalog,int position,FileFingerprint expected) {
             var record=new FileRecord {Action=FileAction.Rename,Source=source,Destination=destination,Position=position};
-            record.Capture(source);
-            if(expected!=null)record.VerifyConfirmation(expected);
-            RenamePolicy.Move(source,destination);
+            var before=expected??FileFingerprint.Read(source);
+            record.CaptureMove(destination,before,VerifiedFile.Move(source,destination,before.Stamp,false));
             Remember(record);
             return record;
         }
@@ -336,17 +453,15 @@ namespace BlinkView {
             var r=stack[stack.Count-1];
             return r.Action==FileAction.Rotate?r:null;
         }
-        // Walk out from the current path independently in each direction.
-        // Only a verified rename can carry the rotation across a change of name.
-        static void AdvanceRotations(List<FileRecord> stack,string path,FileFingerprint before,FileFingerprint after) {
-            for(int i=stack.Count-1;i>=0&&path!=null;i--)
-                path=stack[i].AdvanceRotation(path,before,after);
+        static void Rebind(List<FileRecord> stack,string path,FileFingerprint before,FileFingerprint after,FileRecord skip) {
+            for(int i=stack.Count-1;i>=0;i--)
+                if(stack[i].RebindEnd(path,before,after,skip))break;
         }
         // Only advance the history after the writer (or the view transform) succeeded.
         public void CommitRotation(FileRecord r,FileFingerprint before,FileFingerprint after,bool? forward) {
             if(before!=null) {
-                AdvanceRotations(undo,r.Source,before,after);
-                AdvanceRotations(redo,r.Source,before,after);
+                Rebind(undo,r.Source,before,after,r);
+                Rebind(redo,r.Source,before,after,r);
             }
             r.RotationStamp=after;
             if(!forward.HasValue){Remember(r);return;}
@@ -384,34 +499,37 @@ namespace BlinkView {
             return merged.ToArray();
         }
 
+        void RestoreExpected(FileRecord record,string target) {
+            Vacant(target);
+            var proof=record.VerifiedMove(record.Recycled);
+            if(CheckedRestore==null)restore(record.Recycled,target);
+            else CheckedRestore(record.Recycled,target,proof.Stamp);
+            record.AfterRestore(target);
+        }
         void Change(FileRecord record,bool apply) {
             if(record.Action==FileAction.Copy) {
                 if(apply) {
-                    Vacant(record.Destination);
-                    restore(record.Recycled,record.Destination);
-                    record.Capture(record.Destination);
+                    RestoreExpected(record,record.Destination);
                 } else {
-                    record.Verify(record.Destination);
-                    record.Recycled=recycle(record.Destination);
+                    record.BeforeRecycle(record.Destination,record.VerifiedMove(record.Destination));
+                    record.Recycled=RecycleExpected(record.Destination,record);
                 }
+            } else if(record.Action==FileAction.Move||record.Action==FileAction.Rename) {
+                string source=apply?record.Source:record.Destination;
+                string target=apply?record.Destination:record.Source;
+                if(record.Action==FileAction.Move||!PicturePath.Comparer.Equals(source,target))Vacant(target);
+                var previous=record.PreviousEnd;
+                var verified=record.VerifiedMove(source);
+                var receipt=record.Action==FileAction.Move?MoveExpected(source,target,verified.Stamp):
+                    VerifiedFile.Move(source,target,verified.Stamp,false);
+                record.CaptureMove(target,verified,receipt);
+                Rebind(apply?redo:undo,target,previous,record.CurrentEnd,record);
             } else if(apply) {
-                record.Verify(record.Source);
-                if(record.Action==FileAction.Delete)record.Recycled=recycle(record.Source);
-                else {
-                    if(record.Action==FileAction.Rename)RenamePolicy.Move(record.Source,record.Destination);
-                    else {Vacant(record.Destination);move(record.Source,record.Destination);}
-                    record.Capture(record.Destination);
-                }
+                var proof=record.VerifiedMove(record.Source);
+                record.BeforeRecycle(record.Source,proof);
+                record.Recycled=RecycleExpected(record.Source,record);
             } else {
-                if(record.Action==FileAction.Rename) {
-                    record.Verify(record.Destination);
-                    RenamePolicy.Move(record.Destination,record.Source);
-                } else {
-                    Vacant(record.Source);
-                    if(record.Action==FileAction.Delete)restore(record.Recycled,record.Source);
-                    else {record.Verify(record.Destination);move(record.Destination,record.Source);}
-                }
-                record.Capture(record.Source);
+                RestoreExpected(record,record.Source);
             }
             record.Applied=apply;
         }

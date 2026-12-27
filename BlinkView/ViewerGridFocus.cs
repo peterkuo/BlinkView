@@ -8,6 +8,11 @@ namespace BlinkView {
   int preferredFocusColumn=-1, waitingFocusPage=-1;
   bool GridFocusActive {get{return gridSide>1&&(focusPath!=null||gridSelectionVisible)&&GridFocusSlot()>=0;}}
   bool GridFocusWaiting {get{return waitingFocusPage==playbackPageVersion&&!PagePresented;}}
+  bool VisibleGridFocus(string path) {
+   int slot=GridFocusSlot();
+   return slot>=0&&!GridFocusWaiting&&!idleFocusHidden&&cellBorders[slot].IsVisible&&
+    cellBorders[slot].BorderBrush==activeGridFrame&&PicturePath.Comparer.Equals(path,DisplayedGridPath(slot,true));
+  }
   bool CanToggleGridFocus {get{return IsActive&&gridSide>1&&!menuActive&&!(ContextMenu!=null&&ContextMenu.IsOpen)
       &&!EditingText()&&!renameDialogOpen&&!fileBusy&&!restoringWork&&!benchmarking;}}
 

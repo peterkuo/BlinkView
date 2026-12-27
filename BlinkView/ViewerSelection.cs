@@ -16,6 +16,7 @@ using System.Windows.Threading;
 namespace BlinkView {
  sealed partial class Viewer {
   HashSet<string> picked = new HashSet<string>(PicturePath.Comparer);
+  readonly Dictionary<string,FileStamp> pickedCopyStamps=new Dictionary<string,FileStamp>(PicturePath.Comparer);
   string anchor;
   string[] selectionCatalog,scopeFiles,scopeCatalog,scopeSource;
   string[] sourcePaths,viewPaths,viewCatalogPaths;
@@ -86,9 +87,10 @@ namespace BlinkView {
 
   void TogglePick(string path) {
    anchor=path;
-   if(picked.Add(path))pickRound.Record(path);
+   if(picked.Add(path))RecordPick(path);
    else {
     picked.Remove(path);
+    pickedCopyStamps.Remove(path);
     if(!inSubset)pickRound.Remove(path);
    }
    PicksChanged();
@@ -245,7 +247,8 @@ namespace BlinkView {
    }
    if(dragging) {
     int onPage=VisiblePage().Count(picked.Contains);
-    SetPickButtonLabel(picked.Count-onPage+preview,CurrentPickScope().Candidates);
+    var scope=CurrentPickScope();
+    SetPickButtonLabel(scope.Total-onPage+preview,scope.Candidates,scope.Unlisted);
    } else UpdateSelectionButtons();
   }
 
@@ -261,7 +264,11 @@ namespace BlinkView {
 
   void InvertPicks(string[] paths) {
    picked.SymmetricExceptWith(paths);
-   pickRound.Record(paths.Where(picked.Contains));
+   var containers=new Dictionary<string,FileStamp>(StringComparer.OrdinalIgnoreCase);
+   foreach(string path in paths) {
+    if(picked.Contains(path))RecordPick(path,containers);
+    else pickedCopyStamps.Remove(path);
+   }
    if(!inSubset)foreach(string p in paths)if(!picked.Contains(p))pickRound.Remove(p);
    anchor=null;PicksChanged();UpdatePickMarks();
   }
@@ -270,12 +277,18 @@ namespace BlinkView {
   static string PickedCountLabel(int count) {return I18n.F("已勾選 {0} 張",count.ToString("N0"));}
   static string CurrentPicksCountLabel(int count) {return I18n.F("目前勾選 {0} 張",count.ToString("N0"));}
   static string CandidateCountLabel(int count) {return I18n.F("候選 {0} 張",count.ToString("N0"));}
+  static string PickRangeLabel(int listed,int unlisted) {
+   return I18n.F("可瀏覽 {0} 張 · 清單外 {1} 張",listed.ToString("N0"),unlisted.ToString("N0"));
+  }
   struct PickScope {
-   public int Total,Visible,Filtered,OutsideReview,Candidates;
+   // Total and Candidates match the paths the review window can actually list.
+   // A distant Home/End can leave verified checks outside a lazy comic range.
+   public int Total,Visible,Filtered,OutsideReview,Candidates,Unlisted;
+   public bool HasReview {get{return Candidates>0||Unlisted>0;}}
    public string Summary {
     get {
      string summary=PickedCountLabel(Total);
-     if(OutsideReview>0)summary+=" · "+I18n.F("可瀏覽 {0} 張 · 清單外 {1} 張",Visible.ToString("N0"),OutsideReview.ToString("N0"));
+     if(OutsideReview+Unlisted>0)summary+=" · "+PickRangeLabel(Visible,OutsideReview+Unlisted);
      else if(Filtered>0)summary+=" · "+I18n.F("篩選內 {0} 張",Visible.ToString("N0"));
      if(Filtered>0)summary+=" · "+I18n.F("隱藏 {0} 張",Filtered.ToString("N0"));
      return summary;
@@ -293,11 +306,71 @@ namespace BlinkView {
 
   HashSet<string> AvailablePickPaths() {return CachedPaths(PickSource,ref sourcePaths,ref sourceSet);}
 
-  void AddPicks(IEnumerable<string> paths) {
-   foreach(string path in paths)if(picked.Add(path))pickRound.Record(path);
+  FileStamp PickedCopyStamp(string path) {
+   FileStamp stamp;
+   return pickedCopyStamps.TryGetValue(path,out stamp)?stamp:null;
   }
 
-  void PicksChanged() {pickVersion++;QueuePickSave();}
+  Dictionary<string,PickedRow> reviewRows;
+  FileStamp SelectionStamp(string path,Dictionary<string,FileStamp> containers) {
+   var drawn=DisplayedStamp(path);
+   // All entry points (including invert, select all and copying unchecked
+   // rows) must honor what was shown. Conflicting views require a refresh.
+   PickedRow row;
+   if(reviewRows!=null&&reviewRows.TryGetValue(path,out row)&&row.HasShownPreview)
+    return drawn==null||FileStamp.Same(drawn,row.PreviewStamp)?row.PreviewStamp:null;
+   if(drawn!=null)return drawn;
+   // Range selection can include unseen entries. Inspect each book only once
+   // and never recall a cloud placeholder just to record a check mark.
+   string container=ArchiveSource.Container(path);
+   FileStamp stamp;
+   if(containers!=null&&containers.TryGetValue(container,out stamp))return stamp;
+   var parts=ArchiveSource.PictureVolumes(path);
+   stamp=PathAvailability.Placeholder(container)||(parts!=null&&parts.Any(p=>PathAvailability.Placeholder(p)))?null:FileStamp.ForPicture(path);
+   if(containers!=null)containers[container]=stamp;
+   return stamp;
+  }
+
+  void RecordPick(string path,Dictionary<string,FileStamp> containers=null) {
+   pickedCopyStamps[path]=SelectionStamp(path,containers);
+   pickRound.Record(path);
+  }
+
+  void AddPicks(IEnumerable<string> paths) {
+   AddVerifiedPicks(paths,null);
+  }
+
+  void AddVerifiedPicks(IEnumerable<string> paths,IDictionary<string,FileStamp> verified) {
+   var containers=new Dictionary<string,FileStamp>(StringComparer.OrdinalIgnoreCase);
+   foreach(string path in paths)if(picked.Add(path)) {
+    if(verified==null)RecordPick(path,containers);
+    else {
+     FileStamp expected;
+     verified.TryGetValue(path,out expected);
+     pickedCopyStamps[path]=expected;
+     pickRound.Record(path);
+    }
+   }
+  }
+
+  void RefreshRotatedPick(string path,FileStamp before,FileStamp after) {
+   if(picked.Contains(path)&&FileStamp.Same(PickedCopyStamp(path),before))pickedCopyStamps[path]=after;
+  }
+
+  void RemapPickedCopy(string from,string to) {
+   var prior=PickedCopyStamp(from);
+   pickedCopyStamps.Remove(from);
+   var renamed=PathAvailability.Placeholder(to)?null:FileStamp.ForPicture(to);
+   // Rename changes NTFS ChangeTime. Only the same physical object may follow.
+   pickedCopyStamps[to]=prior!=null&&prior.SameFile(renamed)?renamed:null;
+  }
+
+  void PicksChanged() {
+   if(picked.Count==0)pickedCopyStamps.Clear();
+   else if(pickedCopyStamps.Count>picked.Count)
+    foreach(var old in pickedCopyStamps.Keys.Where(p=>!picked.Contains(p)).ToArray())pickedCopyStamps.Remove(old);
+   pickVersion++;QueuePickSave();
+  }
 
   void FollowWatchedPickRenames(FolderChangeBatch batch,HashSet<string> present) {
    if(batch.Renames.Length==0)return;
@@ -307,6 +380,10 @@ namespace BlinkView {
    };
    RemapRatings(remap);
    pickRound.Remap(remap);
+   foreach(var source in picked) {
+    var target=remap(source);
+    if(!String.Equals(source,target,StringComparison.Ordinal))RemapPickedCopy(source,target);
+   }
    picked=new HashSet<string>(picked.Select(remap),PicturePath.Comparer);
    anchor=remap(anchor);
    if(pickedWindowPlacement!=null)pickedWindowPlacement.SelectedPath=remap(pickedWindowPlacement.SelectedPath);
@@ -319,7 +396,9 @@ namespace BlinkView {
     return pickScope;
    scopeFiles=files;scopeCatalog=catalogFiles;scopeSource=source;scopePickVersion=pickVersion;
    int total=picked.Count;
-   if(total>0&&!ReferenceEquals(selectionCatalog,source))total=picked.Count(AvailablePickPaths().Contains);
+   var span=openingSource==null?null:openingSource.Comics;
+   bool comic=span!=null&&ReferenceEquals(span.Files,source);
+   if(total>0&&(comic||!ReferenceEquals(selectionCatalog,source)))total=picked.Count(AvailablePickPaths().Contains);
    int inside=total;
    if(inside>0&&!ReferenceEquals(source,catalogFiles))
     inside=picked.Count(CachedPaths(catalogFiles,ref viewCatalogPaths,ref viewCatalogSet).Contains);
@@ -329,12 +408,13 @@ namespace BlinkView {
    int candidates=pickRound.Count;
    if(candidates>total)candidates=pickRound.Candidates.Count(AvailablePickPaths().Contains);
    pickScope=new PickScope {Total=total,Visible=visible,Filtered=inside-visible,
-    OutsideReview=total-inside,Candidates=candidates};
+    OutsideReview=total-inside,Candidates=candidates,Unlisted=comic?picked.Count-total:0};
    return pickScope;
   }
 
   string NoVisiblePicksMessage() {
-   return CurrentPickScope().Total>0?I18n.T("沒有可瀏覽的勾選圖片。按 B 檢視勾選清單。"):I18n.T("請先勾選圖片。");
+   var scope=CurrentPickScope();
+   return scope.Total>0||scope.Unlisted>0?I18n.T("沒有可瀏覽的勾選圖片。按 B 檢視勾選清單。"):I18n.T("請先勾選圖片。");
   }
 
   const string ShowCandidatesLabel="只看候選圖片";
@@ -343,8 +423,9 @@ namespace BlinkView {
   const string ReturnToListLabel="返回原清單";
   static string ExportPickedPathsLabel(int count) {return I18n.F("匯出已勾選 {0} 張的路徑（TXT）…",count.ToString("N0"));}
 
-  void SetPickButtonLabel(int selected,int candidates) {
-   string label=selected>0?PickedCountLabel(selected):candidates>0?CandidateCountLabel(candidates):
+  void SetPickButtonLabel(int selected,int candidates,int unlisted) {
+   string label=unlisted>0?PickRangeLabel(selected,unlisted):
+    selected>0?PickedCountLabel(selected):candidates>0?CandidateCountLabel(candidates):
     pickedReviewWindow!=null?I18n.T("關閉勾選視窗"):null;
    if(!String.Equals(pickButton.Content as string,label,StringComparison.Ordinal))pickButton.Content=label;
    pickButton.Visibility=label==null?Visibility.Collapsed:Visibility.Visible;
@@ -366,7 +447,13 @@ namespace BlinkView {
    var source=PickSource;
    if(!restoringWork&&!ReferenceEquals(selectionCatalog,source)) {
     selectionCatalog=source;
-    if(picked.Count>0)picked.IntersectWith(AvailablePickPaths());
+    if(picked.Count>0) {
+     var available=AvailablePickPaths();
+     var span=openingSource==null?null:openingSource.Comics;
+     if(span!=null&&ReferenceEquals(span.Files,source))
+      picked.RemoveWhere(p=>!available.Contains(p)&&!span.MayContainPick(p,PickedCopyStamp(p)));
+     else picked.IntersectWith(available);
+    }
     PicksChanged();
    }
    // The strip paints checked badges in page coordinates. Its hidden
@@ -375,8 +462,8 @@ namespace BlinkView {
    ShowPickCheck(singlePickCheck,singlePath,singlePath!=null&&picked.Contains(singlePath));
    PositionSinglePickCheck();
    var scope=CurrentPickScope();
-   SetPickButtonLabel(scope.Total,scope.Candidates);
-   pickButton.ToolTip=pickedReviewWindow!=null?I18n.T("關閉勾選視窗"):scope.Total>0?scope.Summary:I18n.T("開啟勾選視窗");
+   SetPickButtonLabel(scope.Total,scope.Candidates,scope.Unlisted);
+   pickButton.ToolTip=pickedReviewWindow!=null?I18n.T("關閉勾選視窗"):scope.Total>0||scope.Unlisted>0?scope.Summary:I18n.T("開啟勾選視窗");
    returnToListButton.Content=I18n.T(ReturnToListLabel);
    returnToListButton.Visibility=inSubset?Visibility.Visible:Visibility.Collapsed;
    PositionHoverBar();
@@ -429,7 +516,7 @@ namespace BlinkView {
   }
   MenuItem InspectPicksCommand() {
    var scope=CurrentPickScope();
-   return Command("勾選視窗",TogglePickedWindow,"B",scope.Candidates>0||pickedReviewWindow!=null);
+   return Command("勾選視窗",TogglePickedWindow,"B",scope.HasReview||pickedReviewWindow!=null);
   }
   void ToggleKeyboardDetail() {
    if(files.Length==0||GridFocusWaiting)return;
@@ -518,7 +605,8 @@ namespace BlinkView {
     ?pickRound.Candidates.Where(path=>available.Contains(path)&&picked.Contains(path)).ToArray()
     :AllSelectedPaths();
    if((pickBrowseMode==PickBrowseMode.Candidates||pickBrowseMode==PickBrowseMode.Current)&&!await SwitchPickedView(pickBrowseMode,members,report))return;
-   pickRound.Keep(members);PicksChanged();UpdatePickMarks();
+   pickRound.Keep(members.Concat(picked.Where(p=>!available.Contains(p))));
+   PicksChanged();UpdatePickMarks();
   }
 
   void PickAllCandidates() {
@@ -529,7 +617,9 @@ namespace BlinkView {
 
   void ClearAllPicks() {
    if(!ReviewControlsAvailable)return;
-   picked.Clear();anchor=null;PicksChanged();UpdatePickMarks();
+   if(CurrentPickScope().Unlisted>0)picked.RemoveWhere(AvailablePickPaths().Contains);
+   else picked.Clear();
+   anchor=null;PicksChanged();UpdatePickMarks();
   }
 
   async void ReturnToOriginalList() {
@@ -567,7 +657,7 @@ namespace BlinkView {
    foreach(var pair in books) {
     PathState state=PathAvailability.Probe(pair.Key);
     if(state==PathState.Missing) {missing.UnionWith(pair.Value);continue;}
-    if(state!=PathState.Present)continue;
+    if(state!=PathState.Present||ArchiveSource.CheckPreload(pair.Key,CancellationToken.None)!=PreloadDecision.AllowLocal)continue;
     var names=ArchiveSource.CompleteEntryNames(pair.Key);
     if(names==null)continue;
     foreach(string path in pair.Value)
@@ -616,11 +706,12 @@ namespace BlinkView {
    if(action==FileAction.Move&&String.IsNullOrWhiteSpace(destination)){FileOptions();return;}
    if(preparingFiles)return;
    int generation=openVersion,selection=pickVersion;
+   var expected=CapturePickStamps(allowed);
    ConfirmedFiles confirmation;
    preparingFiles=true;
    try {
     confirmation=await Task.Run(()=>action==FileAction.Delete
-     ?new BatchDeletePlan(allowed,canRecycle):new ConfirmedFiles(allowed));
+     ?new BatchDeletePlan(allowed,canRecycle,expected):new ConfirmedFiles(allowed,expected));
    } catch(Exception ex){Notice(ex.Message);return;}
    finally {preparingFiles=false;}
    if(!IsLoaded||generation!=openVersion||!CanOrganize()||!CanModifyFiles())return;
@@ -671,8 +762,8 @@ namespace BlinkView {
       foreach(string path in allowed) {
        if(cancellation.IsCancellationRequested)break;
        try {
-        if(deletion==null)confirmation.Verify(path);
-        var record=deletion==null?journal.Execute(action,path,destination,catalog,-1,recordHistory:false):deletion.Execute(journal,path,catalog);
+        var record=deletion==null?journal.ExecuteVerified(action,path,destination,catalog,-1,false,confirmation.Verify(path))
+         :deletion.Execute(journal,path,catalog);
         if(record==null)unavailable++;
         else {
          record.WasPicked=true;record.Views=views;
@@ -716,7 +807,8 @@ namespace BlinkView {
   void ToggleCurrentPick() {TogglePickTarget(FocusedPicture());}
   void ToggleQuickPickedView() {
    if(inSubset) { ReturnToOriginalList(); return; }
-   if(CurrentPickScope().Total==0) { Notice(I18n.T("目前尚未勾選任何圖片（按 Space 可勾選）。")); return; }
+   var scope=CurrentPickScope();
+   if(scope.Total==0) { Notice(scope.Unlisted>0?NoVisiblePicksMessage():I18n.T("目前尚未勾選任何圖片（按 Space 可勾選）。")); return; }
    ShowPickedView(PickBrowseMode.Current);
   }
   void TogglePickTarget(string path) {
@@ -789,17 +881,29 @@ namespace BlinkView {
   class ThumbnailRow : INotifyPropertyChanged {
    public string Path {get;private set;}
    public bool Attempted;
+   public int PreviewVersion;
+   public bool RecheckPreview;
    BitmapSource preview;
    public event PropertyChangedEventHandler PropertyChanged;
 
    protected ThumbnailRow(string path) {Path=path;}
 
-   public BitmapSource Preview {
-    get{return preview;}
-    set {
-     if(ReferenceEquals(preview,value))return;
-     preview=value;NotifyChanged("Preview");
-    }
+   public BitmapSource Preview {get{return preview;}}
+   public FileStamp PreviewStamp {get;private set;}
+   public bool HasShownPreview {get;private set;}
+   public void InvalidatePreview() {
+    // Retain the last shown identity until new pixels arrive. This does not
+    // authorize a replacement file for an already checked item.
+    PreviewVersion++;
+    Attempted=false;RecheckPreview=true;
+    ShowPreview(null,null);
+   }
+   public void ShowPreview(BitmapSource value,FileStamp stamp) {
+    // Virtualization releases pixels, not the identity of the last image
+    // seen. A missing stamp on a shown image must fail closed at export.
+    if(value!=null) {PreviewStamp=stamp;HasShownPreview=true;RecheckPreview=false;}
+    if(ReferenceEquals(preview,value))return;
+    preview=value;NotifyChanged("Preview");
    }
 
    protected void NotifyChanged(string property) {
@@ -889,12 +993,12 @@ namespace BlinkView {
     }
     foreach(var row in onScreen) {
      if(next.Contains(row))continue;
-     row.Preview=null;row.Attempted=false;
+     row.ShowPreview(null,null);row.Attempted=false;
     }
     onScreen=next;
     if(loading!=null&&!onScreen.Contains(loading))request.Cancel();
     foreach(var row in onScreen) {
-     if(row.Preview!=null||row.Attempted)continue;
+     if(row.Preview!=null||row.Attempted||row.RecheckPreview)continue;
      var cached=loader.GetPreview(row.Path,GridEdge);
      if(cached==null&&!PdfSource.IsEntry(row.Path))cached=loader.GetAnyPreview(row.Path);
      if(cached!=null&&cached.Bitmap!=null) {
@@ -907,7 +1011,7 @@ namespace BlinkView {
        // thumbnail worker decode the whole image when there is no smaller copy.
        if(cached.Slices!=null&&cached.Slices.Length>1)continue;
       }
-      row.Preview=cached.IsPdf?cached.Bitmap:photoDisplay.ReadyView(cached.Bitmap,cached.SourceProfile);
+      row.ShowPreview(cached.IsPdf?cached.Bitmap:photoDisplay.ReadyView(cached.Bitmap,cached.SourceProfile),cached.SourceStamp);
       row.Attempted=row.Preview!=null;
      }
     }
@@ -925,18 +1029,25 @@ namespace BlinkView {
     var row=onScreen.FirstOrDefault(candidate=>!candidate.Attempted);
     if(row==null)return;
     row.Attempted=true;loading=row;
+    int previewVersion=row.PreviewVersion;
     request=new CancellationTokenSource();
     var token=request.Token;
     try {
      var display=photoDisplay;
+     FileStamp stamp=null;
      var pixels=await Task.Run(()=>{
+      if(ArchiveSource.CheckPreload(row.Path,token)!=PreloadDecision.AllowLocal)return null;
       using(var scope=new ArchiveScope(false,token)) {
+       bool review=row is PickedRow;
+       if(review&&(stamp=FileStamp.ForPicture(row.Path))==null)return null;
        var picture=Decoder.Read(row.Path,128);
+       if(review&&!FileStamp.Same(stamp,FileStamp.ForPicture(row.Path)))return null;
        return picture.IsPdf?picture.Bitmap:display.View(picture.Bitmap,picture.SourceProfile);
       }
      },token);
+     if(previewVersion!=row.PreviewVersion)return;
      if(display!=photoDisplay)row.Attempted=false;
-     else if(owner.IsVisible&&!token.IsCancellationRequested&&onScreen.Contains(row))row.Preview=pixels;
+     else if(owner.IsVisible&&!token.IsCancellationRequested&&onScreen.Contains(row))row.ShowPreview(pixels,stamp);
     }catch(OperationCanceledException){}catch(Exception) {
      // The filename remains usable when a thumbnail is unavailable.
     }finally {
@@ -947,7 +1058,7 @@ namespace BlinkView {
    Action stop=()=>{
     timer.Stop();
     if(request!=null)request.Cancel();
-    foreach(var row in onScreen){row.Preview=null;row.Attempted=false;}
+    foreach(var row in onScreen){row.ShowPreview(null,null);row.Attempted=false;}
     onScreen.Clear();
    };
    owner.IsVisibleChanged+=delegate{if(owner.IsVisible)timer.Start();else stop();};
@@ -957,7 +1068,7 @@ namespace BlinkView {
 
   void ShowPicked() {
    var scope=CurrentPickScope();
-   if(scope.Candidates==0){Notice(I18n.T("請先勾選圖片。"));return;}
+   if(!scope.HasReview){Notice(I18n.T("請先勾選圖片。"));return;}
    StopSequentialHold();StopRandomHold();StopSlideshow();
 
    var resume=pickedWindowPlacement;
@@ -1052,9 +1163,8 @@ namespace BlinkView {
     if(!ReviewControlsAvailable)return;
     var targets=targetsForScope();
     if(targets.Length==0)return;
-    close();
-    if(action==FileAction.Copy)CopyPictures(targets);
-    else OrganizeSelected(action,targets,ShellFiles.SupportsRecycleBin);
+    if(action==FileAction.Copy)CopyPictures(targets,close);
+    else {close();OrganizeSelected(action,targets,ShellFiles.SupportsRecycleBin);}
    };
    var copy=button(fileActions,"複製圖片…",()=>organization(FileAction.Copy));
    var pairOptions=new StackPanel();
@@ -1076,8 +1186,7 @@ namespace BlinkView {
    var recycle=button(fileActions,"移到資源回收桶…",()=>organization(FileAction.Delete));
    var copyList=button(fileActions,"",()=>{
     if(!ReviewControlsAvailable||!inSubset)return;
-    var targets=files;
-    close();CopyPictures(targets,copyBrowseList:true);
+    CopyPictures(files,close,copyBrowseList:true);
    });
    var export=button(fileActions,"匯出路徑（TXT）…",delegate {
     if(!ReviewControlsAvailable||CurrentPickScope().Total==0)return;
@@ -1094,8 +1203,8 @@ namespace BlinkView {
       row.IsPicked=picked.Contains(row.Path);
       return;
      }
-     if(check.IsChecked==true) {if(picked.Add(row.Path))pickRound.Record(row.Path);}
-     else picked.Remove(row.Path);
+     if(check.IsChecked==true) {if(picked.Add(row.Path))RecordPick(row.Path);}
+     else {picked.Remove(row.Path);pickedCopyStamps.Remove(row.Path);}
      PicksChanged();UpdatePickMarks();
     },
     (sender,e)=>{
@@ -1126,6 +1235,7 @@ namespace BlinkView {
        ReferenceEquals(observedSource,root)&&observedFullPath==displayFullPickPaths&&
        observedAvailable==available&&observedReadOnly==readOnly)return;
     bool newScope=observedFiles!=files||observedSource!=root;
+    bool refreshed=observedCatalog!=null&&(observedCatalog!=catalogFiles||observedSource!=root);
     rowVersion=pickVersion;observedFiles=files;observedCatalog=catalogFiles;observedSource=root;
     observedFullPath=displayFullPickPaths;observedAvailable=available;observedReadOnly=readOnly;
 
@@ -1136,11 +1246,11 @@ namespace BlinkView {
      int oldIndex=list.SelectedIndex;
      var scroll=FindSelectionScroll(list);
      double offset=scroll==null?0:scroll.VerticalOffset;
-     var existing=rows.ToDictionary(row=>row.Path,StringComparer.Ordinal);
      rows=paths.Select(path=>{
       PickedRow row;
-      return existing.TryGetValue(path,out row)?row:new PickedRow(path);
+      return reviewRows!=null&&reviewRows.TryGetValue(path,out row)&&row.Path==path?row:new PickedRow(path);
      }).ToArray();
+     reviewRows=rows.ToDictionary(row=>row.Path,PicturePath.Comparer);
      list.ItemsSource=rows;
      if(rows.Length>0)list.SelectedItem=(selected==null?null:
       rows.FirstOrDefault(row=>PicturePath.Comparer.Equals(row.Path,selected.Path)))
@@ -1149,11 +1259,14 @@ namespace BlinkView {
     }
     var visible=CachedPaths(files,ref viewPaths,ref viewSet);
     var catalog=CachedPaths(catalogFiles,ref viewCatalogPaths,ref viewCatalogSet);
-    foreach(var row in rows)
+    foreach(var row in rows) {
+     if(refreshed&&(row.HasShownPreview||row.Attempted))row.InvalidatePreview();
      row.Update(picked.Contains(row.Path),displayFullPickPaths,visible.Contains(row.Path)?"":I18n.T(catalog.Contains(row.Path)?"篩選隱藏":"清單外"));
+    }
 
     var count=CurrentPickScope();
     summary.Text=CurrentPicksCountLabel(count.Total)+"　"+CandidateCountLabel(count.Candidates);
+    if(count.Unlisted>0)summary.Text+="　"+PickRangeLabel(count.Total,count.Unlisted);
     candidates.IsEnabled=count.Candidates>0;
     currentPicks.IsEnabled=count.Total>0;
     clear.IsEnabled=available&&count.Total>0;
@@ -1210,7 +1323,7 @@ namespace BlinkView {
     };
    };
    dialog.Closed+=delegate {
-    pickedReviewWindow=null;refreshPickedWindow=null;
+    pickedReviewWindow=null;refreshPickedWindow=null;reviewRows=null;
     UpdateSelectionButtons();
    };
    LoadVisibleThumbnails(dialog,list);

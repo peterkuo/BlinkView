@@ -30,8 +30,11 @@ namespace BlinkView {
                         break;
                     }
             }
-            var displayed=stripMode?StripCurrentPicture():image.Picture;
+            var displayed=stripMode?StripCurrentPicture():image.DrawnPicture;
+            var stamp=DisplayedStamp(path);
+            if(stamp==null){Notice(I18n.T("檔案已變更或無法核對，已略過。"));return;}
             int angle=stripMode?ViewTurns(path)*90:image.Rotation;
+            uint sequence=ClipboardPictureData.Sequence();
             CancelClipboardImage();
             ++inspectorCopyVersion;
             var job=new CancellationTokenSource();
@@ -41,11 +44,11 @@ namespace BlinkView {
                 await clipboardDecode.WaitAsync(job.Token);
                 Tuple<ClipboardFile,BitmapSource,byte[]> prepared;
                 try {
-                    prepared=await Task.Run(()=>PrepareClipboardImage(path,displayed,angle,job.Token),job.Token);
+                    prepared=await Task.Run(()=>PrepareCheckedClipboard(path,displayed,stamp,angle,job.Token),job.Token);
                 }finally {clipboardDecode.Release();}
                 using(var file=prepared.Item1) {
                     if(job.IsCancellationRequested||!IsLoaded)return;
-                    var protectedPaths=ClipboardPictureData.Write(prepared.Item2,prepared.Item3,file.Path);
+                    var protectedPaths=ClipboardPictureData.Write(prepared.Item2,prepared.Item3,file.Path,sequence,job.Token);
                     file.KeepForPaste();
                     if(protectedPaths!=null) {
                         var trimTask=Task.Run(()=>{try{ClipboardFile.TrimOldStages(protectedPaths);}catch(Exception ex){AppLog.Write("Clipboard",ex.Message,ex);}});
@@ -62,13 +65,23 @@ namespace BlinkView {
         }
 
         static Tuple<ClipboardFile,BitmapSource,byte[]> PrepareClipboardImage(string path,Picture displayed,int angle,CancellationToken token) {
+            return PrepareCheckedClipboard(path,displayed,displayed==null?FileStamp.ForPicture(path):displayed.SourceStamp,angle,token);
+        }
+        static Tuple<ClipboardFile,BitmapSource,byte[]> PrepareCheckedClipboard(string path,Picture displayed,FileStamp stamp,int angle,CancellationToken token) {
             using(var scope=new ArchiveScope(true,token)) {
-                var file=ClipboardFile.Prepare(path,token);
+                if(displayed!=null&&!FileStamp.Same(stamp,displayed.SourceStamp))throw new FileChangedException(path);
+                var guard=ExportBatch.GuardSource(path,stamp);
+                ClipboardFile file=null;
                 try {
+                    file=ClipboardFile.Prepare(path,token);
+                    file.SourceGuard=guard;
                     var image=PrepareClipboardPixels(path,file.Path,displayed,angle,token);
+                    if(!PicturePath.Comparer.Equals(path,file.Path)) {
+                        guard.Dispose();file.SourceGuard=null; // isolated copy now owns both forms
+                    }
                     return Tuple.Create(file,image.Item1,image.Item2);
                 } catch {
-                    file.Dispose();
+                    if(file!=null)file.Dispose();else guard.Dispose();
                     throw;
                 }
             }

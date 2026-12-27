@@ -14,6 +14,7 @@ namespace BlinkView {
         Button hoverPrevBtn,hoverNextBtn,hoverPickBtn;
         Button hoverBarPrev,hoverBarZoom,hoverBarRotate,hoverBarGrid,hoverBarFull,hoverBarDelete,hoverBarNext;
         Border hoverBar;
+        Button hoverPin;
         readonly DispatcherTimer hoverHideTimer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(450) };
 
         readonly DispatcherTimer idlePointerTimer=new DispatcherTimer();
@@ -247,19 +248,21 @@ namespace BlinkView {
             hoverBarRotate=makeBtn(I18n.T("旋轉"),I18n.T("旋轉 90° (T)"),Rotate);
             barPanel.Children.Add(hoverBarRotate);
             hoverPickBtn=makeBtn(I18n.T("勾選"),I18n.T("勾選／取消勾選 (Space)"),ToggleCurrentPick);
-            barPanel.Children.Add(hoverPickBtn);
+
             hoverBarGrid=makeBtn(I18n.T("多圖"),I18n.T("切換格數 (X)"),()=>CycleGrid(false));
             barPanel.Children.Add(hoverBarGrid);
             hoverBarFull=makeBtn(I18n.T("全螢幕"),I18n.T("切換全螢幕 (F11)"),ToggleFullscreen);
-            barPanel.Children.Add(hoverBarFull);
-            barPanel.Children.Add(makeSep());
+            // Keep secondary commands in the same menu as narrow-window overflow.
             hoverBarDelete=makeBtn(I18n.T("刪除"),I18n.T("刪除圖片 (D / Del)"),()=>PerformFileAction(FileAction.Delete));
             hoverBarDelete.Style=dangerBtnStyle;
             hoverBarDelete.Foreground=dangerFg;
             hoverBarDelete.Margin=new Thickness(10,0,0,0);
             barPanel.Children.Add(hoverBarDelete);
             hoverMore=makeBtn("…",I18n.T("更多"),OpenHoverMore);
-            hoverMore.Visibility=Visibility.Collapsed;
+            barPanel.Children.Add(hoverPickBtn);
+            barPanel.Children.Add(hoverBarFull);
+            hoverPin=makeBtn("","",ToggleHoverPin);
+            barPanel.Children.Add(hoverPin);
             barPanel.Children.Add(hoverMore);
             stage.SizeChanged+=delegate {if(hoverBar!=null&&hoverBar.IsVisible)UpdateHoverUiState();};
 
@@ -315,7 +318,7 @@ namespace BlinkView {
                 if(overPick||overSelectionBar) {
                     if(hoverPrevBtn.Visibility==Visibility.Visible&&!hoverPrevBtn.IsMouseOver) hoverPrevBtn.Visibility=Visibility.Collapsed;
                     if(hoverNextBtn.Visibility==Visibility.Visible&&!hoverNextBtn.IsMouseOver) hoverNextBtn.Visibility=Visibility.Collapsed;
-                    if(hoverBar.Visibility==Visibility.Visible&&!hoverBar.IsMouseOver) hoverBar.Visibility=Visibility.Collapsed;
+                    if(hoverBar.IsVisible&&!hoverBar.IsMouseOver&&!ActionBarPinned)hoverBar.Visibility=Visibility.Collapsed;
                     return;
                 }
                 bool hasSelectionBar=(pickButton!=null&&pickButton.Visibility==Visibility.Visible)||(returnToListButton!=null&&returnToListButton.Visibility==Visibility.Visible);
@@ -323,17 +326,17 @@ namespace BlinkView {
                 bool nearMidY=Math.Abs(p.Y-h*0.5)<=95;
                 bool nearLeft=allowSideArrows&&!InspectorOpen&&p.X<=56&&nearMidY;
                 bool nearRight=allowSideArrows&&p.X>=w-96&&p.X<=w-30&&nearMidY;
-                bool nearBottom=detailPathActive==null&&p.Y>=h-(hasSelectionBar?96:56)&&Math.Abs(p.X-w*0.5)<=340;
+                bool nearBottom=CanShowActionBar&&p.Y>=h-(hasSelectionBar?96:56)&&Math.Abs(p.X-w*0.5)<=340;
                 if(nearLeft||nearRight||nearBottom) {
                     UpdateHoverUiState();
                     hoverPrevBtn.Visibility=nearLeft?Visibility.Visible:Visibility.Collapsed;
                     hoverNextBtn.Visibility=nearRight?Visibility.Visible:Visibility.Collapsed;
-                    hoverBar.Visibility=nearBottom?Visibility.Visible:Visibility.Collapsed;
+                    hoverBar.Visibility=(nearBottom||ActionBarPinned)?Visibility.Visible:Visibility.Collapsed;
                     ResetHoverTimer();
                 } else {
                     if(hoverPrevBtn.Visibility==Visibility.Visible&&!hoverPrevBtn.IsMouseOver) hoverPrevBtn.Visibility=Visibility.Collapsed;
                     if(hoverNextBtn.Visibility==Visibility.Visible&&!hoverNextBtn.IsMouseOver) hoverNextBtn.Visibility=Visibility.Collapsed;
-                    if(hoverBar.Visibility==Visibility.Visible&&!hoverBar.IsMouseOver) hoverBar.Visibility=Visibility.Collapsed;
+                    if(hoverBar.IsVisible&&!hoverBar.IsMouseOver&&!ActionBarPinned)hoverBar.Visibility=Visibility.Collapsed;
                 }
             };
             top.MouseLeave+=delegate {
@@ -374,7 +377,7 @@ namespace BlinkView {
             var menu=new ContextMenu {PlacementTarget=hoverMore,FlowDirection=UiFlowDirection};
             foreach(UIElement child in barPanel.Children) {
                 var button=child as Button;
-                if(button==null||button.Visibility!=Visibility.Collapsed)continue;
+                if(button==null||button==hoverPin||button.Visibility!=Visibility.Collapsed)continue;
                 var item=new MenuItem {Header=button.ToolTip,IsEnabled=button.IsEnabled};
                 item.Click+=delegate {if(button.IsEnabled)button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));};
                 menu.Items.Add(item);
@@ -382,22 +385,37 @@ namespace BlinkView {
             menu.IsOpen=true;
         }
 
+        bool CanShowActionBar {
+            get {return files.Length>0&&current!=null&&detailPathActive==null&&!cropActive&&
+                !fileBusy&&!benchmarking&&!renameDialogOpen&&!FileSearchOpen;}
+        }
+        bool ActionBarPinned {get {return settings.PinActionBar&&!fullScreen&&CanShowActionBar;}}
+        void ToggleHoverPin() {
+            settings.PinActionBar=!settings.PinActionBar;
+            SaveMenuSettings();
+            if(!settings.PinActionBar)hoverBar.Visibility=Visibility.Collapsed;
+            RefreshPinnedActionBar();
+        }
+        void RefreshPinnedActionBar() {
+            if(hoverBar==null)return;
+            if(!CanShowActionBar) {hoverBar.Visibility=Visibility.Collapsed;return;}
+            if(ActionBarPinned)hoverBar.Visibility=Visibility.Visible;
+            if(hoverBar.Visibility==Visibility.Visible)UpdateHoverUiState();
+        }
         void FitHoverBar() {
-            if(hoverBar==null||hoverMore==null)return;
             var host=hoverBar.Parent as FrameworkElement;
             if(host==null||host.ActualWidth<=0)return;
             double available=host.ActualWidth-32;
             double width=0;
             foreach(UIElement child in barPanel.Children) {
-                child.Visibility=child==hoverMore?Visibility.Collapsed:Visibility.Visible;
+                child.Visibility=(child==hoverPickBtn||child==hoverBarFull||
+                    (child==hoverPin&&fullScreen))?Visibility.Collapsed:Visibility.Visible;
+                if(child.Visibility==Visibility.Collapsed)continue;
                 child.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
                 width+=child.DesiredSize.Width;
             }
-            if(width<=available)return;
-            hoverMore.Visibility=Visibility.Visible;
-            hoverMore.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
-            width+=hoverMore.DesiredSize.Width;
-            for(int i=barPanel.Children.Count-2;i>=0&&width>available;i--) {
+            // Pin and overflow must stay reachable at the minimum window width.
+            for(int i=barPanel.Children.IndexOf(hoverBarDelete);i>=0&&width>available;i--) {
                 var item=barPanel.Children[i];
                 width-=item.DesiredSize.Width;
                 item.Visibility=Visibility.Collapsed;
@@ -408,6 +426,8 @@ namespace BlinkView {
             if(hoverPickBtn==null) return;
             PositionHoverBar();
             hoverMore.ToolTip=I18n.T("更多");
+            hoverPin.Content=I18n.T(settings.PinActionBar?"收起":"固定");
+            hoverPin.ToolTip=I18n.T(settings.PinActionBar?"收起操作列，滑鼠移到底部可再次顯示":"固定操作列（全螢幕仍自動隱藏）");
             string p=FocusedPicture();
             hoverPickBtn.Content=(p!=null&&picked.Contains(p))?I18n.T("已勾選 ✓"):I18n.T("勾選");
             if(hoverBarZoom!=null) {
@@ -438,7 +458,7 @@ namespace BlinkView {
             hoverHideTimer.Stop();
             if(hoverPrevBtn!=null) hoverPrevBtn.Visibility=Visibility.Collapsed;
             if(hoverNextBtn!=null) hoverNextBtn.Visibility=Visibility.Collapsed;
-            if(hoverBar!=null) hoverBar.Visibility=Visibility.Collapsed;
+            if(hoverBar!=null&&!ActionBarPinned)hoverBar.Visibility=Visibility.Collapsed;
             if(hoverMenuVisible&&!AnySubmenuOpen()) {
                 hoverMenuVisible=false;
                 UpdateMenuVisibility();

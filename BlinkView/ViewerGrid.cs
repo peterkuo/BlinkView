@@ -124,6 +124,7 @@ namespace BlinkView {
             ChangeGridPage(delta,true);
         }
         void ChangeGridPage(int delta,bool slide) {
+            CancelOppositeComicJump(delta);
             if(ActiveComics!=null&&(delta>0?PageStart+PageCount(PageStart)>=files.Length:PageStart==0)&&TryComicJump(Math.Sign(delta)))return;
             HideEmptyGridPicksForPaging();
             gridPageDepth++;
@@ -257,6 +258,7 @@ namespace BlinkView {
         readonly Border[] cellBorders=new Border[36];
         readonly OverlayText[] cellLabels=new OverlayText[36],cellMessages=new OverlayText[36];
         readonly string[] cellPaths=new string[36];
+        readonly bool[] cellFailed=new bool[36];
         // Slot lifetime only. Use exact path identity, including case-sensitive
         // archive entries. Decorations and decoded animation state stay live.
         sealed class GridFileInfo {
@@ -491,6 +493,7 @@ namespace BlinkView {
                     double topOffset=InfoVisible && slot<GridModes.Columns(gridSide)?Math.Max(28,infoPanel.ActualHeight+12):6;
                     cellLabels[slot].Margin=new Thickness(42,topOffset,6,6);
                     pickChecks[slot].Margin=new Thickness(8,slot==0&&InfoVisible?Math.Max(8,infoPanel.ActualHeight+8):8,0,0);
+                    cellFailed[slot]=false;
                     if(!used)gridFiles[slot]=null;
                     cellLabels[slot].Text=used?MarkPrefix(path)+GridFile(slot,path).Name:"";
                     cellLabels[slot].Foreground=infoMode==1?Brushes.Lime:Brushes.LightGray;
@@ -517,7 +520,7 @@ namespace BlinkView {
                         } else if(resetViewport&&image.Picture!=null)ApplyCellViewport(slot,image,GridViewport);
                         bool settingsChanged=image.ScalingMode!=surface.ScalingMode || image.FlowFirst!=surface.FlowFirst || image.FastEnabled!=surface.FastEnabled || image.FastStrength!=surface.FastStrength;
                         image.ScalingMode=surface.ScalingMode;image.FlowFirst=surface.FlowFirst;image.FastEnabled=surface.FastEnabled;image.FastStrength=surface.FastStrength;
-                        if(image.Picture!=null && !image.HasFastWorker) image.InitializeFast(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+                        if(image.FastEnabled&&image.Picture!=null&&!image.HasFastWindow)image.InitializeFast(new System.Windows.Interop.WindowInteropHelper(this).Handle);
                         if(settingsChanged) image.InvalidateVisual();
                     } else {
                         image.Picture=null;image.AnimationFrame=null;image.ReleaseFastView();
@@ -528,6 +531,7 @@ namespace BlinkView {
                     if(!dragging)ShowPickCheck(pickChecks[slot],visiblePath,visiblePath!=null&&picked.Contains(visiblePath),cellHosts[slot].IsMouseOver);
                     string failure=loader.PreviewError(path,edge);
                     bool failed=failure.Length>0||(selected&&pageLoadErrorPath==path&&!awaitingPicture);
+                    cellFailed[slot]=visiblePath==null&&failed;
                     waitingForPreview|=visiblePath==null&&!failed;
                     cellMessages[slot].Text=visiblePath!=null?"":failed?I18n.T("無法載入 · 可重試"):I18n.T("載入中");
                     cellMessages[slot].Visibility=visiblePath==null?Visibility.Visible:Visibility.Collapsed;
@@ -543,7 +547,7 @@ namespace BlinkView {
             UpdateRetryActions();
         }
         void RetryGridFast() {
-            var active=cellImages.Where(i=>i!=null && i.HasFastWorker).ToArray();
+            var active=cellImages.Where(i=>i!=null&&(i.HasFastWorker||i.FastFailed)).ToArray();
             surface.SuspendFast();foreach(var image in active) image.SuspendFast();
             surface.RetryFast();foreach(var image in active) image.RetryFast();
         }

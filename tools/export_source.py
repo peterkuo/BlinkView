@@ -15,7 +15,8 @@ def export(output, tree):
     names=git("show",root+":tools/public_files.txt").decode("utf-8-sig").splitlines()
     if not names or len(names)!=len(set(n.casefold() for n in names)):
         raise ValueError("empty or duplicate manifest")
-    for required in ("BlinkView/Restore-Nvidia.ps1", "BlinkView/NVIDIA-COMPONENTS.json",
+    for required in ("BlinkView/TestSmoke.cmd", "tools/test_smoke.ps1", "tools/Review1470/Smoke.cs",
+                     "tools/ReaderDesktop.cs", "BlinkView/Restore-Nvidia.ps1", "BlinkView/NVIDIA-COMPONENTS.json",
                      "BlinkView/licenses/NVIDIA-CUDA-12.9.1.txt"):
         if required not in names:
             raise ValueError("missing build input: "+required)

@@ -500,13 +500,14 @@ namespace BlinkView {
      add(FileActionCommand(FileAction.Delete,FocusedPicture()));
      add(CopyImageCommand(FocusedPicture()));
      add(Command("區域截圖／裁切…",BeginCropMode,"C",FocusedPicture()!=null));
-     if(CanAnnotateCurrentPdf()) {
+     string pdfPath,pdfEntry;
+     int pageIndex;
+     if(!fileBusy&&!restoringWork&&!benchmarking&&TryGetCurrentPdfPage(out pdfPath,out pageIndex,out pdfEntry,false)) {
       menu.Items.Add(new Separator());
-      add(Command("PDF 標註（塗鴉／文字／遮蔽／簽名）…",OpenPdfAnnotator,enabled:true));
+      add(Command("PDF 標註（塗鴉／文字／矩形／簽名圖）…",OpenPdfAnnotator,enabled:true));
       add(Command("複製 PDF 全文",CopyAllPdfText,enabled:true));
       add(Command("擷取 PDF 頁面另存…",ExtractPdfPagesDialog,enabled:true));
-      if(IsCurrentPdfEncrypted())
-       add(Command("另存無密碼 PDF 副本…",SaveUnlockedPdfCopy,enabled:true));
+      AddPdfUnlockCommand(menu,pdfPath,pdfEntry);
      }
      AddExternalCommands(menu,FocusedPicture(),numbered:true);
      break;

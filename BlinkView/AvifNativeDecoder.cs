@@ -82,6 +82,13 @@ namespace BlinkView {
         }
 
         internal static bool TryDecodeBitmap(byte[] data, int maxEdge, out BitmapSource bitmap, out int orientation, out ColorContext icc) {
+            int width,height;
+            return TryDecodePreview(data,maxEdge,out bitmap,out orientation,out icc,out width,out height);
+        }
+
+        internal static bool TryDecodePreview(byte[] data,int maxEdge,out BitmapSource bitmap,out int orientation,
+            out ColorContext icc,out int width,out int height) {
+            width=height=0;
             bitmap = null;
             orientation = 1;
             icc = null;
@@ -101,6 +108,9 @@ namespace BlinkView {
                 bmp.Freeze();
                 orientation = orient;
                 bmp = ApplyOrientation(bmp, orient);
+                // The native decoder has already applied the clean aperture. Record the oriented size before fitting.
+                width=bmp.PixelWidth;
+                height=bmp.PixelHeight;
                 if (maxEdge > 0 && (bmp.PixelWidth > maxEdge || bmp.PixelHeight > maxEdge)) {
                     double scale = Math.Min((double)maxEdge / bmp.PixelWidth, (double)maxEdge / bmp.PixelHeight);
                     var scaled = new TransformedBitmap(bmp, new ScaleTransform(scale, scale));

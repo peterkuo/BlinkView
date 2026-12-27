@@ -24,11 +24,9 @@ namespace BlinkView {
             readingWholeComic=true;
             try {
                 Notice(I18n.T("正在重新讀取；成功後更新列表，期間可繼續瀏覽。"));
-                var all=await Task.Run(()=>{
-                    bool collection;
-                    return ArchiveSource.ReadOrdered(from.Path,from.Recursive,from.Formats,token,false,out collection);
-                },token);
+                var complete=await Task.Run(()=>ArchiveSource.CompleteComicWindow(from,token),token);
                 if(token.IsCancellationRequested||!IsLoaded||ActiveComics!=from||fileBusy||arranging)return false;
+                var all=complete.Files;
                 int at=Array.IndexOf(all,files[index]);
                 if(at<0)return false;
                 var anchor=stripMode?CaptureStripReadingPosition():null;
@@ -36,12 +34,11 @@ namespace BlinkView {
                 index=at;
                 pageTrail.Clear();
                 files=catalogFiles=all;
-                from.Files=all;
-                from.First=0;
-                from.Last=from.Total-1;
+                openingSource.Comics=complete;
                 if(stripMode)RestoreStripCatalog(at,anchor);
                 else if(gridSide>1)Navigate();
                 else UpdateStatus();
+                if(complete.Partial)Notice(I18n.T("部分書籍內容無法顯示，僅列出可讀取的圖片。"));
                 return true;
             } catch(OperationCanceledException) {return false;}
               catch(Exception ex) {
@@ -54,13 +51,27 @@ namespace BlinkView {
             }
         }
         CancellationTokenSource comicJump;
-        int comicDirection,comicFrom;
+        int comicDirection,comicFrom,comicTurns;
         string comicPage;
         bool comicEnd,comicFolder,comicWarm;
         double comicScroll;
         void CancelComicJump() {
             if(comicJump!=null)comicJump.Cancel();
             comicJump=null;
+            comicTurns=0;
+        }
+        void CancelOppositeComicJump(int direction) {
+            if(comicJump!=null&&!readingWholeComic&&comicDirection!=Math.Sign(direction))CancelComicJump();
+        }
+        void BrowsePageKey(int step,bool repeat) {
+            // Repeated keydown is a skim. Only another distinct page press
+            // while a real turn is waiting adds a page to that request.
+            if(comicJump!=null&&!readingWholeComic&&!comicWarm&&!comicFolder&&!comicEnd&&comicScroll==0&&
+                comicDirection==step&&comicFrom==index&&comicPage==current) {
+                if(!repeat)comicTurns++;
+                return;
+            }
+            if(gridSide>1)BrowseGridPage(step);else Browse(step);
         }
         bool ComicFolderBoundary(int step) {
             var span=ActiveComics;
@@ -82,23 +93,28 @@ namespace BlinkView {
             if(comicJump!=null) {
                 if(warm)return false;
                 if(comicDirection==step&&comicEnd==end) {
+                    if(comicFolder||folder||comicWarm||scroll!=0)comicTurns=0;
+                    if(scroll!=0&&(stripQualityAction=="PageDown"||stripQualityAction=="PageUp"))scroll+=comicScroll;
                     comicFolder=folder;comicWarm=false;comicScroll=scroll;
                     return true;
                 }
                 CancelComicJump();
             }
             comicDirection=step;comicEnd=end;comicFolder=folder;comicScroll=scroll;comicWarm=warm;
+            comicTurns=0;
             comicJump=new CancellationTokenSource();
             LoadComicPart(span,step,end,comicJump);
             return true;
         }
         async void LoadComicPart(ArchiveSource.ComicWindow from,int step,bool end,CancellationTokenSource owner) {
             var token=owner.Token;
+            ArchiveSource.ComicWindow to=null;
             try {
-                var to=await Task.Run(()=>ArchiveSource.AdvanceComicWindow(from,step,end,token),token);
+                to=await Task.Run(()=>ArchiveSource.AdvanceComicWindow(from,step,end,token),token);
                 if(token.IsCancellationRequested||comicJump!=owner||!IsLoaded||ActiveComics!=from||fileBusy||arranging)return;
                 bool warm=comicWarm,folder=comicFolder;
                 double scroll=comicScroll;
+                int turns=comicTurns;
                 comicJump=null;
                 if(to==null)return;
                 // An old request must never pull the reader back after a reversal.
@@ -108,13 +124,34 @@ namespace BlinkView {
                     openingSource.Comics=to;
                     UpdateStatus();
                     if(!warm&&folder)JumpFolder(end?-step:step);
+                    // Empty volumes beyond the current span still consume the
+                    // user's Home/End request. Apply it to the last real page.
+                    else if(!warm&&end) {
+                        if(stripMode)StripScrollTo(step>0?stripPlan.MaxScroll(StripViewportHeight()):0,false);
+                        else {
+                            bool framed=GridFocusActive;
+                            int edge=step>0?files.Length-1:0;
+                            if(gridSide>1&&edge!=PageStart)HideEmptyGridPicksForPaging();
+                            JumpTo(edge,alignPage:true);
+                            if(framed&&gridSide>1)SetGridFocus(PageSlot(index));
+                        }
+                    }
                     return;
                 }
                 if(warm&&!stripMode)return;
                 var anchor=stripMode?CaptureStripReadingPosition():null;
+                // The anchor is the rendered position. A quick volume load
+                // may complete before smooth scrolling reaches the boundary.
+                if((warm||scroll!=0)&&stripAnimating)scroll+=stripTargetScrollY-stripScrollY;
                 int original=index;
                 int inserted=to.Files.Length-files.Length;
                 int target=end?(step>0?to.Files.Length-1:0):(step>0?files.Length:inserted-1);
+                if(turns>0&&!stripMode&&gridSide==1) {
+                    // A burst can land directly on its final single page.
+                    int skip=Math.Min(turns,step>0?to.Files.Length-1-target:target);
+                    target+=skip*step;
+                    turns-=skip;
+                }
                 if(folder) {
                     string name=Path.GetDirectoryName(to.Files[target]);
                     while(target>0&&PicturePath.Comparer.Equals(name,Path.GetDirectoryName(to.Files[target-1])))target--;
@@ -129,7 +166,7 @@ namespace BlinkView {
                     gridStart+=offset;
                     if(stripMode) {
                         RestoreStripCatalog(index,anchor);
-                        if(scroll!=0)StripScrollTo(stripScrollY+scroll,settings.StripSmoothScroll);
+                        if(scroll!=0)StripScrollBy(scroll,settings.StripSmoothScroll);
                     } else if(gridSide>1)Navigate();
                     else UpdateStatus();
                     return;
@@ -144,6 +181,12 @@ namespace BlinkView {
                     if(end&&step>0&&!folder)StripScrollTo(stripPlan.MaxScroll(StripViewportHeight()),false);
                 } else Navigate();
                 if(folder)Notice("📁 "+FolderJumpLabel(Path.GetDirectoryName(files[target])));
+                while(turns-->0&&!stripMode) {
+                    int before=index;
+                    BrowsePageKey(step,false);
+                    if(comicJump!=null&&!comicWarm) {comicTurns=turns;break;}
+                    if(index==before)break;
+                }
             } catch(OperationCanceledException) {
             } catch(Exception ex) {
                 if(IsLoaded&&!token.IsCancellationRequested) {
@@ -152,6 +195,9 @@ namespace BlinkView {
                 }
             } finally {
                 if(comicJump==owner)comicJump=null;
+                if(!token.IsCancellationRequested&&IsLoaded&&to!=null&&to.Partial&&!from.Partial&&
+                    openingSource!=null&&openingSource.Comics==to)
+                    Notice(I18n.T("部分書籍內容無法顯示，僅列出可讀取的圖片。"));
                 owner.Dispose();
             }
         }

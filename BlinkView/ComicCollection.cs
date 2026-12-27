@@ -46,7 +46,7 @@ namespace BlinkView {
             return e is IOException||e is InvalidDataException||e is NotSupportedException||
                 e is ArgumentException||e is FormatException||e is OverflowException||CoreError(e);
         }
-        static List<KeyValuePair<string,string>> VolumeOrder(Dictionary<string,IArchiveEntry> entries,IArchiveEntry manifest) {
+        static List<KeyValuePair<string,string>> VolumeOrder(Dictionary<string,IArchiveEntry> entries,IArchiveEntry manifest,Collection index) {
             var order=new List<KeyValuePair<string,string>>();
             if(manifest==null) {
                 foreach(string key in entries.Keys.OrderBy(x=>x,Comparer<string>.Create(PhotoCatalog.Natural)))
@@ -71,9 +71,11 @@ namespace BlinkView {
                 string line;
                 while((line=lines.ReadLine())!=null) {
                     ArchiveScope.Token.ThrowIfCancellationRequested();
+                    if(String.IsNullOrWhiteSpace(line))continue;
                     int colon=line.IndexOf(':');
                     string name=SafeName((colon<0?line:line.Substring(0,colon)).Trim());
-                    if(name==null||!entries.ContainsKey(name)||!seen.Add(name))continue;
+                    if(name==null||!entries.ContainsKey(name)){index.Partial=true;continue;}
+                    if(!seen.Add(name))continue;
                     string title=colon<0?null:line.Substring(colon+1).Trim();
                     order.Add(new KeyValuePair<string,string>(name,title));
                 }
@@ -104,7 +106,7 @@ namespace BlinkView {
                     }
                     var folders=new HashSet<string>(c.Items.Concat(c.Others).Select(m=>m.Name.Split('/')[0]),StringComparer.Ordinal);
                     bool cbc=Path.GetExtension(path).Equals(".cbc",StringComparison.OrdinalIgnoreCase);
-                    foreach(var pair in VolumeOrder(volumes,cbc?manifest:null)) {
+                    foreach(var pair in VolumeOrder(volumes,cbc?manifest:null,index)) {
                         ArchiveScope.Token.ThrowIfCancellationRequested();
                         var entry=volumes[pair.Key];
                         if(entry.IsEncrypted||entry.Size<=0||entry.Size>MaxTemporaryBytes){index.Partial=true;continue;}

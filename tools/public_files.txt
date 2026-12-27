@@ -21,6 +21,7 @@ BlinkView/BlinkView.exe.config
 BlinkView/BmpDirectionWriter.cs
 BlinkView/BookRangeStream.cs
 BlinkView/Build.cmd
+BlinkView/Build-Pmv2.ps1
 BlinkView/BuildPlugins.cmd
 BlinkView/CaptureSet.cs
 BlinkView/CatalogChecks.cs
@@ -52,6 +53,7 @@ BlinkView/ExternalProgram.cs
 BlinkView/FastImageDecoder.cs
 BlinkView/FileFilter.cs
 BlinkView/FileJournal.cs
+BlinkView/VerifiedFile.cs
 BlinkView/FileJournalChecks.cs
 BlinkView/FileNameSearch.cs
 BlinkView/FileStamp.cs
@@ -421,6 +423,8 @@ docs/RELEASE-NOTES-1464.md
 docs/RELEASE-NOTES-1465.md
 docs/RELEASE-NOTES-1466.md
 docs/RELEASE-NOTES-1468.md
+docs/RELEASE-NOTES-1469.md
+docs/RELEASE-NOTES-1472.md
 docs/SHORTCUTS.md
 docs/STORY.md
 docs/STORY.zh-TW.md
@@ -465,6 +469,11 @@ tools/audit_release.py
 tools/Culling1447/Sensor.cpp
 tools/Culling1447/SensorBuild.ps1
 tools/DesktopReleaseProbe.cs
+tools/Display/Check-Pmv2.ps1
+tools/Display/Check-Toolbar.ps1
+tools/Display/DisplayProbe.cs
+tools/Display/ToolbarProbe.cs
+tools/test_trust_matrix.ps1
 tools/export_source.py
 tools/ImageBooks/CompileClarity.ps1
 tools/LanguageLayoutProbe.cs
@@ -503,6 +512,8 @@ tools/Raw/XtransGpu1443/Xtrans.cu
 tools/Raw/XtransNative1443/Build.ps1
 tools/Raw/XtransNative1443/Driver.cpp
 tools/ReaderDesktop.cs
+tools/Review1470/Smoke.cs
+tools/test_smoke.ps1
 tools/ReleaseTestFiles.ps1
 tools/ReleaseTestRun.ps1
 tools/release_files.txt

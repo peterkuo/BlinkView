@@ -12,6 +12,7 @@ namespace BlinkView {
         CancellationTokenSource folderSyncCancel;
         long folderNextCheck;
         int folderRetrySeconds;
+        bool manualFolderRefresh;
         readonly DispatcherTimer folderSyncTimer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(500) };
         void InitializeFolderSync() { folderSyncTimer.Tick+=delegate { SyncFolder(); };folderSyncTimer.Start(); }
         void StopFolderSync() {
@@ -20,6 +21,7 @@ namespace BlinkView {
             if(folderSyncCancel!=null) folderSyncCancel.Cancel();
             folderSyncCancel=null;
             folderNextCheck=0;
+            manualFolderRefresh=false;
             folderRetrySeconds=0;
             rotationWrites.Clear();
         }
@@ -77,15 +79,27 @@ namespace BlinkView {
             }
             return true;
         }
+        void RequestFolderRefresh() {
+            // F5 needs directory enumeration, not a working change notification handle.
+            manualFolderRefresh=true;
+            folderMonitor.RefreshAll();
+            SyncFolder();
+        }
         async void SyncFolder() {
             if(!CanSyncFolder()) return;
             var monitor=folderMonitor;
             long now=Stopwatch.GetTimestamp();
-            if(monitor.NeedsWatcher&&folderRetrySeconds>0&&now<folderNextCheck) return;
-            if(monitor.NeedsWatcher||now>=folderNextCheck) {
-                if(!await CheckFolderWatch(monitor)||monitor!=folderMonitor||!CanSyncFolder()) return;
+            if(!manualFolderRefresh) {
+                if(monitor.NeedsWatcher&&folderRetrySeconds>0&&now<folderNextCheck) return;
+                if(monitor.NeedsWatcher||now>=folderNextCheck) {
+                    if(!await CheckFolderWatch(monitor)||monitor!=folderMonitor||!CanSyncFolder()) return;
+                }
             }
-            var batch=monitor.Take();if(batch==null) return;
+            bool manual=manualFolderRefresh;
+            var batch=monitor.Take(manual);if(batch==null) return;
+            manualFolderRefresh=false;
+            // Cover changes between this scan and a later successful watcher attachment.
+            if(manual&&monitor.NeedsWatcher)monitor.RefreshAll();
             if(!batch.Overflow && !String.IsNullOrEmpty(settings.MarkListPath) && batch.Paths.All(p=>PicturePath.Comparer.Equals(p,settings.MarkListPath)||(p.StartsWith(settings.MarkListPath+".",StringComparison.OrdinalIgnoreCase)&&p.EndsWith(".tmp",StringComparison.OrdinalIgnoreCase)))) return;
             string root=openedFolder;bool recursive=recursiveRoot!=null;int ticket=openVersion;
             var pendingBatch=batch;
@@ -121,6 +135,7 @@ namespace BlinkView {
                 },cancel.Token);
                 if(cancel.IsCancellationRequested || ticket!=openVersion || folderMonitor!=monitor) return;
                 if(fileBusy || scanning || arranging || catalogFiles!=snapshot) {
+                    manualFolderRefresh|=manual;
                     monitor.Requeue(pendingBatch);
                     monitor.RefreshAll();
                     return;
@@ -151,7 +166,7 @@ namespace BlinkView {
                 if(hadView && current==batch.Renamed(savedView.Path)) {
                     savedView.Path=current;pendingView=savedView;if(!awaitingPicture) RestorePendingView();
                 }
-                if(folderRetrySeconds>0) {
+                if(folderRetrySeconds>0&&!monitor.NeedsWatcher) {
                     folderRetrySeconds=0;
                     Notice(I18n.T("資料夾同步已恢復。"));
                 }
@@ -163,15 +178,17 @@ namespace BlinkView {
                 }
             }
             finally {
-                if(cancel.IsCancellationRequested&&folderMonitor==monitor&&ticket==openVersion)
+                if(cancel.IsCancellationRequested&&folderMonitor==monitor&&ticket==openVersion) {
+                    manualFolderRefresh|=manual;
                     monitor.Requeue(pendingBatch);
+                }
                 if(Object.ReferenceEquals(folderSyncCancel,cancel)) folderSyncCancel=null;
                 cancel.Dispose();
             }
         }
         bool CanSyncFolder() {
             return IsActive&&WindowState!=System.Windows.WindowState.Minimized&&!renameDialogOpen&&
-                folderMonitor!=null&&folderWatchCheck!=folderMonitor&&folderSyncCancel==null&&
+                folderMonitor!=null&&(manualFolderRefresh||folderWatchCheck!=folderMonitor)&&folderSyncCancel==null&&
                 !scanning&&!arranging&&!incomingBusy&&!fileBusy&&!benchmarking&&!restoringWork;
         }
     }

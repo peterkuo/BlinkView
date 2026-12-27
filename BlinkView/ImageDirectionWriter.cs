@@ -38,27 +38,36 @@ namespace BlinkView {
             return SaveChecked(path,quarterTurns,null);
         }
         internal static long SaveChecked(string path,int quarterTurns,FileStamp expected) {
+            return SaveRotationChecked(path,quarterTurns,expected).Length;
+        }
+        internal static FileStamp SaveRotationChecked(string path,int quarterTurns,FileStamp expected) {
             int turns=((quarterTurns%4)+4)%4;
-            if(turns==0)return new FileInfo(path).Length;
+            if(turns==0) {
+                var current=FileStamp.ReadPhysical(path);
+                if(current==null||expected!=null&&!FileStamp.Same(expected,current))throw new FileChangedException(path);
+                return current;
+            }
             string ext=Path.GetExtension(path)??"";
             if(ext.Equals(".jpg",StringComparison.OrdinalIgnoreCase)||ext.Equals(".jpeg",StringComparison.OrdinalIgnoreCase)||ext.Equals(".jfif",StringComparison.OrdinalIgnoreCase)||ext.Equals(".jpe",StringComparison.OrdinalIgnoreCase))
-                return SaveAtomic(path,expected,(source,output)=>JpegDirectionWriter.Rewrite(source,output,turns));
+                return SaveAtomicVerified(path,expected,(source,output)=>JpegDirectionWriter.Rewrite(source,output,turns));
             if(ext.Equals(".heic",StringComparison.OrdinalIgnoreCase)||ext.Equals(".heif",StringComparison.OrdinalIgnoreCase)||ext.Equals(".hif",StringComparison.OrdinalIgnoreCase))
-                return SaveAtomic(path,expected,delegate(Stream source,Stream output) { HeicDirectionWriter.Rewrite(source,output,turns); });
+                return SaveAtomicVerified(path,expected,delegate(Stream source,Stream output) { HeicDirectionWriter.Rewrite(source,output,turns); });
             if(ext.Equals(".png",StringComparison.OrdinalIgnoreCase))
-                return SaveAtomic(path,expected,delegate(Stream source,Stream output) { PngDirectionWriter.Rewrite(source,output,turns); });
+                return SaveAtomicVerified(path,expected,delegate(Stream source,Stream output) { PngDirectionWriter.Rewrite(source,output,turns); });
             if(ext.Equals(".webp",StringComparison.OrdinalIgnoreCase))
-                return SaveAtomic(path,expected,delegate(Stream source,Stream output) { WebpDirectionWriter.Rewrite(source,output,turns); });
+                return SaveAtomicVerified(path,expected,delegate(Stream source,Stream output) { WebpDirectionWriter.Rewrite(source,output,turns); });
             if(ext.Equals(".bmp",StringComparison.OrdinalIgnoreCase))
-                return SaveAtomic(path,expected,delegate(Stream source,Stream output) { BmpDirectionWriter.Rewrite(source,output,turns); });
+                return SaveAtomicVerified(path,expected,delegate(Stream source,Stream output) { BmpDirectionWriter.Rewrite(source,output,turns); });
             throw new NotSupportedException("此圖片格式不支援無損方向寫回："+ext);
         }
 
         internal static long SaveAtomic(string path,FileStamp expected,Action<Stream,Stream> rewrite) {
+            return SaveAtomicVerified(path,expected,rewrite).Length;
+        }
+        static FileStamp SaveAtomicVerified(string path,FileStamp expected,Action<Stream,Stream> rewrite) {
             string full=Path.GetFullPath(path);
             string temporary=Path.Combine(Path.GetDirectoryName(full),TemporaryPrefix+Guid.NewGuid().ToString("N")+".tmp");
             bool created=false;
-            long writtenBytes;
             try {
                 if((File.GetAttributes(full)&FileAttributes.ReadOnly)!=0)throw new IOException("原檔為唯讀。");
                 using(var source=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,65536)) {
@@ -68,27 +77,26 @@ namespace BlinkView {
                         created=true;
                         rewrite(source,output);
                         output.Flush(true);
-                        writtenBytes=output.Length;
                     }
-                    ReplaceWithRetry(temporary,full,original);
+                    return ReplaceWithRetry(temporary,full,original);
                 }
             } finally {
                 if(created)try {File.Delete(temporary);}catch(IOException){}catch(UnauthorizedAccessException){}
             }
-            return writtenBytes;
         }
 
-        internal static void ReplaceWithRetry(string sourceTemp,string destination,FileStamp original) {
-            for(int attempt=0;attempt<3;attempt++) {
+        internal static FileStamp ReplaceWithRetry(string sourceTemp,string destination,FileStamp original) {
+            var draft=FileStamp.ReadPhysical(sourceTemp);
+            if(draft==null)throw new FileChangedException(destination);
+            for(int attempt=0;;attempt++) {
                 if(!FileStamp.Same(original,FileStamp.ReadPhysical(destination)))throw new FileChangedException(destination);
                 try {
-                    File.Replace(sourceTemp,destination,null);
-                    return;
+                    return FileStamp.ReplaceVerified(sourceTemp,destination,original,draft);
                 } catch(IOException) {
-                    if(attempt>=2) throw;
+                    if(attempt>=2||!FileStamp.Same(draft,FileStamp.ReadPhysical(sourceTemp)))throw;
                     System.Threading.Thread.Sleep(80*(attempt+1));
                 } catch(UnauthorizedAccessException) {
-                    if(attempt>=2) throw;
+                    if(attempt>=2||!FileStamp.Same(draft,FileStamp.ReadPhysical(sourceTemp)))throw;
                     System.Threading.Thread.Sleep(80*(attempt+1));
                 }
             }

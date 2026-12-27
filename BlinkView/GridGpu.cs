@@ -54,6 +54,25 @@ namespace BlinkView {
             }
             Frame current;
             Worker worker;
+            // Keep the rejected request's byte requirements, never its pixels.
+            // The same worker can sample DXGI without recreating its devices.
+            internal sealed class UploadBudget {
+                readonly long texture,required;
+                bool probing;
+                internal UploadBudget(long bytes,long scratch) {texture=bytes;required=bytes+scratch;}
+                internal bool TryProbe(long room) {
+                    if(probing||room<required)return false;
+                    probing=true;
+                    return true;
+                }
+                internal bool FinishProbe(long room,long videoFree) {
+                    if(!probing)return false;
+                    probing=false;
+                    return room>=required&&videoFree>=texture;
+                }
+            }
+            UploadBudget waiting;
+            int waitingPage,waitingEdge;
             IntPtr monitor;
             bool scheduled,closed,failed,building,suspended;
             volatile int epoch;
@@ -97,10 +116,11 @@ namespace BlinkView {
                 if(demand.Remove(owner)&&!closed)Queue();
             }
             [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd,uint flags);
-            bool Active {
+            bool Eligible {
                 get {return Enabled&&(mode==1||motionPage>=0)&&!closed&&!failed&&!suspended&&host.gridSide!=1&&!host.stripMode&&host.WindowState!=WindowState.Minimized
                     &&(RenderCapability.Tier>>16)>=2&&System.Windows.Media.RenderOptions.ProcessRenderMode!=RenderMode.SoftwareOnly;}
             }
+            bool Active {get {return waiting==null&&Eligible;}}
             public bool Draw(ImageSurface owner,DrawingContext dc,GridRaster r) {
                 if(!Active||!owner.IsVisible||!r.Pixels.IsFrozen)return false;
                 Tile entry;
@@ -155,10 +175,25 @@ namespace BlinkView {
             void Complete(Worker gpu,int ticket,Tile[] tiles,Frame frame,Exception error) {
                 scheduled=false;
                 try {
-                    building=false;
                     if(worker!=gpu||ticket!=epoch){Discarded++;if(Active&&demand.Count>0)Queue();return;}
                     if(error!=null)throw error;
-                    if(frame==null||!Active||host.loader.MemoryPressure){suspended=true;Reset();return;}
+                    if(!Active||host.loader.MemoryPressure){suspended=true;Reset();return;}
+                    if(frame==null) {
+                        DropFrame();
+                        foreach(var owner in demand.Keys)owner.InvalidateVisual();
+                        if(gpu.Rejected==null) {
+                            // This layout exceeds the texture limit. Wait for a
+                            // different demand instead of retrying the same size.
+                            worker=null;
+                        } else {
+                            waiting=gpu.Rejected;
+                            waitingPage=host.PageStart;
+                            waitingEdge=host.GridEdge;
+                            gpu.Post(gpu.ClearHistory);
+                            demand.Clear();
+                        }
+                        return;
+                    }
                     var image=new D3DImage();
                     if(!image.IsFrontBufferAvailable)throw new InvalidOperationException("No front buffer");
                     image.Lock();
@@ -180,7 +215,9 @@ namespace BlinkView {
                     Reused+=current.Reused;
                     foreach(var s in demand.Keys)s.InvalidateVisual();
                 }catch(Exception ex){Unavailable(ex.GetType().Name);}
-                finally {if(frame!=null)gpu.Post(frame.Dispose);if(gpu!=worker)gpu.Finish();}
+                // Reset during completion must not close the queue before
+                // returning an unattached frame and its charge to this worker.
+                finally {building=false;if(frame!=null)gpu.Post(frame.Dispose);if(gpu!=worker)gpu.Finish();}
             }
             void FrontChanged(object sender,DependencyPropertyChangedEventArgs args) {
                 if(!(bool)args.NewValue)Unavailable("FrontBuffer");
@@ -221,13 +258,34 @@ namespace BlinkView {
                 }
                 if(worker==null)return;
                 suspended=host.loader.MemoryPressure;
-                if(!Active||MonitorFromWindow(new WindowInteropHelper(host).Handle,2)!=monitor){Reset();return;}
+                if(!Eligible||MonitorFromWindow(new WindowInteropHelper(host).Handle,2)!=monitor){Reset();return;}
                 var gpu=worker;
                 long room=Available();
+                if(waiting!=null) {
+                    var need=waiting;
+                    if(waitingPage!=host.PageStart||waitingEdge!=host.GridEdge) {
+                        // A smaller page can fit before the rejected one would.
+                        waiting=null;
+                        Refresh();
+                        return;
+                    }
+                    if(!need.TryProbe(room))return;
+                    gpu.Post(delegate {
+                        long free=gpu.VideoRoom();
+                        host.Dispatcher.BeginInvoke(new Action(delegate {
+                            if(waiting!=need||worker!=gpu)return;
+                            if(!need.FinishProbe(Available(),free)||!Eligible||host.loader.MemoryPressure)return;
+                            waiting=null;
+                            Refresh();
+                        }));
+                    });
+                    return;
+                }
                 gpu.Post(delegate {gpu.Trim(room,0);});
             }
             internal void Reset() {
                 epoch++;
+                waiting=null;
                 DropFrame();
                 foreach(var s in demand.Keys)s.InvalidateVisual();
                 demand.Clear();
@@ -254,16 +312,23 @@ namespace BlinkView {
                     old.Dispose();
                     Trim(room,0);
                 }
-                internal bool Trim(long room,long needed) {
-                    long free=0;
-                    bool known=false;
+                internal long VideoRoom() {
                     try {
                         if(adapter!=null){
                             var usage=adapter.QueryVideoMemoryInfo(0,X.MemorySegmentGroup.Local);
-                            free=usage.Budget-usage.CurrentUsage;
-                            known=usage.Budget>0;
+                            if(usage.Budget>0)return usage.Budget-usage.CurrentUsage;
                         }
-                    }catch(SharpDX.SharpDXException){known=false;}
+                    }catch(SharpDX.SharpDXException){}
+                    return long.MinValue;
+                }
+                internal void ClearHistory() {
+                    foreach(var frame in history)frame.Dispose();
+                    history.Clear();
+                    retained=0;
+                }
+                internal bool Trim(long room,long needed) {
+                    long free=VideoRoom();
+                    bool known=free!=long.MinValue;
                     // Keep room for another frame of the observed size when idle.
                     // Unknown DXGI budgets cannot justify keeping old textures.
                     long reserve=needed>0||history.Count==0?needed:history.First.Value.Bytes;
@@ -306,11 +371,11 @@ namespace BlinkView {
                 void Run() {
                     try {foreach(var job in jobs.GetConsumingEnumerable())job();}
                     finally {
-                        foreach(var frame in history)frame.Dispose();
+                        ClearHistory();
                         foreach(var item in new IDisposable[]{bridge,api,context,device,adapter,jobs})if(item!=null)item.Dispose();
                     }
                 }
-                void Init() {
+                void SelectAdapter() {
                     using(var factory=new X.Factory1()) {
                         var adapters=factory.Adapters1;
                         try {
@@ -323,6 +388,8 @@ namespace BlinkView {
                     }
                     if(adapter==null)throw new NotSupportedException("No hardware output");
                     if(!prefer&&(long)adapter.Description1.DedicatedVideoMemory==0)throw new NotSupportedException("Shared memory");
+                }
+                void Init() {
                     device=new D.Device(adapter,D.DeviceCreationFlags.BgraSupport,SharpDX.Direct3D.FeatureLevel.Level_11_0);
                     context=device.ImmediateContext;
                     api=new N.Direct3DEx();
@@ -334,8 +401,10 @@ namespace BlinkView {
                     bridge=new N.DeviceEx(api,index,N.DeviceType.Hardware,window,N.CreateFlags.HardwareVertexProcessing|N.CreateFlags.Multithreaded|N.CreateFlags.FpuPreserve,pp);
                 }
                 internal string Detail;
+                internal UploadBudget Rejected;
                 internal unsafe Frame Build(Tile[] tiles,Frame previous,long available,Func<bool> stale) {
                     var clock=Stopwatch.StartNew();
+                    Rejected=null;
                     long upload=0,copy=0;
                     Detail="trim";
                     if(stale())return null;
@@ -349,9 +418,13 @@ namespace BlinkView {
                     long bytes=4L*width*height;
                     // FL 11 texture limit. Account for the new surface while the old one is on screen.
                     if(width>16384||height>16384)return null;
-                    if(device==null)Init();
+                    if(adapter==null)SelectAdapter();
                     int scratch=(tiles.Max(t=>t.W)+2)*(tiles.Max(t=>t.H)+2)*4;
-                    if(!Trim(available-scratch,bytes)||!account.ChargeAuxiliaryPixels(bytes+scratch))return null;
+                    if(device==null&&Trim(available-scratch,bytes))Init();
+                    if(device==null||!Trim(available-scratch,bytes)||!account.ChargeAuxiliaryPixels(bytes+scratch)) {
+                        Rejected=new UploadBudget(bytes,scratch);
+                        return null;
+                    }
                     var frame=new Frame{Width=width,Height=height,Account=account};
                     try {
                         var desc=new D.Texture2DDescription {Width=width,Height=height,ArraySize=1,MipLevels=1,Format=X.Format.B8G8R8A8_UNorm,

@@ -127,6 +127,7 @@ namespace BlinkView {
                 using(var query=new D11.Query(device,new D11.QueryDescription { Type=D11.QueryType.Event })) {
                     context.End(query); context.Flush(); var wait=Stopwatch.StartNew(); int completed;
                     while(!context.GetData(query,D11.AsynchronousFlags.DoNotFlush,out completed) || completed==0) {
+                        if(stale()) { frame.Dispose();frame=null;return null; }
                         if(wait.ElapsedMilliseconds>5000) throw new TimeoutException("GPU 逾時，已切回普通顯示。");
                         Thread.Sleep(1);
                     }

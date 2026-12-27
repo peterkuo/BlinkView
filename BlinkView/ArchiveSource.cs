@@ -25,9 +25,10 @@ namespace BlinkView {
     token.ThrowIfCancellationRequested();
     if(replace==null)File.Move(stage,destination);
     else using(var prior=new FileStream(destination,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,1)) {
-     if(!FileStamp.Same(replace,FileStamp.FromHandle(prior.SafeFileHandle)))throw new FileChangedException(destination);
+     var draft=FileStamp.ReadPhysical(stage);
+     if(draft==null||!FileStamp.Same(replace,FileStamp.FromHandle(prior.SafeFileHandle)))throw new FileChangedException(destination);
      token.ThrowIfCancellationRequested();
-     File.Replace(stage,destination,null);
+     FileStamp.ReplaceVerified(stage,destination,replace,draft);
     }
     created=false;
    } finally {
@@ -331,18 +332,29 @@ namespace BlinkView {
    return new VolumeSet {Primary=full,Files=new[]{full},ConcatSplit=false};
   }
 
+  internal static string[] PictureVolumes(string path) {
+   string physical=Container(path);
+   if(physical==path)return null;
+   string ext=Path.GetExtension(physical);
+   if(!ext.Equals(".zip",StringComparison.OrdinalIgnoreCase)&&!ext.Equals(".rar",StringComparison.OrdinalIgnoreCase)&&ext!=".001")return null;
+   var files=ResolveVolumes(physical).Files;
+   return files.Length==1?null:files;
+  }
   static string VolumeIdentity(VolumeSet vols) {
    if(TiffBook.IsTiff(vols.Primary)||BookFormats.IsMobi(vols.Primary)) {
     var stamp=FileStamp.ReadPhysical(vols.Primary);
     if(stamp==null)throw new IOException(BookFormats.IsMobi(vols.Primary)?"MOBI":"TIFF");
     return stamp.SessionIdentity();
    }
-   if(vols.Files.Length<=1)return ArchivePasswords.Identity(vols.Primary);
-   long sum=0;long maxTicks=0;
-   foreach(string f in vols.Files) {
-    try { var fi=new FileInfo(f); sum+=fi.Length; if(fi.LastWriteTimeUtc.Ticks>maxTicks)maxTicks=fi.LastWriteTimeUtc.Ticks; } catch {}
+   // This key is process-local. The password store keeps its separate, stable key.
+   // Same-length replacements can preserve LastWriteTime but change the file ID.
+   var key=new System.Text.StringBuilder();
+   foreach(string file in vols.Files) {
+    var stamp=PathAvailability.Placeholder(file)?null:FileStamp.ReadPhysical(file);
+    if(stamp==null)return Guid.NewGuid().ToString("N"); // never reuse unverified pixels
+    key.Append(stamp.SessionIdentity()).Append('/');
    }
-   return ArchivePasswords.Identity(vols.Primary)+"#v"+vols.Files.Length+"#"+sum+"#"+maxTicks;
+   return key.ToString();
   }
 
   public static bool Split(string path,out string archive,out string entry) {archive=entry=null;if(path==null)return false;for(int i=0;i<path.Length;i++)if(path[i]=='\\'||path[i]=='/'){string candidate=path.Substring(0,i);if((Supports(candidate)||(TiffBook.IsTiff(candidate)&&IsFrameName(path,i+1)))&&!Directory.Exists(candidate)){archive=candidate;entry=path.Substring(i+1).Replace('\\','/');return true;}}return false;}
@@ -547,7 +559,9 @@ namespace BlinkView {
       CheckType(session.Archive,c);
       if(epub)c.EpubPages=ReadEpubOrder(documents,c);
       else if(session.Archive.Type==ArchiveType.Zip&&CollectionContainer(vols.Primary))
-       c.HasVolumes=c.Others.Any(i=>IsVolume(i.Name));
+       c.HasVolumes=c.Others.Any(i=>IsVolume(i.Name))||
+        (vols.Primary.EndsWith(".cbc",StringComparison.OrdinalIgnoreCase)&&
+         c.Others.Any(i=>String.Equals(i.Name,"comics.txt",StringComparison.OrdinalIgnoreCase)));
      }
     }
    }catch(Exception ex){if(PasswordError(ex)||(password!=null&&CoreError(ex)))throw new ArchivePasswordException();if(ex is OperationCanceledException||ex is IOException)throw;AppLog.Write("Archive","Failed to load archive "+AppLog.SafeName(path),ex);throw new IOException("無法讀取封存檔：格式不支援、缺少分卷或檔案損壞。");}
@@ -590,9 +604,31 @@ namespace BlinkView {
    }
    return value;
   }
+  // A cached catalog does not guarantee that all its volumes are still
+  // resident. Recheck the physical set on each speculative entry read.
+  internal static PreloadDecision CheckPreload(string path,CancellationToken token,Func<string,AvailabilityKind> inspect=null) {
+   token.ThrowIfCancellationRequested();
+   string physical=Container(path);
+   string ignored;
+   if(!Supports(physical)||PdfSource.Supports(physical))
+    return CloudPreloadPolicy.Evaluate(inspect==null?PathAvailability.Inspect(physical,out ignored):inspect(physical));
+   foreach(string volume in ResolveVolumes(physical).Files) {
+    token.ThrowIfCancellationRequested();
+    var decision=CloudPreloadPolicy.Evaluate(inspect==null?PathAvailability.Inspect(volume,out ignored):inspect(volume));
+    if(decision!=PreloadDecision.AllowLocal)return decision;
+   }
+   return PreloadDecision.AllowLocal;
+  }
   public static string[] ReadFolderZip(string path,bool recursive,ISet<string> extensions,CancellationToken token,bool interactive,Action<string> skipped) {
    if(!SupportsFolderExpand(path)) return new string[0];
    try {
+    // Automatic indexing must not fetch a neighboring archive or any split
+    // volume. Opening a book explicitly still goes directly to Read.
+    var decision=CheckPreload(path,token);
+    if(decision!=PreloadDecision.AllowLocal) {
+     skipped(I18n.T(CloudPreloadPolicy.ReasonLabel(decision)));
+     return new string[0];
+    }
     using(var scope=new ArchiveScope(interactive,token)) return Read(path,recursive,extensions,token,interactive);
    }
    catch(Exception ex) {
@@ -966,6 +1002,6 @@ namespace BlinkView {
     return true;
    });
   }
-  public static void Cleanup() {PdfSource.Cleanup();lock(gate){closed=true;foreach(var c in cache.Values)try{File.Delete(c.File);}catch{}cache.Clear();catalogs.Clear();if(rootLock!=null){rootLock.Dispose();rootLock=null;}if(root!=null)try{Directory.Delete(root,true);}catch{}root=null;}}
+  public static void Cleanup(bool shutdown=false) {PdfSource.Cleanup(shutdown);lock(gate){closed=true;foreach(var c in cache.Values)try{File.Delete(c.File);}catch{}cache.Clear();catalogs.Clear();if(rootLock!=null){rootLock.Dispose();rootLock=null;}if(root!=null)try{Directory.Delete(root,true);}catch{}root=null;}}
  }
 }

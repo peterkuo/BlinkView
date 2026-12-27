@@ -37,11 +37,20 @@ namespace BlinkView {
         }
 
         // 1. HKCU Context Menu (Files & Folders)
+        const string Classes=@"Software\Classes\";
+        const string MenuVerb=Classes+@"Directory\shell\BlinkView";
+        const string BackgroundVerb=Classes+@"Directory\Background\shell\BlinkView";
+        const string SharedCommand=Classes+@"Applications\BlinkView.exe\shell\open\command";
+        const string RegisteredApps=@"Software\RegisteredApplications";
+        const string Capabilities=@"Software\BlinkView\Capabilities";
+        const string OpenArg="\"%1\"",BackgroundArg="\"%V\\.\"";
+        static readonly string[] MenuVerbs=new[]{MenuVerb,BackgroundVerb,Classes+@"SystemFileAssociations\image\shell\BlinkView"}
+            .Concat(ComicArchiveExtensions.Select(ext=>Classes+@"SystemFileAssociations\"+ext+@"\shell\BlinkView")).ToArray();
         static string MenuFlag { get { return Path.Combine(PackagePaths.DataRoot,"ExplorerMenu.enabled"); } }
         public static bool IsContextMenuInstalled() {
             if (PackagePaths.IsPackaged) return File.Exists(MenuFlag);
             try {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Directory\shell\BlinkView\command"))
+                using (var k = Registry.CurrentUser.OpenSubKey(MenuVerb+@"\command"))
                     return k != null && k.GetValue("") != null;
             } catch { return false; }
         }
@@ -58,21 +67,11 @@ namespace BlinkView {
             }
             string exe = ExePath;
             if (install) {
-                WriteShellVerb(@"Software\Classes\Directory\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟"), exe, "\"%1\"");
-                WriteShellVerb(@"Software\Classes\Directory\Background\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟此資料夾"), exe, "\"%V\\.\"");
-                WriteShellVerb(@"Software\Classes\SystemFileAssociations\image\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟"), exe, "\"%1\"");
-                foreach (string ext in ComicArchiveExtensions)
-                    WriteShellVerb(@"Software\Classes\SystemFileAssociations\" + ext + @"\shell\BlinkView", I18n.T("以 閃視 BlinkView 開啟"), exe, "\"%1\"");
-                using (var app = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\BlinkView.exe\shell\open\command"))
-                    if (app != null) app.SetValue("", BuildShellOpenCommand(exe, "\"%1\""));
-            } else {
-                DeleteTree(@"Software\Classes\Directory\shell\BlinkView");
-                DeleteTree(@"Software\Classes\Directory\Background\shell\BlinkView");
-                DeleteTree(@"Software\Classes\SystemFileAssociations\image\shell\BlinkView");
-                foreach (string ext in ComicArchiveExtensions)
-                    DeleteTree(@"Software\Classes\SystemFileAssociations\" + ext + @"\shell\BlinkView");
-                DeleteTree(@"Software\Classes\Applications\BlinkView.exe");
-            }
+                foreach(string verb in MenuVerbs)
+                    WriteShellVerb(verb,verb==BackgroundVerb?I18n.T("以 閃視 BlinkView 開啟此資料夾"):I18n.T("以 閃視 BlinkView 開啟"),
+                        exe,verb==BackgroundVerb?BackgroundArg:OpenArg);
+                WriteSharedCommand(exe);
+            } else RemoveRegistration(true,exe,ReadValue,RemoveValue,RemoveBranch);
             NotifyShell();
         }
 
@@ -86,8 +85,54 @@ namespace BlinkView {
             }
         }
 
-        static void DeleteTree(string subKey) {
-            try { Registry.CurrentUser.DeleteSubKeyTree(subKey, false); } catch { }
+        static void WriteSharedCommand(string exe,bool refresh=false) {
+            // A path migration is an explicit user action. Enabling a second
+            // integration alone must not redirect an existing Open With entry.
+            using(var app=Registry.CurrentUser.CreateSubKey(SharedCommand))
+                if(app!=null&&(refresh||app.GetValue("")==null))app.SetValue("",BuildShellOpenCommand(exe,OpenArg));
+        }
+        static string ReadValue(string path,string name) {
+            using(var key=Registry.CurrentUser.OpenSubKey(path))
+                return key==null?null:key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+        }
+        static void RemoveValue(string path,string name) {
+            using(var key=Registry.CurrentUser.OpenSubKey(path,true))
+                if(key!=null)key.DeleteValue(name,false);
+        }
+        static void RemoveBranch(string path) {
+            Registry.CurrentUser.DeleteSubKeyTree(path,false);
+        }
+        // The menu and the Default Apps registration both publish the same
+        // Open With command. Remove only our own values, never Applications'
+        // other verbs or a command redirected to a different portable copy.
+        internal static void RemoveRegistration(bool menu,string exe,Func<string,string,string> read,
+            Action<string,string> removeValue,Action<string> removeBranch) {
+            var same=StringComparer.OrdinalIgnoreCase;
+            string command=BuildShellOpenCommand(exe,OpenArg);
+            if(menu) {
+                string main=read(MenuVerb+@"\command","");
+                if(main!=null&&!same.Equals(main,command))
+                    throw new IOException(I18n.T("⚠ 偵測到程式位置已搬移，原本註冊的路徑已過期。"));
+                foreach(string verb in MenuVerbs) {
+                    string expected=verb==BackgroundVerb?BuildShellOpenCommand(exe,BackgroundArg):command;
+                    if(same.Equals(read(verb+@"\command",""),expected))removeBranch(verb);
+                }
+            } else {
+                string registration=read(RegisteredApps,RegisteredName);
+                if(registration!=null) {
+                    if(!same.Equals(registration,Capabilities)||
+                       !same.Equals(read(Classes+@"BlinkView.Image\shell\open\command",""),command))
+                        throw new IOException(I18n.T("⚠ 偵測到程式位置已搬移，原本註冊的路徑已過期。"));
+                    removeValue(RegisteredApps,RegisteredName);
+                    removeBranch(Capabilities);
+                }
+                foreach(string id in DefaultFormats.Select(AssociationId).Distinct()) {
+                    string key=Classes+id;
+                    if(same.Equals(read(key+@"\shell\open\command",""),command))removeBranch(key);
+                }
+            }
+            if(read(RegisteredApps,RegisteredName)==null&&read(MenuVerb+@"\command","")==null&&
+               same.Equals(read(SharedCommand,""),command))removeValue(SharedCommand,"");
         }
 
         // 2. HKCU Default Photo Viewer Registration (Zero Admin)
@@ -155,7 +200,7 @@ namespace BlinkView {
         public static bool IsDefaultAppRegistered() {
             if (PackagePaths.IsPackaged) return true; // Installed and removed with the package.
             try {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications"))
+                using (var k = Registry.CurrentUser.OpenSubKey(RegisteredApps))
                     return k != null && k.GetValue(RegisteredName) != null;
             } catch { return false; }
         }
@@ -180,7 +225,7 @@ namespace BlinkView {
             RegisterProgId("BlinkView.EPUB", "EPUB", exe);
             RegisterProgId("BlinkView.MOBI", "MOBI", exe);
             RegisterProgId("BlinkView.AZW3", "AZW3", exe);
-            using (var cap = Registry.CurrentUser.CreateSubKey(@"Software\BlinkView\Capabilities")) {
+            using (var cap = Registry.CurrentUser.CreateSubKey(Capabilities)) {
                 if (cap != null) {
                     cap.SetValue("ApplicationName", I18n.AppName);
                     cap.SetValue("ApplicationDescription", "BlinkView GPU-Accelerated Image Viewer");
@@ -192,10 +237,9 @@ namespace BlinkView {
                     }
                 }
             }
-            using (var reg = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
-                if (reg != null) reg.SetValue(RegisteredName, @"Software\BlinkView\Capabilities");
-            using (var app = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\BlinkView.exe\shell\open\command"))
-                if (app != null) app.SetValue("", BuildShellOpenCommand(exe, "\"%1\""));
+            using (var reg = Registry.CurrentUser.CreateSubKey(RegisteredApps))
+                if (reg != null) reg.SetValue(RegisteredName,Capabilities);
+            WriteSharedCommand(exe);
             NotifyShell();
         }
 
@@ -218,6 +262,11 @@ namespace BlinkView {
 
         public static bool IsAnyPathStale() {
             if (PackagePaths.IsPackaged) return false;
+            if(IsContextMenuInstalled()||IsDefaultAppRegistered()) {
+                try {
+                    if(!String.Equals(ReadValue(SharedCommand,""),BuildShellOpenCommand(ExePath,OpenArg),StringComparison.OrdinalIgnoreCase))return true;
+                } catch(UnauthorizedAccessException) { } catch(IOException) { } catch(System.Security.SecurityException) { }
+            }
             if (IsContextMenuInstalled() && !CommandContainsPath(@"Software\Classes\Directory\shell\BlinkView\command", "", ExePath)) return true;
             if (IsDefaultAppRegistered() && (!CommandContainsPath(@"Software\Classes\BlinkView.Image\shell\open\command", "", ExePath) || !CommandContainsPath(@"Software\Classes\BlinkView.Archive\shell\open\command", "", ExePath))) return true;
             if (IsExplorerShortcutAutoStart() && !CommandContainsPath(@"Software\Microsoft\Windows\CurrentVersion\Run", "BlinkViewExplorerShortcut", ExplorerShortcutExePath)) return true;
@@ -228,22 +277,13 @@ namespace BlinkView {
             if (PackagePaths.IsPackaged) return;
             if (IsContextMenuInstalled()) SetContextMenu(true);
             if (IsDefaultAppRegistered()) RegisterDefaultApp();
+            if (IsContextMenuInstalled()||IsDefaultAppRegistered()) WriteSharedCommand(ExePath,true);
             if (IsExplorerShortcutAutoStart()) SetExplorerShortcutAutoStart(true);
         }
 
         public static void UnregisterDefaultApp() {
             if (PackagePaths.IsPackaged) return;
-            try {
-                using (var reg = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", true))
-                    if (reg != null) reg.DeleteValue(RegisteredName, false);
-            } catch { }
-            DeleteTree(@"Software\BlinkView");
-            DeleteTree(@"Software\Classes\BlinkView.Image");
-            DeleteTree(@"Software\Classes\BlinkView.Archive");
-            DeleteTree(@"Software\Classes\BlinkView.PDF");
-            DeleteTree(@"Software\Classes\BlinkView.EPUB");
-            DeleteTree(@"Software\Classes\BlinkView.MOBI");
-            DeleteTree(@"Software\Classes\BlinkView.AZW3");
+            RemoveRegistration(false,ExePath,ReadValue,RemoveValue,RemoveBranch);
             NotifyShell();
         }
 

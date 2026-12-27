@@ -290,19 +290,7 @@ namespace BlinkView {
         }
 
         static void VerifyReplacement(string path,string backup,FileStamp original,FileStamp draft) {
-            if(original.SameFile(FileStamp.ReadPhysical(backup))) {
-                File.Delete(backup);
-                return;
-            }
-            // An external editor won the rename between our check and the
-            // replace. Restore its version only if our draft is still current.
-            // Keep any further competing version for manual recovery.
-            if(draft.SameFile(FileStamp.ReadPhysical(path))) {
-                string undo=backup+".undo";
-                File.Replace(backup,path,undo);
-                if(draft.SameFile(FileStamp.ReadPhysical(undo)))File.Delete(undo);
-            }
-            throw new IOException();
+            FileStamp.VerifyReplacement(path,backup,original,draft);
         }
     }
 }

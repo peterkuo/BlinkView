@@ -23,12 +23,15 @@ namespace BlinkView {
         static void Add(ZipArchive archive,string name,byte[] bytes) {
             using(var output=archive.CreateEntry(name,CompressionLevel.Optimal).Open())output.Write(bytes,0,bytes.Length);
         }
-        static byte[] Collection() {
+        static byte[] Collection(bool missing=false,bool emptyTail=false) {
             using(var data=new MemoryStream()) {
                 using(var outer=new ZipArchive(data,ZipArchiveMode.Create,true)) {
-                    Add(outer,"comics.txt",Encoding.UTF8.GetBytes("c.cbz:First\nb.cbz:Middle\na.cbz:Last\n"));
+                    Add(outer,"comics.txt",Encoding.UTF8.GetBytes("c.cbz:First\n"+(missing?"lost.cbz:Missing\n":"")+"b.cbz:Middle\na.cbz:Last\n"));
                     for(int i=0;i<3;i++)using(var bytes=new MemoryStream()) {
-                        using(var inner=new ZipArchive(bytes,ZipArchiveMode.Create,true))Add(inner,"1.png",Pixels[2-i]);
+                        using(var inner=new ZipArchive(bytes,ZipArchiveMode.Create,true)) {
+                            Add(inner,emptyTail&&i!=2?"readme.txt":"1.png",Pixels[2-i]);
+                            if(emptyTail&&i==2)Add(inner,"2.png",Pixels[1]);
+                        }
                         Add(outer,((char)('a'+i))+".cbz",bytes.ToArray());
                     }
                 }
@@ -143,6 +146,7 @@ namespace BlinkView {
                 var head=ArchiveSource.OpenComicWindow(broken,true,Formats,null,token);
                 var rest=ArchiveSource.AdvanceComicWindow(head,1,false,token);
                 check(rest.Last==2&&rest.Files.Length==2&&Page(rest.Files[0],0)&&Page(rest.Files[1],2),"CRC skips damaged middle");
+                check(!head.Partial&&rest.Partial&&ArchiveSource.IncompleteBook(broken),"discovered damage reaches both warning paths");
                 check(Spools()==2&&(long)Field("pendingVolumeBytes")==0,"no damaged spool");
                 using(var loan=(ArchiveSource.Lease)typeof(ArchiveSource).GetMethod("Cached",PrivateStatic)
                     .Invoke(null,new object[]{head.Identity+"|a.cbz"})) {
@@ -150,6 +154,36 @@ namespace BlinkView {
                 }
                 check(!Pressure(0,100)&&Spools()==0,"space recovered after lease");
                 check(Pressure(8L<<30,5L<<30),"volume over 4 GiB admitted with room");
+                string empty=Path.Combine(folder,"empty-tail.cbc");
+                File.WriteAllBytes(empty,Collection(emptyTail:true));
+                var two=ArchiveSource.OpenComicWindow(empty,true,Formats,null,token);
+                var edge=ArchiveSource.AdvanceComicWindow(two,1,true,token);
+                check(two.Files.Length==2&&edge.Files==two.Files&&!edge.Has(1)&&!edge.Partial&&Page(edge.Files[1],1),
+                    "empty tail leaves a known real last page");
+                string missing=Path.Combine(folder,"missing.cbc");
+                File.WriteAllBytes(missing,Collection(missing:true));
+                var partial=ArchiveSource.OpenComicWindow(missing,true,Formats,null,token);
+                var expanded=ArchiveSource.CompleteComicWindow(partial,token);
+                check(partial.Partial&&expanded.Partial&&expanded.Files.Length==3&&ArchiveSource.IncompleteBook(missing)&&
+                    ArchiveSource.CompleteEntryNames(missing)==null,"missing manifest entry keeps readable order and uncertainty");
+                File.WriteAllBytes(missing,Collection());
+                ArchiveSource.ComicWindow repaired;
+                using(new ArchiveSource.RefreshScope())repaired=ArchiveSource.OpenComicWindow(missing,true,Formats,null,token);
+                check(!repaired.Partial&&!ArchiveSource.IncompleteBook(missing),"repair and refresh clear warning");
+                // Retire the old cache and abandon the rescan before the UI commits.
+                using(new ArchiveSource.RefreshScope())ArchiveSource.OpenComicWindow(missing,true,Formats,null,token);
+                var next=ArchiveSource.AdvanceComicWindow(repaired,1,false,token);
+                check(next.Identity!=repaired.Identity&&next.Files.Length==2&&Page(next.Files[1],1)&&
+                    ArchiveSource.CompleteComicWindow(repaired,token).Files.Length==3,"same physical book can rebind after abandoned refresh");
+                var previous=File.GetLastWriteTimeUtc(missing);
+                File.Move(missing,missing+".old");
+                File.Copy(missing+".old",missing);
+                File.SetLastWriteTimeUtc(missing,previous);
+                using(new ArchiveSource.RefreshScope())ArchiveSource.OpenComicWindow(missing,true,Formats,null,token);
+                bool stale=false;
+                try {ArchiveSource.AdvanceComicWindow(next,1,false,token);}
+                catch(IOException) {stale=true;}
+                check(stale,"do not rebind a same-size same-time replacement");
                 return count;
             } finally {Directory.Delete(folder,true);}
         }

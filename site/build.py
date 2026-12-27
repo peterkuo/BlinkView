@@ -208,7 +208,7 @@ def page(lang, slug, info):
           <a href="{story}">{t("I used AI to build a viewer that doesn’t need it.", "我用 AI 寫了一套沒用到 AI 的看圖軟體。")} ↗</a></div></aside>
           <div class="paper"><section class="wrap quick"><h2>{t("One burst. Three decisions.", "從一整排連拍，挑到最後一張。")}</h2>
           <div class="columns">{guides}</div></section>
-          <div class="wrap extra"><a href="{href("comics")}">{t("Reading comics or PDFs? Scroll continuously, sharpen manga bubbles with GPU Line Rebuild, search text, or annotate, redact and sign PDFs directly.", "也用電腦讀漫畫、看 PDF？支援連續捲動、GPU 漫畫線條重建超清、原文搜尋，還能直接在 PDF 塗鴉、加字、遮蔽與簽名。")} →</a></div></div>
+          <div class="wrap extra"><a href="{href("comics")}">{t("Reading comics or PDFs? Scroll continuously, sharpen manga bubbles with GPU Line Rebuild, search text, or add notes to PDFs.", "也用電腦讀漫畫、看 PDF？支援連續捲動、GPU 漫畫線條重建超清、原文搜尋，還能直接在 PDF 塗鴉與加字。")} →</a></div></div>
           <section class="wrap picking"><div>
           <p class="eyebrow">{t("Try it here", "試試挑片")}</p>
           <h2>{t("Which shot would you keep?", "這四張，你會留哪張？")}</h2>

@@ -720,7 +720,9 @@ namespace BlinkView {
             }
         }
 
-        static T WithDocument<T>(string file,CancellationToken token,Func<IntPtr,T> read,string password=null) {
+        // Read-only callbacks use the existing PDFium slot and random-access
+        // reader. The native handle must never leave the callback.
+        internal static T WithDocument<T>(string file,CancellationToken token,Func<IntPtr,T> read,string password=null) {
             EnterNative(token);
             NativeDocument document=null;
             bool finished=false;

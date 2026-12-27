@@ -6,7 +6,16 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 namespace BlinkView {
     sealed partial class ImageSurface {
-        public bool FastEnabled=false;
+        bool fastEnabled,fastPaused;
+        public bool FastEnabled {
+            get {return fastEnabled;}
+            set {
+                if(fastEnabled==value)return;
+                fastEnabled=value;
+                if(!value)SuspendFast();
+                InvalidateVisual();
+            }
+        }
 
         bool renderStatusQueued;
         public bool FastFailed { get { return fastFailed; } }
@@ -22,7 +31,9 @@ namespace BlinkView {
         Rect fastDrawRect;
         static bool Same(NisJob a,NisJob b) { return a!=null && b!=null && Object.ReferenceEquals(a.Bitmap,b.Bitmap) && a.Width==b.Width && a.Height==b.Height && a.Strength==b.Strength && a.CropX==b.CropX && a.CropY==b.CropY && a.CropWidth==b.CropWidth && a.CropHeight==b.CropHeight; }
         public void InitializeFast(IntPtr window) {
-            fastWindow=window;fastImage=new D3DImage();
+            fastWindow=window;
+            if(fastImage!=null||fastClosed)return;
+            fastImage=new D3DImage();
             fastImage.IsFrontBufferAvailableChanged+=delegate {
                 if(fastClosed) return;
                 if(fastImage.IsFrontBufferAvailable && fastFrame!=null) {
@@ -30,9 +41,9 @@ namespace BlinkView {
                 }
                 InvalidateVisual();
             };
-            StartFastWorker();
         }
         void StartFastWorker() {
+            if(fastWorker!=null||fastWindow==IntPtr.Zero||fastClosed||fastPaused||!FastEnabled)return;
             fastWorker=new NisWorker(fastWindow,delegate(NisJob job,NisFrame frame,string error) {
                 if(Dispatcher.HasShutdownStarted) { if(frame!=null) frame.Dispose(); return; }
                 Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(()=>CompleteFast(job,frame,error)));
@@ -40,25 +51,39 @@ namespace BlinkView {
         }
         public void CancelFastPending() { if(fastWorker!=null) fastWorker.Cancel();fastRequested=null; }
         void ClearFastFrame() {
-            if(fastImage!=null) { fastImage.Lock();try { fastImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9,IntPtr.Zero); } finally { fastImage.Unlock(); } }
-            if(fastFrame!=null) fastFrame.Dispose();fastFrame=null;fastDisplayed=null;
+            var old=fastFrame;
+            fastFrame=null;fastDisplayed=null;
+            try {
+                if(fastImage!=null) { fastImage.Lock();try { fastImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9,IntPtr.Zero); } finally { fastImage.Unlock(); } }
+            } finally {if(old!=null)old.Dispose();}
         }
         public bool HasFastWorker { get { return fastWorker!=null; } }
+        internal bool HasFastWindow {get {return fastWindow!=IntPtr.Zero;}}
         public void ReleaseFastView() { CancelFastPending();ClearFastFrame();InvalidateVisual(); }
-        public void CloseFast() { fastClosed=true;CancelFastPending();ClearFastFrame();if(fastWorker!=null) fastWorker.Dispose();fastWorker=null; }
-        public void SuspendFast() { CancelFastPending();ClearFastFrame();if(fastWorker!=null) fastWorker.Dispose();fastWorker=null; }
+        public void CloseFast() { fastClosed=true;SuspendFast(); }
+        public void SuspendFast() {
+            fastRequested=null;
+            if(fastWorker!=null) {fastWorker.Dispose();fastWorker=null;}
+            ClearFastFrame();
+        }
+        internal void PauseFast(bool pause) {
+            if(fastPaused==pause||fastClosed)return;
+            fastPaused=pause;
+            if(pause)SuspendFast();
+            if(FastEnabled)InvalidateVisual();
+        }
         public void RetryFast() {fastRecovery.Reset();RestartFast();}
         public bool TryRecoverFast(long now) {
-            if(!fastFailed||fastClosed||!FastEnabled||!AcceptInput||Picture==null||Zoom*DeviceScale<=1.0001||qualityTimer.IsEnabled||!IsVisible) return false;
+            if(!fastFailed||fastClosed||fastPaused||!FastEnabled||!AcceptInput||Picture==null||Zoom*DeviceScale<=1.0001||qualityTimer.IsEnabled||!IsVisible) return false;
             if(!fastRecovery.TryBegin(now,true)) return false;
             RestartFast();return true;
         }
         void RestartFast() {
             SuspendFast();
             fastFailed=false;FastDetail="NIS 重新啟用中";
-            if(!fastClosed && fastWindow!=IntPtr.Zero) StartFastWorker();InvalidateVisual();
+            InvalidateVisual();
         }
-        public void ToggleFast() { FastEnabled=!FastEnabled;if(!FastEnabled) CancelFastPending();InvalidateVisual();if(Changed!=null) Changed(); }
+        public void ToggleFast() { FastEnabled=!FastEnabled;if(Changed!=null) Changed(); }
         void AttachFast(NisFrame frame) {
             fastImage.Lock();
             try { fastImage.SetBackBuffer(D3DResourceType.IDirect3DSurface9,frame.Surface.NativePointer);fastImage.AddDirtyRect(new Int32Rect(0,0,frame.Width,frame.Height)); }
@@ -66,7 +91,7 @@ namespace BlinkView {
         }
         void FailFast(string error) { fastFailed=true;fastRecovery.Failed(NisMilliseconds);FastDetail=error+" · "+fastRecovery.Status;CancelFastPending();ClearFastFrame(); }
         void CompleteFast(NisJob job,NisFrame frame,string error) {
-            if(fastClosed || !FastEnabled || !AcceptInput || Picture==null || !Object.ReferenceEquals(job,fastRequested) || !Object.ReferenceEquals(Picture.Bitmap,job.Bitmap)) { if(frame!=null) frame.Dispose();return; }
+            if(fastClosed || fastPaused || !FastEnabled || !AcceptInput || Picture==null || !Object.ReferenceEquals(job,fastRequested) || !Object.ReferenceEquals(Picture.Bitmap,job.Bitmap)) { if(frame!=null) frame.Dispose();return; }
             if(error!=null) { FailFast(error);InvalidateVisual();if(Changed!=null) Changed();return; }
             if(frame==null) return;
             try {
@@ -112,9 +137,9 @@ namespace BlinkView {
                 var preview=Picture.IsPdf?null:PreviewLabel(Picture);
                 return DisplaySource(Picture.Bitmap,preview==null?I18n.T("原尺寸｜100%"):preview+"｜100%");
             }
-            if(!FastEnabled) { CancelFastPending();return DisplaySource(Picture.Bitmap,SamplingLabel+"｜"+(RenderCapability.Tier>>16>0?I18n.T("WPF 硬體加速可用"):I18n.T("軟體呈現"))); }
+            if(!FastEnabled||fastPaused) { CancelFastPending();return DisplaySource(Picture.Bitmap,SamplingLabel+"｜"+(RenderCapability.Tier>>16>0?I18n.T("WPF 硬體加速可用"):I18n.T("軟體呈現"))); }
             if(fastFailed) return DisplaySource(Picture.Bitmap,I18n.T("一般縮放｜NIS 暫時無法使用"));
-            if(!AcceptInput || fastClosed || fastWorker==null) return DisplaySource(Picture.Bitmap,I18n.T("普通｜等待圖片／NIS 初始化"));
+            if(!AcceptInput || fastClosed || fastWindow==IntPtr.Zero) return DisplaySource(Picture.Bitmap,I18n.T("普通｜等待圖片／NIS 初始化"));
             if(qualityTimer.IsEnabled && FlowFirst) { CancelFastPending();return DisplaySource(Picture.Bitmap,I18n.T("普通｜操作中，暫緩 NIS")); }
             if(Picture.Slices!=null && Picture.Slices.Length>0) {
                 CancelFastPending();return DisplaySource(Picture.Bitmap,SamplingLabel+"｜"+I18n.T("超長圖切片呈現"));
@@ -136,7 +161,7 @@ namespace BlinkView {
                 fastDrawRect=new Rect(crop[0]-Picture.Width/2.0,crop[1]-Picture.Height/2.0,crop[2],crop[3]);
                 return fastImage.IsFrontBufferAvailable?DisplaySource(fastImage,I18n.F("NIS｜可視區域・銳化 {0}%",fastDisplayed.Strength)):DisplaySource(Picture.Bitmap,I18n.T("普通｜NIS 顯示表面不可用"));
             }
-            if(!Same(wanted,fastRequested)) { fastRequested=wanted;fastWorker.Request(wanted); }
+            if(!Same(wanted,fastRequested)) { StartFastWorker();fastRequested=wanted;fastWorker.Request(wanted); }
             // A mode label always describes the source drawn in this frame, never an older NIS result.
             return DisplaySource(Picture.Bitmap,I18n.T("普通｜NIS 處理中…"));
         }

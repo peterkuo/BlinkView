@@ -90,8 +90,8 @@ namespace BlinkView {
                 changed=DateTime.UtcNow;
             }
         }
-        public FolderChangeBatch Take() { lock(gate) {
-            if((paths.Count==0 && !overflow) || (DateTime.UtcNow-changed).TotalMilliseconds<750) return null;
+        public FolderChangeBatch Take(bool immediate=false) { lock(gate) {
+            if((paths.Count==0 && !overflow) || (!immediate&&(DateTime.UtcNow-changed).TotalMilliseconds<750)) return null;
             var b=new FolderChangeBatch { Paths=paths.ToArray(),Renames=renames.ToArray(),Overflow=overflow };paths.Clear();renames.Clear();overflow=false;return b;
         } }
         public void Dispose() {

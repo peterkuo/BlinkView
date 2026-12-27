@@ -413,6 +413,21 @@ namespace BlinkView {
         // Set only while dispatching an explicit next / previous hit. Do not
         // remember the query, predict on typing, or scan the disk for entries.
         string nextSearchPage;
+        // The results panel lists the whole document. Only a filtered-out hit
+        // needs an index of the current list to skip a potentially long gap.
+        int ReachablePdfHit(int row,int delta,ref HashSet<string> visible) {
+            int count=pdfSearchResults.Items.Count;
+            for(int i=0;i<count;i++,row=(row+delta+count)%count) {
+                string entry=((PdfSearchRow)pdfSearchResults.Items[row]).Match.Entry;
+                if(!IsPdfPageOf(entry,pdfSearchDocument))continue;
+                if(visible==null) {
+                    if(Array.IndexOf(files,entry)>=0)return row;
+                    visible=new HashSet<string>(files,StringComparer.OrdinalIgnoreCase);
+                }
+                if(visible.Contains(entry))return row;
+            }
+            return -1;
+        }
         void StepPdfSearch(int delta) {
             int count=pdfSearchResults.Items.Count;
             if(count==0)return;
@@ -424,11 +439,13 @@ namespace BlinkView {
                 row+=delta;
             }
             if(row<0||row>=count)row=delta>0?0:count-1;
+            HashSet<string> visible=null;
+            row=ReachablePdfHit(row,delta,ref visible);
+            if(row<0) {Notice(I18n.T("這一頁不在目前的瀏覽清單。"));return;}
             var target=(PdfSearchRow)pdfSearchResults.Items[row];
             if(count>1&&!stripMode&&gridSide==1&&settings.PdfScreenLimit>0) {
-                var next=(PdfSearchRow)pdfSearchResults.Items[(row+delta+count)%count];
-                if(next.Match.Entry!=target.Match.Entry&&IsPdfPageOf(next.Match.Entry,pdfSearchDocument)&&
-                   Array.IndexOf(files,next.Match.Entry)>=0)nextSearchPage=next.Match.Entry;
+                int next=ReachablePdfHit((row+delta+count)%count,delta,ref visible);
+                if(next>=0&&next!=row)nextSearchPage=((PdfSearchRow)pdfSearchResults.Items[next]).Match.Entry;
             }
             try {JumpToPdfSearchResult(target);}
             finally {nextSearchPage=null;}

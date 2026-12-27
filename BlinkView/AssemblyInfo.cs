@@ -5,12 +5,12 @@ using System.Reflection;
 [assembly: AssemblyProduct("閃視 BlinkView")]
 [assembly: AssemblyCompany("TaiOne — Made in Taiwan")]
 [assembly: AssemblyCopyright("Copyright © 2026 TaiOne (Made in Taiwan)")]
-[assembly: AssemblyVersion("0.99.1468.0")]
-[assembly: AssemblyFileVersion("0.99.1468.0")]
-[assembly: AssemblyInformationalVersion("0.99.1468")]
+[assembly: AssemblyVersion("0.99.1472.0")]
+[assembly: AssemblyFileVersion("0.99.1472.0")]
+[assembly: AssemblyInformationalVersion("0.99.1472")]
 
 namespace BlinkView {
     static class AppVersion {
-        public const string Display = "0.99.1468";
+        public const string Display = "0.99.1472";
     }
 }

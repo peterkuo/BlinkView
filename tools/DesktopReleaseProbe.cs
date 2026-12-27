@@ -1728,11 +1728,47 @@ static class DesktopReleaseProbe {
         Console.WriteLine("PASS - absolute strip zoom, repeated key, relative zoom and the 10% width boundary.");
     }
 
-    static bool HasBadgeDrawing(Drawing drawing,Brush badge) {
+    static int CountBadgeDrawings(Drawing drawing,Brush badge) {
         var geometry=drawing as GeometryDrawing;
-        if(geometry!=null)return geometry.Brush==badge;
+        if(geometry!=null)return geometry.Brush==badge?1:0;
         var group=drawing as DrawingGroup;
-        return group!=null&&group.Children.Any(child=>HasBadgeDrawing(child,badge));
+        return group==null?0:group.Children.Sum(child=>CountBadgeDrawings(child,badge));
+    }
+
+    // Only the trust matrix can report a missing physical mouse on its private
+    // ReaderDesktop. All ordinary release runs keep the original strict check.
+    static bool BeginProbeRailDrag(Canvas rail,double y,string failure,string untested) {
+        bool diagnose=Environment.GetEnvironmentVariable("BV_TRUST_PROBE_CAPTURE")=="1";
+        bool idle=diagnose&&Mouse.Captured==null&&!(bool)Get(viewer,"readingDrag");
+        Call(viewer,"BeginReadingDrag",y);
+        if(rail.IsMouseCaptured)return true;
+        Check(diagnose,failure);
+
+        const string prefix="BlinkReader";
+        int needed;
+        Guid desktopId;
+        var name=new StringBuilder(128);
+        Check(GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()),2,name,256,out needed)&&
+            name.ToString().StartsWith(prefix,StringComparison.Ordinal)&&
+            Guid.TryParseExact(name.ToString().Substring(prefix.Length),"N",out desktopId),failure+" outside ReaderDesktop");
+
+        // BeginReadingDrag computes these BEFORE requesting capture. Fail if
+        // layout, hit testing or another input operation could explain the miss.
+        double travel=(double)Get(viewer,"dragTravel"),extent=(double)Get(viewer,"dragExtent");
+        double visible=(double)Get(viewer,"dragVisible"),thumb=((Border)Get(viewer,"readingThumb")).Height;
+        bool hit=ReferenceEquals(viewer.InputHitTest(rail.TranslatePoint(new Point(12,y),viewer)),rail);
+        Console.WriteLine("Rail diagnostic: desktop={0} idle={1} enabled={2} visible={3} hit={4} height={5} thumb={6} travel={7} extent={8} viewport={9}",
+            name,idle,rail.IsEnabled,rail.IsVisible,hit,rail.ActualHeight,thumb,travel,extent,visible);
+        Check(idle&&Mouse.Captured==null&&!(bool)Get(viewer,"readingDrag")&&rail.IsVisible&&rail.IsEnabled&&
+            rail.IsHitTestVisible&&hit&&thumb>0&&travel>0&&Math.Abs(rail.ActualHeight-thumb-travel)<0.01&&
+            extent>visible&&visible>0,failure+" (rail preconditions)");
+        // An independently capturable rail means the application's failure is
+        // real. Release only our own test element, and do not synthesize a drag.
+        bool captured=rail.CaptureMouse();
+        if(rail.IsMouseCaptured)rail.ReleaseMouseCapture();
+        Check(!captured,failure+" (direct capture succeeded)");
+        Console.WriteLine("BLOCKED_PHYSICAL_CAPTURE {0}: direct rail capture also failed. Untested: {1}",phase,untested);
+        return false;
     }
 
     static void TestFullscreenIdle(string fixtures) {
@@ -1793,14 +1829,16 @@ static class DesktopReleaseProbe {
         Wait(()=>cursor()!=Cursors.None&&checks[0].IsVisible&&!rail.IsHitTestVisible,"cursor and grid pick at center");
         move(stage.ActualWidth-10,stage.ActualHeight/2);
         Wait(()=>rail.IsHitTestVisible&&rail.Opacity==1,"right edge rail");
-        Call(viewer,"BeginReadingDrag",rail.ActualHeight/3);
-        Check(rail.IsMouseCaptured,"rail did not capture");
+        bool captured=BeginProbeRailDrag(rail,rail.ActualHeight/3,"rail did not capture",
+            "physical drag, idle suppression during a 2250 ms hold and release");
         move(stage.ActualWidth/2,stage.ActualHeight/2);
-        var held=Stopwatch.StartNew();
-        while(held.ElapsedMilliseconds<2250)Pump();
-        Check(rail.IsMouseCaptured&&rail.Opacity==1&&!(bool)Get(viewer,"idleCursorHidden"),"rail vanished during a drag");
-        Call(viewer,"EndReadingDrag",false);
-        Wait(()=>!rail.IsHitTestVisible,"rail hides after release away from edge");
+        if(captured) {
+            var held=Stopwatch.StartNew();
+            while(held.ElapsedMilliseconds<2250)Pump();
+            Check(rail.IsMouseCaptured&&rail.Opacity==1&&!(bool)Get(viewer,"idleCursorHidden"),"rail vanished during a drag");
+            Call(viewer,"EndReadingDrag",false);
+        }
+        Wait(()=>!rail.IsHitTestVisible,"rail hides away from edge");
         Call(viewer,"SetGridSide",1,null,null,null);Call(viewer,"Move",0);
         var single=(Button)Get(viewer,"singlePickCheck");
         move(90,100);
@@ -1811,12 +1849,13 @@ static class DesktopReleaseProbe {
         Call(viewer,"ToggleStripMode");
         var strip=(FrameworkElement)Get(viewer,"stripSurface");
         var badge=(Brush)Get(viewer,"StripPickBadgeBg");
-        Func<bool> stripPicked=()=>HasBadgeDrawing(VisualTreeHelper.GetDrawing(strip),badge);
+        Func<int> stripBadgeCount=()=>CountBadgeDrawings(VisualTreeHelper.GetDrawing(strip),badge);
+        Func<bool> stripPicked=()=>stripBadgeCount()>0;
         move(120,100);
-        Wait(stripPicked,"strip badge drawn");
+        Wait(()=>stripBadgeCount()==1&&!single.IsVisible&&!single.IsHitTestVisible,"one strip badge without single button");
         Wait(()=>(bool)Get(viewer,"idleCursorHidden")&&!stripPicked()&&!single.IsVisible,"strip badge hidden");
         move(135,100);
-        Wait(()=>stripPicked()&&Picks.SetEquals(new[]{Files[0]}),"strip badge restored");
+        Wait(()=>stripBadgeCount()==1&&!single.IsVisible&&!single.IsHitTestVisible&&Picks.SetEquals(new[]{Files[0]}),"strip badge restored");
         Call(viewer,"ToggleStripMode");
         Set(settings,"FullscreenAutoHide",false);Call(viewer,"ResetReadingIdle");
         Check(rail.IsHitTestVisible&&rail.Opacity==1&&!((DispatcherTimer)Get(viewer,"idlePointerTimer")).IsEnabled,"preference off");
@@ -1893,13 +1932,32 @@ static class DesktopReleaseProbe {
         Wait(()=>(bool)Get(viewer,"pointerIdle"),"windowed strip idle");
         Check(stripPicked()&&!(bool)Get(viewer,"idleCursorHidden")&&Picks.SetEquals(Files.Skip(1)),"windowed strip retains checked badges and cursor");
         move(170,100);Check(!(bool)Get(viewer,"pointerIdle")&&stripPicked(),"strip pointer wake");
-        SendKey(Key.Space);Wait(()=>single.IsVisible&&Equals(single.Content,""),"unchecked strip circle");
-        viewer.UpdateLayout();var stripPoint=single.TranslatePoint(new Point(14,14),stage);
-        Check(hits(single,stripPoint),"visible strip circle should receive input");
+        // Since 1431 the strip paints page badges only. Reuse the point where
+        // the single button actually received input, even while it is collapsed.
+        Action<string> noStripButton=why=>Check(!single.IsVisible&&!single.IsHitTestVisible&&
+            !hits(single,checkPoint),why+" (single-image button in continuous reading)");
+        noStripButton("checked strip");
+        string stripTarget=(string)Call(viewer,"FocusedPicture");
+        Check(Picks.Contains(stripTarget),"strip target should be checked");
+        // Other visible pages may still have their own badges.
+        int checkedBadges=stripBadgeCount();
+        var otherPicks=Picks.Where(path=>path!=stripTarget).ToArray();
+        SendKey(Key.Space);
+        Wait(()=>Picks.SetEquals(otherPicks)&&stripBadgeCount()==checkedBadges-1,"Space removes only the focused strip badge");
+        noStripButton("unchecked strip");
         Wait(()=>(bool)Get(viewer,"pointerIdle"),"unchecked strip idle");
-        Check(!single.IsHitTestVisible&&!single.IsVisible&&!hits(single,stripPoint),"hidden strip circle hit test");
-        move(175,100);Wait(()=>single.IsVisible&&single.IsHitTestVisible,"pointer restored strip circle");
-        Console.WriteLine("PASS - single/grid/strip windowed and fullscreen idle, hidden hit targets, retained marks, keyboard, cursor, rail, capture and settings.");
+        noStripButton("idle strip");
+        move(175,100);
+        Wait(()=>!(bool)Get(viewer,"pointerIdle"),"strip pointer wake after unchecking");
+        noStripButton("awake strip");
+        Check(Picks.SetEquals(otherPicks)&&stripBadgeCount()==checkedBadges-1&&
+            (string)Call(viewer,"FocusedPicture")==stripTarget,"strip wake changed picks, badge count or target");
+        SendKey(Key.Space);
+        Wait(()=>Picks.SetEquals(Files.Skip(1))&&stripBadgeCount()==checkedBadges,"Space restores the strip badge");
+        noStripButton("rechecked strip");
+        Console.WriteLine(captured?
+            "PASS - single/grid/strip windowed and fullscreen idle, hidden hit targets, retained marks, keyboard, cursor, rail, capture and settings.":
+            "PARTIAL - idle, hidden hit targets, marks, keyboard, cursor, rail visibility and settings checked without physical dragging.");
     }
 
     static void TestReadingProgress(string fixtures) {
@@ -1920,16 +1978,25 @@ static class DesktopReleaseProbe {
         Check(Math.Abs(thumb.Height-Math.Max(28,rail.ActualHeight*vh/h))<0.1,"single image visible height");
         Point hit=rail.TranslatePoint(new Point(12,Canvas.GetTop(thumb)+thumb.Height/2),viewer);
         Check(ReferenceEquals(viewer.InputHitTest(hit),rail),"reader overlay intercepted the rail");
-        Action<double,double> drag=(from,to)=>{
-            Call(viewer,"BeginReadingDrag",from);
-            Check(rail.IsMouseCaptured,"reading rail capture");
+        Action<double> finishDrag=to=>{
             Call(viewer,"MoveReadingDrag",to);
             Call(viewer,"EndReadingDrag",true);
         };
-        drag(Canvas.GetTop(thumb)+thumb.Height*0.3,rail.ActualHeight);
-        Check(Math.Abs(((Vector)Get(surface,"Pan")).Y+(h-vh)/2)<1,"single image bottom edge");
-        drag(0,0);
-        Check(Math.Abs(((Vector)Get(surface,"Pan")).Y-(h-vh)/2)<1,"click track to top of single image");
+        Action<double,double> drag=(from,to)=>{
+            Call(viewer,"BeginReadingDrag",from);
+            Check(rail.IsMouseCaptured,"reading rail capture");
+            finishDrag(to);
+        };
+        // Only the first gesture can establish an environment limitation.
+        // Losing capture after a successful drag remains a hard failure.
+        bool captured=BeginProbeRailDrag(rail,Canvas.GetTop(thumb)+thumb.Height*0.3,"reading rail capture",
+            "single-page pan, track clicks, image/grid seeks, frozen strip drag, strip endpoints and PDF last-page seek");
+        if(captured) {
+            finishDrag(rail.ActualHeight);
+            Check(Math.Abs(((Vector)Get(surface,"Pan")).Y+(h-vh)/2)<1,"single image bottom edge");
+            drag(0,0);
+            Check(Math.Abs(((Vector)Get(surface,"Pan")).Y-(h-vh)/2)<1,"click track to top of single image");
+        }
 
         for(int i=1;i<12;i++)File.Copy(first,Path.Combine(folder,i.ToString("D2")+".png"));
         Open(first,12);
@@ -1953,43 +2020,54 @@ static class DesktopReleaseProbe {
         }
         Call(surface,"SetPercent",twiceViewport*4);
         Check(thumb.Height==28,"minimum 28 DIP");
-        drag(rail.ActualHeight,rail.ActualHeight);
-        Wait(()=>Current==Files[11]&&(bool)Get(viewer,"HasPresentedView"),"reaching last image");
-        drag(0,0);
-        Wait(()=>Current==first&&(bool)Get(viewer,"HasPresentedView"),"returning to the first grid page");
+        if(captured) {
+            drag(rail.ActualHeight,rail.ActualHeight);
+            Wait(()=>Current==Files[11]&&(bool)Get(viewer,"HasPresentedView"),"reaching last image");
+            drag(0,0);
+            Wait(()=>Current==first&&(bool)Get(viewer,"HasPresentedView"),"returning to the first grid page");
+        }
         Call(viewer,"SetGridSide",2,0,null,null);
         Wait(()=>(int)Get(viewer,"gridSide")==2&&Math.Abs(thumb.Height-rail.ActualHeight*4/12)<0.1,"four visible grid images");
-        drag(rail.ActualHeight,rail.ActualHeight);
-        Wait(()=>(int)Get(viewer,"PageStart")==8,"last four grid images");
+        if(captured) {
+            drag(rail.ActualHeight,rail.ActualHeight);
+            Wait(()=>(int)Get(viewer,"PageStart")==8,"last four grid images");
+        }
         Call(viewer,"SetGridSide",1,null,null,null);
         Call(viewer,"ToggleStripMode");
         Wait(()=>(bool)Get(viewer,"stripMode")&&rail.IsVisible,"strip rail");
-        var plan=Get(viewer,"stripPlan");
-        double height=rail.ActualHeight;
-        drag(0,0);
-        Call(viewer,"BeginReadingDrag",Canvas.GetTop(thumb)+thumb.Height/2);
-        Call(viewer,"MoveReadingDrag",height*0.5);
-        Call(viewer,"CommitReadingSeek");
-        double frozen=thumb.Height,top=Canvas.GetTop(thumb);
-        // A late dimension arrives while the thumb is held. The next pointer movement
-        // must still use the boundaries captured at the start of this drag.
-        Call(plan,"UpdateAspect",1,640.0,3600.0,(double)Get(viewer,"stripScrollY"),(double)Call(viewer,"StripViewportHeight"));
-        Call(viewer,"UpdateReadingProgress");
-        Check(rail.IsMouseCaptured&&thumb.Height==frozen&&Canvas.GetTop(thumb)==top,"background layout shifted the held thumb");
-        Call(viewer,"MoveReadingDrag",height);
-        Call(viewer,"EndReadingDrag",true);
-        double end=(double)Call(plan,"MaxScroll",(double)Call(viewer,"StripViewportHeight"));
-        Check(Math.Abs((double)Get(viewer,"stripScrollY")-end)<1,"strip end after layout refinement");
-        drag(0,0);
-        Check(Math.Abs((double)Get(viewer,"stripScrollY"))<1,"strip top");
+        if(captured) {
+            var plan=Get(viewer,"stripPlan");
+            double height=rail.ActualHeight;
+            drag(0,0);
+            Call(viewer,"BeginReadingDrag",Canvas.GetTop(thumb)+thumb.Height/2);
+            Call(viewer,"MoveReadingDrag",height*0.5);
+            Call(viewer,"CommitReadingSeek");
+            double frozen=thumb.Height,top=Canvas.GetTop(thumb);
+            // A late dimension arrives while the thumb is held. The next pointer movement
+            // must still use the boundaries captured at the start of this drag.
+            Call(plan,"UpdateAspect",1,640.0,3600.0,(double)Get(viewer,"stripScrollY"),(double)Call(viewer,"StripViewportHeight"));
+            Call(viewer,"UpdateReadingProgress");
+            Check(rail.IsMouseCaptured&&thumb.Height==frozen&&Canvas.GetTop(thumb)==top,"background layout shifted the held thumb");
+            Call(viewer,"MoveReadingDrag",height);
+            Call(viewer,"EndReadingDrag",true);
+            double end=(double)Call(plan,"MaxScroll",(double)Call(viewer,"StripViewportHeight"));
+            Check(Math.Abs((double)Get(viewer,"stripScrollY")-end)<1,"strip end after layout refinement");
+            drag(0,0);
+            Check(Math.Abs((double)Get(viewer,"stripScrollY"))<1,"strip top");
+        }
         Call(viewer,"ToggleStripMode");
         string pdf=Path.Combine(fixtures,"reading-rail.pdf");
         WritePdfSearchFixture(pdf,true);
         OpenSearchPdf(pdf);
         Wait(()=>(bool)Get(viewer,"HasPresentedView"),"PDF to be presented");
-        drag(rail.ActualHeight,rail.ActualHeight);
-        Wait(()=>Current==Files[Files.Length-1]&&(bool)Get(viewer,"HasPresentedView"),"PDF rail seeks the last page");
-        Console.WriteLine("PASS - proportional reading rail, single-page pan, track clicks, 28 DIP floor, grid range, frozen strip drag and endpoints.");
+        if(captured) {
+            drag(rail.ActualHeight,rail.ActualHeight);
+            Wait(()=>Current==Files[Files.Length-1]&&(bool)Get(viewer,"HasPresentedView"),"PDF rail seeks the last page");
+            Console.WriteLine("PASS - proportional reading rail, single-page pan, track clicks, 28 DIP floor, grid range, frozen strip drag and endpoints.");
+        } else {
+            Wait(()=>rail.IsVisible&&rail.IsEnabled&&rail.ActualHeight>thumb.Height,"PDF rail ready without dragging");
+            Console.WriteLine("PARTIAL - rail proportions, hit test, 28 DIP floor, grid range, strip and PDF visibility checked without physical dragging.");
+        }
     }
 
     static void TestSourceTitles(string root) {
@@ -2201,7 +2279,9 @@ static class DesktopReleaseProbe {
             Set(viewer,"cropHasSelection",true);
             var rect=(Int32Rect)Call(viewer,"ComputeCropPixelRect");
             Check(rect.Width>0&&rect.Width<reference.PixelWidth&&rect.Height<reference.PixelHeight,"partial crop");
-            var bmp=((Task<BitmapSource>)Call(viewer,"BuildCroppedBitmap")).Result;
+            var crop=(Task<BitmapSource>)Call(viewer,"BuildCroppedBitmap");
+            Wait(()=>crop.IsCompleted,"original crop");
+            var bmp=crop.GetAwaiter().GetResult();
             var expected=new CroppedBitmap(reference,rect);
             string saved=Path.Combine(Path.GetTempPath(),"blinkview-icc-"+Guid.NewGuid().ToString("N")+".png");
             try {

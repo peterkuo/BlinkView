@@ -15,6 +15,9 @@ namespace BlinkView {
         }
 
         static string ImageCopyDestinationError(string source,string destination,bool allowOriginal) {
+            // The paste cache is reclaimed on close, including abandoned sessions.
+            // Never accept it as a permanent output, even when bypassing the dialog.
+            if(ClipboardFile.IsPaste(destination))return I18n.T("請選擇其他匯出路徑。");
             string original=ArchiveSource.Container(source);
             if(String.Equals(Path.GetFullPath(original),Path.GetFullPath(destination),StringComparison.OrdinalIgnoreCase))
                 return I18n.T("請另選檔名以保留原檔。");
@@ -29,6 +32,12 @@ namespace BlinkView {
         }
 
         bool ChooseImageCopyPath(SaveFileDialog dialog,string source,bool allowOriginal,out FileStamp replace) {
+            if(!ArchiveSource.IsEntry(source)&&ClipboardFile.IsPaste(source)) {
+                dialog.InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+                string stem=Path.GetFileNameWithoutExtension(source);
+                if(stem.Length>0&&dialog.FileName.StartsWith(stem,StringComparison.OrdinalIgnoreCase))
+                    dialog.FileName="Image"+dialog.FileName.Substring(stem.Length);
+            }
             FileStamp existing=null;
             dialog.FileOk+=delegate(object sender,System.ComponentModel.CancelEventArgs e) {
                 string error=ImageCopyDestinationError(source,dialog.FileName,allowOriginal);
@@ -56,6 +65,11 @@ namespace BlinkView {
         }
 
         static void WriteOriginalImageCopy(string source,string destination,FileStamp replace) {
+            WriteDisplayedImageCopy(source,destination,replace,FileStamp.ForPicture(source));
+        }
+
+        static void WriteDisplayedImageCopy(string source,string destination,FileStamp replace,FileStamp displayed) {
+            using(var guard=ExportBatch.GuardSource(source,displayed))
             WriteImageCopy(source,destination,replace,true,delegate(Stream output) {
                 if(ImageCopyFormat(source)==ImageCopyFormat(destination)) {
                     using(var lease=ArchiveSource.Materialize(source)) {

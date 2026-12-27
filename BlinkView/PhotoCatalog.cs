@@ -156,7 +156,13 @@ namespace BlinkView {
             });
             token.ThrowIfCancellationRequested(); return rows.Select(r=>r.Path).ToArray();
         }
-        public static long? ReadSize(string path) { try { return ArchiveSource.Size(path); } catch(IOException) { return null; } catch(UnauthorizedAccessException) { return null; } }
+        public static long? ReadSize(string path) {
+            try {
+                // Archive size lookup can rebuild an evicted index and open every volume.
+                if(ArchiveSource.IsEntry(path)&&!PhotoMetadata.CanRead(path,ArchiveScope.Token))return null;
+                return ArchiveSource.Size(path);
+            } catch(IOException) {return null;} catch(UnauthorizedAccessException) {return null;}
+        }
         sealed class Row { public long? Size; public string Path; public int Ordinal; public DateTime? Date; public FormulaValue SortKey; }
         public static int Natural(string a,string b) {
             int i=0,j=0; a=a??""; b=b??"";

@@ -34,10 +34,19 @@ namespace BlinkView {
    starsDirty=true;PicksChanged();UpdateInfo();
    Notice(value==0?I18n.T("已清除星等"):new string('★',value));
   }
+  void RefreshRotatedRating(string path,FileStamp before,FileStamp after) {
+   StarMark mark;
+   // Preserve an explicit zero, too. A stale mark must stay bound to its
+   // old file so a subsequent checkpoint still rejects a replacement.
+   if(!photoStars.TryGetValue(path,out mark)||mark.Identity!=before.SessionIdentity())return;
+   photoStars[path]=new StarMark(mark.Value,after.SessionIdentity());
+   starsDirty=true;
+  }
   void RemapRatings(Func<string,string> remap) {
    foreach(var p in photoStars.ToArray()) {
     string next=remap(p.Key);
     if(next==p.Key)continue;
+    starsDirty=true;
     photoStars.Remove(p.Key);
     var stamp=FileStamp.ReadPhysical(next);
     if(stamp==null)continue;
@@ -86,6 +95,8 @@ namespace BlinkView {
   int autoChange,autoSide,autoSkipped;
   double autoZoom;
   bool autoPending,enableOnSave;
+  int pausePickSave;
+  Task pickWriteTask;
   CancellationTokenSource autoWriting;
   void StopPickSave() {
    if(pickSaveTimer!=null)pickSaveTimer.Stop();
@@ -133,10 +144,13 @@ namespace BlinkView {
    // Coalesce continuous navigation, but still checkpoint long sessions.
    if(!pickSaveTimer.IsEnabled)pickSaveTimer.Start();
   }
-  async void FlushPickSave() {
-   if(autoWriting!=null||!CanSavePickSession)return;
+  void FlushPickSave() {
+   if(pausePickSave!=0||autoWriting!=null||!CanSavePickSession)return;
    pickSaveTimer.Stop();
    if(autoPath==null||!IsLoaded||!autoPending)return;
+   pickWriteTask=WritePickSave();
+  }
+  async Task WritePickSave() {
    int version=autoChange;
    string path=autoPath;
    var cancel=autoWriting=new CancellationTokenSource();
@@ -153,6 +167,8 @@ namespace BlinkView {
    }catch(Exception) {
     if(!cancel.IsCancellationRequested) {
      StopPickSave();
+     // Losing the destination does not mean the last change was saved.
+     autoPending=true;
      Notice(I18n.T("自動儲存已停止，請另存挑片進度。"));
     }
    }finally {autoWriting=null;cancel.Dispose();}

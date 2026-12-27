@@ -3,6 +3,11 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
+#if BLINKVIEW_PMV2
+// Direct csc builds lack the SDK-generated attribute. Opt into WPF's 4.8
+// DPI behavior in this executable only, without changing the shared config.
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+#endif
 namespace BlinkView {
  sealed partial class Viewer {
   HwndSource displaySource;double? displayPercent;bool displayChanged;bool restoreFullscreen;
@@ -122,6 +127,9 @@ namespace BlinkView {
    SourceInitialized+=delegate {
     displaySource=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
     if(displaySource!=null)displaySource.AddHook(DisplayMessage);
+#if BLINKVIEW_PMV2
+    if(displaySource!=null)displaySource.DpiChanged+=BeforeMonitorDpiChange;
+#endif
     SyncPhotoMonitor();
     SyncPdfPageRenderWidth();
    };
@@ -167,6 +175,9 @@ namespace BlinkView {
     }
    };
    displayTimer.Tick+=delegate {displayTimer.Stop();RepairDisplay();};
+#if BLINKVIEW_PMV2
+   Closed+=delegate {if(displaySource!=null)displaySource.DpiChanged-=BeforeMonitorDpiChange;};
+#endif
    Closed+=delegate {displayTimer.Stop();pdfMonitorTimer.Stop();pdfViewportTimer.Stop();photoResizeTimer.Stop();if(displaySource!=null) displaySource.RemoveHook(DisplayMessage);};
   }
   void SchedulePdfViewportUpdate() {
@@ -214,10 +225,63 @@ namespace BlinkView {
    RefreshPdfPages(true);
    return true;
   }
+#if BLINKVIEW_PMV2
+  bool monitorDpiPending;
+  void BeforeMonitorDpiChange(object sender,HwndDpiChangedEventArgs e) {
+   // HwndSource notifies us before WPF applies the new scale and suggested
+   // bounds. Do not mark handled. Use the final WPF layout before user input.
+   photoMonitor=IntPtr.Zero;
+   QueueMonitorProfileRefresh();
+   if(!IsLoaded||monitorDpiPending)return;
+   monitorDpiPending=true;
+   displayTimer.Stop();
+   int source=openVersion,revision=viewRevision,side=gridSide,rotation=surface.Rotation;
+   string path=current;
+   bool strip=stripMode;
+   var reading=strip?CaptureStripReadingPosition():null;
+   int topPage=reading==null?-1:stripPlan.FindIndexAtY(stripScrollY);
+   var grid=side>1&&!GridFit&&files.Length>0?CaptureGridViewportBookmark():null;
+   var single=!strip&&side==1&&HasPresentedView&&!surface.FitMode&&viewLock==null?CaptureViewport(surface):null;
+   Rect selection=CaptureDpiCrop();
+   var pending=pendingView;
+   double oldScale=e.OldDpi.DpiScaleX;
+   Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(delegate {
+    monitorDpiPending=false;
+    if(!IsLoaded)return;
+    displayTimer.Stop();displayTimer.Start();
+    if(source!=openVersion||revision!=viewRevision||side!=gridSide||strip!=stripMode||
+       path!=current||rotation!=surface.Rotation)return;
+    double scale=surface.DeviceScale;
+    if(pending!=null&&pending==pendingView&&!pending.Fit) {
+     pending.Zoom*=oldScale/scale;
+     pending.Pan*=oldScale/scale;
+    }
+    if(strip) {
+     if(reading!=null&&stripFilesSnapshot==files&&topPage<files.Length&&topPage>=0&&files[topPage]==reading.Page) {
+      ApplyStripSizing();
+      PlaceStripReadingAnchorAt(reading,topPage);
+     }
+     OnStripViewportResized();
+    } else if(side>1) {
+     if(grid!=null)RestoreGridViewportBookmark(grid);
+     ApplyGridViewToPage();
+    } else if(HasPresentedView) {
+     if(single!=null&&viewLock==null)ApplyViewport(surface,single);
+     else RefreshDisplayView(surface.Zoom*oldScale,false);
+     RestoreDpiCrop(selection);
+    }
+   }));
+  }
+#endif
   IntPtr DisplayMessage(IntPtr hwnd,int msg,IntPtr w,IntPtr l,ref bool handled) {
    // DISPLAYCHANGE, DPICHANGED, setting/work-area changes. Let WPF process first.
    if(msg==0x007e||msg==0x02e0)photoMonitor=IntPtr.Zero;
+#if BLINKVIEW_PMV2
+   // A simultaneous WM_SETTINGCHANGE must not reset the restored viewport.
+   if(msg==0x007e||msg==0x001a) {displayTimer.Stop();displayTimer.Start();}
+#else
    if(msg==0x007e||msg==0x02e0||msg==0x001a) {displayChanged=true;if(!displayPercent.HasValue) displayPercent=surface.Zoom*surface.DeviceScale;displayTimer.Stop();displayTimer.Start();}
+#endif
    return IntPtr.Zero;
   }
   void FillCurrentMonitor() {
@@ -238,7 +302,9 @@ namespace BlinkView {
    Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(delegate {
     if(!IsLoaded) return;UpdateLayout();
     RefreshDisplayView(percent,recenter);
+#if !BLINKVIEW_PMV2
     if(pendingView!=null) {if(recenter)pendingView.Pan=new Vector();if(!pendingView.Fit) pendingView.Zoom=surface.Zoom;}
+#endif
     ChoosePreviewEdge();ChooseGridEdge();
     if(!SyncPdfPageRenderWidth()) {RefreshGrid();if(current!=null)RequestForDisplay();}
    }));

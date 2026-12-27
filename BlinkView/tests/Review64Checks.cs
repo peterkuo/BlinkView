@@ -7,7 +7,11 @@ using System.Collections.Generic;
 using BlinkView;
 
 static class Review64Checks {
-    static int passed;
+    static int passed,skipped;
+    static void Skip(string reason) {
+        skipped++;
+        Console.WriteLine("Review64 SKIP: "+reason);
+    }
     static void Check(bool ok,string label) {
         if(!ok) { Console.Error.WriteLine("Review64 FAIL: "+label); throw new Exception("Review64 失敗："+label); }
         passed++;
@@ -55,6 +59,71 @@ static class Review64Checks {
         byte[] tb=Encoding.ASCII.GetBytes(type);s.Write(tb,0,4);
         if(data.Length>0)s.Write(data,0,data.Length);
         WriteBE32(len,0,PngCrc(tb,data));s.Write(len,0,4);
+    }
+
+    static byte[] ReadPngPixels(byte[] bytes,int w,int h,int depth) {
+        using(var input=new MemoryStream(bytes,false)) {
+            var image=System.Windows.Media.Imaging.BitmapFrame.Create(input,
+                System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat |
+                System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile,
+                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            Check(image.PixelWidth==w&&image.PixelHeight==h&&image.Format.BitsPerPixel==4*depth&&
+                bytes[24]==depth&&bytes[25]==6,"PNG 保留 RGBA "+depth+" 位元及預期尺寸 "+w+"x"+h);
+            int stride=w*depth/2;
+            var pixels=new byte[stride*h];
+            image.CopyPixels(pixels,stride,0);
+            return pixels;
+        }
+    }
+
+    static void CheckPngRotations(string path,byte depth) {
+        int w=3,h=2,bpp=depth/2;
+        var rgba=new byte[w*h*bpp];
+        for(int i=0;i<rgba.Length;i++)rgba[i]=(byte)(i*7+3);
+        var original=BuildSyntheticPng(w,h,depth,6,rgba);
+        var start=ReadPngPixels(original,w,h,depth);
+        File.WriteAllBytes(path,original);
+        byte[] expected=start;
+        for(int turn=1;turn<=4;turn++) {
+            var rotated=new byte[start.Length];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+                Buffer.BlockCopy(expected,(y*w+x)*bpp,rotated,(x*h+h-1-y)*bpp,bpp);
+            int prevWidth=w;w=h;h=prevWidth;
+            ImageDirectionWriter.Save(path,1);
+            var bytes=File.ReadAllBytes(path);
+            var actual=ReadPngPixels(bytes,w,h,depth);
+            Check(actual.SequenceEqual(rotated)&&(turn!=4||actual.SequenceEqual(start))&&
+                Encoding.ASCII.GetString(bytes).Contains("BlinkView64"),
+                "PNG "+depth+" 位元第 "+turn+" 次順轉逐像素與中繼資料一致");
+            expected=rotated;
+        }
+        using(var source=new MemoryStream(original))using(var once=new MemoryStream())using(var back=new MemoryStream()) {
+            PngDirectionWriter.Rewrite(source,once,1);
+            once.Position=0;
+            PngDirectionWriter.Rewrite(once,back,3);
+            Check(ReadPngPixels(back.ToArray(),w,h,depth).SequenceEqual(start)&&
+                Encoding.ASCII.GetString(back.ToArray()).Contains("BlinkView64"),"PNG 正反轉保留像素與中繼資料");
+        }
+    }
+
+    static byte[] GenerateWebp(string exe,string output,bool alpha) {
+        string inputs=alpha
+            ? "-f lavfi -i \"color=c=red@0.5:s=16x16:d=0.1,format=yuva420p\" -f lavfi -i \"color=c=blue@0.8:s=16x16:d=0.1,format=yuva420p\""
+            : "-f lavfi -i color=c=red:s=16x16:d=0.1 -f lavfi -i color=c=blue:s=16x16:d=0.1";
+        string args="-nostdin -loglevel error -n "+inputs+
+            " -filter_complex \"[0:v][1:v]concat=n=2:v=1:a=0,fps=10\" -c:v libwebp_anim "+
+            (alpha?"-lossless 0 -quality 80 ":"")+"-loop 0 \""+output+"\"";
+        var start=new System.Diagnostics.ProcessStartInfo(exe,args) {UseShellExecute=false,CreateNoWindow=true};
+        using(var process=System.Diagnostics.Process.Start(start)) {
+            if(!process.WaitForExit(10000)) {
+                try { process.Kill(); } catch(InvalidOperationException) { if(!process.HasExited)throw; }
+                if(!process.WaitForExit(5000))throw new TimeoutException("FFmpeg did not stop");
+                throw new TimeoutException("FFmpeg timed out generating "+Path.GetFileName(output));
+            }
+            Check(process.ExitCode==0&&File.Exists(output)&&new FileInfo(output).Length>32,
+                "FFmpeg generated "+Path.GetFileName(output)+" (exit "+process.ExitCode+")");
+        }
+        return File.ReadAllBytes(output);
     }
 
     static byte[] BuildSyntheticBmp32(int w,int h,byte[] bgra) {
@@ -165,28 +234,23 @@ static class Review64Checks {
                 PdfSource.RenderDirectPage=PdfTraditional.RenderOriginalPage;
             }
             // 1. PNG lossless rotation (8-bit RGBA + 16-bit RGBA + APNG rejection)
-            byte[] rgba8=new byte[3*2*4];
-            for(int i=0;i<rgba8.Length;i++)rgba8[i]=(byte)(i*7+3);
-            byte[] png0=BuildSyntheticPng(3,2,8,6,rgba8);
             string pngPath=Path.Combine(tmpDir,"sample.png");
-            File.WriteAllBytes(pngPath,png0);
-            ImageDirectionWriter.Save(pngPath,1);
-            byte[] png1=File.ReadAllBytes(pngPath);
-            Check(Encoding.ASCII.GetString(png1).Contains("BlinkView64"),"PNG 保留文字中繼資料");
-            for(int i=0;i<3;i++)ImageDirectionWriter.Save(pngPath,1);
-            byte[] png4=File.ReadAllBytes(pngPath);
-            // Reverse-rotate check via PngDirectionWriter round-trip pixel identity
-            using(var s0=new MemoryStream(png0))using(var o1=new MemoryStream())using(var o4=new MemoryStream()) {
-                PngDirectionWriter.Rewrite(s0,o1,1);
-                using(var s1=new MemoryStream(o1.ToArray()))PngDirectionWriter.Rewrite(s1,o4,3);
-                Check(o4.Length>0&&Encoding.ASCII.GetString(o4.ToArray()).Contains("BlinkView64"),"PNG 逆轉四次完整保留中繼資料");
-            }
+            CheckPngRotations(pngPath,8);
+            CheckPngRotations(Path.Combine(tmpDir,"sample16.png"),16);
             byte[] apng=BuildSyntheticPng(2,2,8,6,new byte[16],true);
             string apngPath=Path.Combine(tmpDir,"anim.png");
             File.WriteAllBytes(apngPath,apng);
             bool apngRejected=false;
             try { ImageDirectionWriter.Save(apngPath,1); } catch(NotSupportedException) { apngRejected=true; }
-            Check(apngRejected&&File.ReadAllBytes(apngPath).Length==apng.Length,"APNG 安全拒絕並保全原檔");
+            Check(apngRejected&&File.ReadAllBytes(apngPath).SequenceEqual(apng),"APNG 安全拒絕並保全原檔");
+            byte[] damagedPng=File.ReadAllBytes(pngPath);
+            damagedPng[damagedPng.Length-1]^=1;
+            string damagedPath=Path.Combine(tmpDir,"bad-crc.png");
+            File.WriteAllBytes(damagedPath,damagedPng);
+            bool crcRejected=false;
+            try { ImageDirectionWriter.Save(damagedPath,1); } catch(InvalidDataException) { crcRejected=true; }
+            Check(crcRejected&&File.ReadAllBytes(damagedPath).SequenceEqual(damagedPng),"PNG CRC 損壞時拒絕並保全原檔");
+
 
             // 2. BMP 32-bit lossless rotation (4 turns returns exact byte-for-byte identical file)
             byte[] bmpPixels=new byte[4*3*4];
@@ -247,13 +311,25 @@ static class Review64Checks {
             HeicProbeCache.Invalidate(heicPath);
             Check(HeicProbeCache.TryGet(heicPath,stamp1)==null,"HEIC 分析快取失效");
 
-            // 6. Cloud Preload Policy rules
-            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.LocalReady,false,false,1)==PreloadDecision.AllowLocal,"本機檔不受雲端開關限制");
-            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.CloudPlaceholder,true,true,0)==PreloadDecision.AllowCloudNext,"雲端下一張允許背景預載");
-            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.CloudPlaceholder,true,true,1)==PreloadDecision.SkipCloudBusy,"同時最多一個背景雲端下載");
-            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.CloudPlaceholder,true,false,0)==PreloadDecision.SkipCloudNotNext,"非瀏覽方向雲端檔不預載");
-            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.CloudPlaceholder,false,true,0)==PreloadDecision.SkipCloudDisabled,"關閉雲端預載不觸發下載");
-            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.AttributeError,true,true,0)==PreloadDecision.SkipAttributeError,"屬性讀取失敗獨立分類");
+            // Background work must never recall a placeholder, even with an old INI.
+            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.LocalReady)==PreloadDecision.AllowLocal,"本機檔預載");
+            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.CloudPlaceholder)==PreloadDecision.SkipCloudDisabled,"不觸發雲端下載");
+            Check(CloudPreloadPolicy.Evaluate(AvailabilityKind.AttributeError)==PreloadDecision.SkipAttributeError,"屬性讀取失敗獨立分類");
+
+            string crashDir=Path.Combine(tmpDir,"private-crash");
+            string crash=Path.Combine(crashDir,"crash.log");
+            var errorSample=new IOException(@"Z:\private\photo.jpg?token=secret",new Exception("personal"));
+            AppLog.WriteCrash(AppLog.Fault.Ui,errorSample,crashDir);
+            string crashLine=File.ReadAllText(crash);
+            Check(crashLine.Contains("IOException")&&crashLine.Contains(AppVersion.Display)&&
+                !crashLine.Contains("secret")&&!crashLine.Contains("photo.jpg")&&!crashLine.Contains("personal"),"crash log excludes private information");
+            AppLog.WriteCrash(AppLog.Fault.Ui,errorSample,crashDir);
+            Check(crashLine==File.ReadAllText(crash),"duplicate exception is suppressed");
+            File.WriteAllBytes(crash,new byte[256*1024]);
+            AppLog.WriteCrash(AppLog.Fault.Task,errorSample,crashDir);
+            Check(new FileInfo(crash).Length<1024&&new FileInfo(crash+".1").Length==256*1024,"crash log rotation");
+            AppLog.WriteCrash(AppLog.Fault.Terminating,errorSample,crash);
+            Check(File.Exists(crash),"inaccessible diagnostics directory is nonfatal");
 
             // 7. Diagnostics tracker median, P90 & DetailReadyMs
             var diag=new LoadDiagnosticsTracker();
@@ -383,36 +459,23 @@ static class Review64Checks {
                 Check(px2[2]==255&&px2[1]==0&&px2[3]==255,"動畫 GIF disposal=3 在第 3 幀正確還原 (1,1) 為第 1 幀紅色");
             }
 
-            // 12. Animated WebP detection & decode check (opaque + lossy ALPH+VP8 + lossless VP8L alpha)
+            // 12. Animated WebP detection & decode check (opaque and lossy alpha)
             byte[] staticWebp=BuildSyntheticWebpVp8l(8,6);
             Check(!AnimatedDecoder.IsAnimatedWebpBytes(staticWebp),"靜態 WebP 不誤判為動畫");
             string ffExe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native","ffmpeg","ffmpeg.exe");
             if(File.Exists(ffExe)) {
-                string animWebpPath=Path.Combine(tmpDir,"anim.webp");
-                var psi=new System.Diagnostics.ProcessStartInfo(ffExe,"-y -f lavfi -i color=c=red:s=16x16:d=0.1 -f lavfi -i color=c=blue:s=16x16:d=0.1 -filter_complex \"[0:v][1:v]concat=n=2:v=1:a=0,fps=10\" -c:v libwebp_anim -loop 0 \""+animWebpPath+"\"") {
-                    UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true, RedirectStandardOutput=true
-                };
-                using(var proc=System.Diagnostics.Process.Start(psi)) { proc.WaitForExit(10000); }
-                if(File.Exists(animWebpPath)&&new FileInfo(animWebpPath).Length>32) {
-                    byte[] awBytes=File.ReadAllBytes(animWebpPath);
-                    Check(AnimatedDecoder.IsAnimatedWebpBytes(awBytes),"動畫 WebP 標頭偵測正確");
-                    AnimatedSequence webpSeq;
-                    Check(AnimatedDecoder.TryDecodeWebpBytes(awBytes,System.Threading.CancellationToken.None,out webpSeq)&&webpSeq!=null&&webpSeq.Frames.Length>=2&&webpSeq.Format=="WEBP","動畫 WebP 多幀解碼成功");
-                }
-                string alphaWebpPath=Path.Combine(tmpDir,"anim_lossy_alpha.webp");
-                var psiAlpha=new System.Diagnostics.ProcessStartInfo(ffExe,"-y -f lavfi -i \"color=c=red@0.5:s=16x16:d=0.1,format=yuva420p\" -f lavfi -i \"color=c=blue@0.8:s=16x16:d=0.1,format=yuva420p\" -filter_complex \"[0:v][1:v]concat=n=2:v=1:a=0,fps=10\" -c:v libwebp_anim -lossless 0 -quality 80 -loop 0 \""+alphaWebpPath+"\"") {
-                    UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true, RedirectStandardOutput=true
-                };
-                using(var proc=System.Diagnostics.Process.Start(psiAlpha)) { proc.WaitForExit(10000); }
-                if(File.Exists(alphaWebpPath)&&new FileInfo(alphaWebpPath).Length>32) {
-                    byte[] alphaBytes=File.ReadAllBytes(alphaWebpPath);
-                    AnimatedSequence alphaSeq;
-                    Check(AnimatedDecoder.TryDecodeWebpBytes(alphaBytes,System.Threading.CancellationToken.None,out alphaSeq)&&alphaSeq!=null&&alphaSeq.Frames.Length>=2,"含透明通道 (ALPH+VP8) 動畫 WebP 解碼成功");
-                    byte[] px=new byte[4];
-                    alphaSeq.Frames[0].Bitmap.CopyPixels(new System.Windows.Int32Rect(0,0,1,1),px,4,0);
-                    Check(px[3]>60&&px[3]<200&&px[2]>60,"含透明通道動畫 WebP 保留半透明 Alpha 像素");
-                }
-            }
+                byte[] awBytes=GenerateWebp(ffExe,Path.Combine(tmpDir,"anim.webp"),false);
+                Check(AnimatedDecoder.IsAnimatedWebpBytes(awBytes),"動畫 WebP 標頭偵測正確");
+                AnimatedSequence webpSeq;
+                Check(AnimatedDecoder.TryDecodeWebpBytes(awBytes,System.Threading.CancellationToken.None,out webpSeq)&&webpSeq!=null&&webpSeq.Frames.Length>=2&&webpSeq.Format=="WEBP","動畫 WebP 多幀解碼成功");
+                byte[] alphaBytes=GenerateWebp(ffExe,Path.Combine(tmpDir,"anim_lossy_alpha.webp"),true);
+                AnimatedSequence alphaSeq;
+                Check(AnimatedDecoder.TryDecodeWebpBytes(alphaBytes,System.Threading.CancellationToken.None,out alphaSeq)&&alphaSeq!=null&&alphaSeq.Frames.Length>=2,"含透明通道 (ALPH+VP8) 動畫 WebP 解碼成功");
+                byte[] px=new byte[4];
+                alphaSeq.Frames[0].Bitmap.CopyPixels(new System.Windows.Int32Rect(0,0,1,1),px,4,0);
+                Check(px[3]>60&&px[3]<200&&px[2]>60,"含透明通道動畫 WebP 保留半透明 Alpha 像素");
+            } else Skip("Animated WebP opaque and alpha fixtures require ffmpeg.exe");
+
 
             // 13. WindowsIntegration .cbz/.cbr/.cb7 archive registration helpers
             var arcExts=WindowsIntegration.GetRegisteredArchiveExtensions();
@@ -917,17 +980,21 @@ static class Review64Checks {
                     var monitorPixel=new byte[4];
                     monitorRaster.CopyPixels(new System.Windows.Int32Rect(monitorWidth/4,monitorHeight/4,1,1),monitorPixel,4,0);
                     Check(monitorPixel[0]>150&&monitorPixel[2]<90,"4K PDF raster pixels survive release of native scratch memory");
-                    // Include the old 64 MiB boundary in an offset region.
-                    var largeRegion=new System.Windows.Int32Rect(8,7,3824,4600);
-                    var largeTile=PdfTraditional.RenderOriginalRegion(vecEntries[0],monitorWidth,monitorHeight,largeRegion,null,System.Threading.CancellationToken.None);
+                    // Place the blue rectangle's lower edge inside the four rows
+                    // straddling the 64 MiB boundary, so a displaced row is visible.
+                    var largeRegion=new System.Windows.Int32Rect(8,0,3824,4500);
                     int seamY=(64<<20)/(largeRegion.Width*4)-1;
+                    largeRegion.Y=monitorHeight*480/500-seamY-2;
+                    var largeTile=PdfTraditional.RenderOriginalRegion(vecEntries[0],monitorWidth,monitorHeight,largeRegion,null,System.Threading.CancellationToken.None);
                     int rowBytes=largeRegion.Width*4;
                     byte[] seam=new byte[rowBytes*4],expectedSeam=new byte[rowBytes*4];
                     largeTile.CopyPixels(new System.Windows.Int32Rect(0,seamY,largeRegion.Width,4),seam,rowBytes,0);
                     var seamRegion=new System.Windows.Int32Rect(largeRegion.X,largeRegion.Y+seamY,largeRegion.Width,4);
                     var reference=PdfTraditional.RenderOriginalRegion(vecEntries[0],monitorWidth,monitorHeight,seamRegion,null,System.Threading.CancellationToken.None);
                     reference.CopyPixels(expectedSeam,rowBytes,0);
-                    Check(seam.SequenceEqual(expectedSeam),"partial PDF region above 64 MiB matches an independent render across the native band boundary");
+                    int redAtCenter=rowBytes/2+2;
+                    Check(expectedSeam[redAtCenter]<90&&expectedSeam[3*rowBytes+redAtCenter]>220&&seam.SequenceEqual(expectedSeam),
+                        "partial PDF region above 64 MiB matches an independent render across the blue/white boundary");
 
                     System.Windows.Size logicalSize;
                     bool imagePage;
@@ -971,7 +1038,8 @@ static class Review64Checks {
                         new PdfSource.RasterViewport(2048,1024),out logicalSize,out imagePage,PdfSource.DefaultTextPageWidth);
                     Check(raster!=null&&usedPdfium&&!hasVisibleText&&imagePage&&fitWidth==64&&fitHeight==48&&logicalSize.Width==64,
                         "Image-only PDFs use the verified full-page raster width, even when the image isn't a JPEG");
-                    var region=new System.Windows.Int32Rect(800,1000,96,96);
+                    // Offset both axes differently around the top-left blue/white corner at (192,192).
+                    var region=new System.Windows.Int32Rect(149,163,96,96);
                     var tilePixels=new byte[96*96*4];
                     var pagePixels=new byte[tilePixels.Length];
                     using(var tileCancellation=new System.Threading.CancellationTokenSource()) {
@@ -980,7 +1048,8 @@ static class Review64Checks {
                         Check(tile.IsFrozen,"The rendered PDF viewport can be handed to the UI");
                     }
                     monitorRaster.CopyPixels(region,pagePixels,96*4,0);
-                    Check(tilePixels.SequenceEqual(pagePixels),"PDFium paints a viewport region at the same coordinates as a full raster");
+                    Check(pagePixels[2]>220&&pagePixels[pagePixels.Length-2]<90&&tilePixels.SequenceEqual(pagePixels),
+                        "PDFium paints the blue/white corner at the same coordinates as a full raster");
                     int zoomWidth=19200,zoomHeight=24000;
                     var zoomRegion=PdfSource.ViewportRegion(ref zoomWidth,ref zoomHeight,new System.Windows.Rect(0.4,0.4,0.1,0.05),16L<<20);
                     var zoomTile=PdfTraditional.RenderOriginalRegion(vecEntries[0],zoomWidth,zoomHeight,zoomRegion,null,System.Threading.CancellationToken.None);
@@ -1095,7 +1164,7 @@ static class Review64Checks {
                     Check(aRed>50,"Annotated PDF renders saved Ink stroke pixels (red="+aRed+")");
                     Check(aBlue>50,"Annotated PDF renders saved Traditional Chinese Stamp text pixels (blue="+aBlue+")");
 
-                    // PdfAnnotator: Redact box + Image stamp + ExtractPages + PageRange validation
+                    // PdfAnnotator: visual cover + image stamp + extract pages + page range validation
                     var redact=new PdfRedactRect {NormX=0.10,NormY=0.10,NormW=0.25,NormH=0.15,Color=System.Windows.Media.Color.FromRgb(10,160,40)};
                     byte[] sigPx=new byte[32*32*4];
                     for(int s=0;s<sigPx.Length;s+=4) { sigPx[s]=220; sigPx[s+1]=220; sigPx[s+2]=20; sigPx[s+3]=255; } // cyan
@@ -1115,8 +1184,9 @@ static class Review64Checks {
                         if(aBuf2[k+1]>130&&aBuf2[k+2]<50&&aBuf2[k]<80)aGreen++;
                         if(aBuf2[k]>180&&aBuf2[k+1]>180&&aBuf2[k+2]<60)aCyan++;
                     }
-                    Check(aGreen>100,"Annotated PDF renders saved Redact rectangle (green="+aGreen+")");
+                    Check(aGreen>100,"Annotated PDF renders saved visual cover (green="+aGreen+")");
                     Check(aCyan>100,"Annotated PDF renders saved Image signature stamp (cyan="+aCyan+")");
+                    CheckPdfAnnotationSafety(pdfDir,inkStroke);
 
                     string normRange;int selPages;
                     Check(PdfAnnotator.TryNormalizePageRange("1, 3-5, 2",6,out normRange,out selPages)&&normRange=="1,3-5,2"&&selPages==5,
@@ -1135,17 +1205,18 @@ static class Review64Checks {
                     Check(PdfTraditional.TryGetPageCount(unlockedOut,System.Threading.CancellationToken.None)==1,
                         "SaveUnlockedCopy creates a valid readable PDF");
 
-                    // 1458-1463 native codecs (bv_webp, bv_avif, bv_flashraw) & detail-view V2 regression checks
-                    CheckNativeCodecsAndPlugins();
-
                     // 1464 security & malformed-input regression checks (P0/P1 audit fixes)
                     Check(ArchiveSource.ClassifyOther("payload.exe.",100).BlockedExec,
                         "ClassifyOther blocks executable with trailing dot");
                     Check(ArchiveSource.ClassifyOther("payload.bat ",100).BlockedExec,
                         "ClassifyOther blocks executable with trailing space");
+                    string blockedArchive=Path.Combine(pdfDir,"blocked.zip");
+                    using(var file=File.Create(blockedArchive))
+                    using(var zip=new ZipArchive(file,ZipArchiveMode.Create))
+                    using(var data=zip.CreateEntry("payload.exe.").Open())data.WriteByte(42);
                     bool blockedExecThrew=false;
-                    try { ArchiveSource.ExtractOtherToTemp(Path.Combine(pdfDir,"nonexistent.zip"),"payload.exe.",System.Threading.CancellationToken.None); }
-                    catch(IOException) { blockedExecThrew=true; }
+                    try { ArchiveSource.ExtractOtherToTemp(blockedArchive,"payload.exe.",System.Threading.CancellationToken.None); }
+                    catch(IOException error) { blockedExecThrew=error.Message.Contains("（.exe）"); }
                     Check(blockedExecThrew,"ExtractOtherToTemp blocks trailing-dot executable before extraction");
 
                     string cyclicPdf=Path.Combine(pdfDir,"cyclic_indirect.pdf");
@@ -1178,7 +1249,7 @@ static class Review64Checks {
                     File.WriteAllText(caseFrom,"ok");
                     RenamePolicy.Move(caseFrom,caseTo);
                     Check(File.Exists(caseTo)&&File.ReadAllText(caseTo)=="ok","RenamePolicy case-only rename succeeds with short temp name");
-                }
+                } else Skip("PDFium rendering, annotation and related regression checks require --pdfium");
                 byte[] samplePx=new byte[4];
                 rendered.CopyPixels(new System.Windows.Int32Rect(rw/4,rh/4,1,1),samplePx,4,0);
                 Check(samplePx[0]>150 && samplePx[2]<90,"Track 2 轉譯中心藍色矩形像素正確 (B="+samplePx[0]+",R="+samplePx[2]+")");
@@ -1862,12 +1933,14 @@ static class Review64Checks {
                     PdfAnnotator.SaveAnnotated(r3Pdf,0,strokes,null,r3Pdf,true);
                     int pcAfter=PdfTraditional.TryGetPageCount(r3Pdf,System.Threading.CancellationToken.None);
                     Check(pcAfter==1,"1467 PdfAnnotator overwrite-original succeeds cleanly after ReleaseNativeDocumentAndWait");
-                }
+                } else Skip("PDF annotation overwrite requires PdfAnnotator");
             }
 
+            CheckNativeCodecsAndPlugins();
             CatalogChecks.Run();
             Check(true,"Sorted folder scan publishes bounded batches and observes cancellation");
-            Console.WriteLine("Review64Checks PASS ("+passed+" checks)");
+            if(skipped==0)Console.WriteLine("Review64Checks PASS ("+passed+" checks)");
+            else Console.WriteLine("Review64Checks PARTIAL ("+passed+" checks passed, "+skipped+" groups skipped)");
             return 0;
         } finally {
             try { Directory.Delete(tmpDir,true); } catch { }
@@ -2135,6 +2208,91 @@ static class Review64Checks {
         return BuildPdfFromObjects(objs,1);
     }
 
+    static void CheckPdfAnnotationSafety(string dir,PdfInkStroke stroke) {
+        string source=Path.Combine(dir,"annot_safety.pdf");
+        string target=Path.Combine(dir,"annot_safety_saved.pdf");
+        byte[] original=BuildMultiPageVectorPdf(3);
+        File.WriteAllBytes(source,original);
+        var cover=new PdfRedactRect {NormX=0.05,NormY=0.4,NormW=0.5,NormH=0.2};
+        var pages=new Dictionary<int,PdfPageAnnotations> {
+            {0,new PdfPageAnnotations {Redacts={cover}}},
+            {1,new PdfPageAnnotations {Strokes={stroke},Notes={
+                new PdfTextNote {NormX=0.1,NormY=0.2,Text="Test",WhiteBackdrop=true}}}}
+        };
+        PdfAnnotator.SaveAnnotatedPages(source,pages,target,false);
+        int total,extracted;
+        bool truncated;
+        string text=PdfAnnotator.ExtractAllText(target,out total,out extracted,out truncated);
+        Check(total==3&&extracted==3&&!truncated&&text.Contains("Page 3"),
+            "Multi-page annotation preserves unmarked trailing pages");
+        Check(text.Contains("Page 1"),"Visual cover does not remove the underlying extractable PDF text");
+        byte[] saved=File.ReadAllBytes(target);
+
+        // A valid first annotation must never let a later failed one become a partial save.
+        var invalid=new Action<PdfPageAnnotations>[] {
+            a=>a.Redacts.Add(new PdfRedactRect()),
+            a=>a.Strokes.Add(new PdfInkStroke()),
+            a=>a.Images.Add(new PdfImageStamp {NormW=0.3,NormH=0.2}),
+            a=>a.Notes.Add(new PdfTextNote {Text=" "})
+        };
+        foreach(var addInvalid in invalid) {
+            var annotations=new PdfPageAnnotations {Redacts={cover}};
+            addInvalid(annotations);
+            bool rejected=false;
+            try {
+                PdfAnnotator.SaveAnnotatedPages(source,new Dictionary<int,PdfPageAnnotations>{{0,annotations}},target,false);
+            } catch(IOException) { rejected=true; }
+            Check(rejected&&saved.SequenceEqual(File.ReadAllBytes(target))&&original.SequenceEqual(File.ReadAllBytes(source)),
+                "Invalid annotation aborts save and protects both PDFs ("+
+                (annotations.Redacts.Count>1?"cover":annotations.Strokes.Count>0?"ink":annotations.Images.Count>0?"image":"text")+")");
+        }
+
+        // Simulate a successful native save that silently dropped a page or all annotations.
+        foreach(bool overwrite in new[]{true,false}) {
+            bool injected=false,rejected=false;
+            byte[] damaged=overwrite?BuildMultiPageVectorPdf(2):original;
+            try {
+                PdfAnnotator.SaveAnnotatedPagesCore(source,pages,overwrite?source:target,overwrite,path=>{
+                    File.WriteAllBytes(path,damaged);
+                    injected=true;
+                });
+            } catch(IOException) { rejected=true; }
+            Check(injected&&rejected&&original.SequenceEqual(File.ReadAllBytes(source))&&saved.SequenceEqual(File.ReadAllBytes(target)),
+                overwrite?"Lost trailing page prevents original replacement":"Lost annotations prevent existing destination replacement");
+        }
+        // Simulate a different editor winning the race during PDFium work.
+        byte[] winner=BuildMultiPageVectorPdf(2);
+        foreach(string mode in new[]{"original","existing","appeared","removed","replaced"}) {
+            string destination=mode=="original"?source:target;
+            if(mode=="appeared")File.Delete(target);
+            bool changed=false,rejected=false;
+            try {
+                PdfAnnotator.SaveAnnotatedPagesCore(source,pages,destination,mode=="original",path=>{
+                    if(mode=="removed")File.Delete(destination);
+                    else if(mode=="replaced") {
+                        DateTime time=File.GetLastWriteTimeUtc(target);
+                        byte[] other=(byte[])saved.Clone();
+                        other[other.Length-1]^=1;
+                        File.WriteAllBytes(target+".other",other);
+                        File.SetLastWriteTimeUtc(target+".other",time);
+                        File.Replace(target+".other",target,null);
+                    } else File.WriteAllBytes(destination,winner);
+                    changed=true;
+                });
+            } catch(IOException) { rejected=true; }
+            Check(changed&&rejected&&(mode=="removed"?!File.Exists(destination):
+                mode=="replaced"?File.ReadAllBytes(destination).Last()==(saved.Last()^1):
+                winner.SequenceEqual(File.ReadAllBytes(destination))),"Protect concurrent PDF edit "+mode);
+            File.WriteAllBytes(source,original);
+            File.WriteAllBytes(target,saved);
+        }
+        PdfAnnotator.SaveAnnotatedPages(source,pages,target,false);
+        PdfAnnotator.SaveAnnotatedPages(source,pages,source,true);
+        Check(File.ReadAllBytes(source).Length>original.Length&&File.ReadAllBytes(target).Length>original.Length,
+            "Uncontested saves replace original and destination");
+        Check(!Directory.GetFiles(dir,"annot_safety*.bvtmp").Any(),"Failed PDF saves leave no annotation temporary files");
+    }
+
     static byte[] BuildSyntheticVectorTextPdf() {
         var objs=new List<byte[]>();
         objs.Add(Encoding.ASCII.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"));
@@ -2185,7 +2343,7 @@ static class Review64Checks {
             byte[] badWebp=Encoding.ASCII.GetBytes("RIFFxxxxWEBPcorruptpayload0000");
             Check(!WebpNativeDecoder.TryDecodeStaticBitmap(badWebp,0,out webpBmp,out webpOrient,out webpIcc)&&webpBmp==null,
                 "WebpNativeDecoder rejects corrupt WebP gracefully");
-        }
+        } else Skip("Static WebP native checks require bv_webp.dll");
         // 2. BSD libavif + dav1d native decoder (1460)
         if(File.Exists(Path.Combine(baseDir,"native","bv_avif.dll"))) {
             Check(AvifNativeDecoder.EnsureLoaded(),"bv_avif.dll loads with expected ABI 1460");
@@ -2193,7 +2351,7 @@ static class Review64Checks {
             byte[] badAvif=Encoding.ASCII.GetBytes("\0\0\0\x1cftypavif\0\0\0\0corruptavifdata");
             Check(!AvifNativeDecoder.TryDecodeBitmap(badAvif,0,out avifBmp,out avifOrient,out avifIcc)&&avifBmp==null,
                 "AvifNativeDecoder rejects corrupt AVIF gracefully");
-        }
+        } else Skip("AVIF native checks require bv_avif.dll");
         // 3. FlashRaw GPU/AVX2 native library (1457/1458/1463)
         string frDll=Path.Combine(baseDir,"native","flashraw","bv_flashraw.dll");
         if(IntPtr.Size==8 && File.Exists(frDll)) {
@@ -2203,7 +2361,7 @@ static class Review64Checks {
             int fw,fh,fgpu; IntPtr fptr; ulong flen;
             int frc=bv_flashraw_decode_sized(missingPath,missingPath.Length,0,1,2048,out fw,out fh,out fptr,out flen,out fgpu);
             Check(frc!=0 && fptr==IntPtr.Zero,"bv_flashraw_decode_sized returns error cleanly on missing file");
-        }
+        } else Skip("FlashRaw native checks require x64 and bv_flashraw.dll");
         // 4. Detail View V2 (Gaussian-RL + non-negative Motion-RL, 1458/1459)
         string dvDll=Path.Combine(baseDir,"plugins","detail-view","detail-view.dll");
         if(File.Exists(dvDll)) {
@@ -2222,7 +2380,7 @@ static class Review64Checks {
                 var outBmp=v2.Invoke(null,new object[]{src,rect,rect,levels,4.0,0.0,1,System.Threading.CancellationToken.None}) as System.Windows.Media.Imaging.BitmapSource;
                 Check(outBmp!=null&&outBmp.PixelWidth==64&&outBmp.PixelHeight==64,"DetailView RenderRecipeV2 Gaussian-RL + Motion-RL renders cleanly");
             }
-        }
+        } else Skip("Detail View V2 checks require detail-view.dll");
     }
 
     static byte[] BuildSyntheticTextModePdf(string prefixOps,string text) {

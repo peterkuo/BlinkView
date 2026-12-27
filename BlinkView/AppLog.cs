@@ -51,8 +51,13 @@ namespace BlinkView {
         internal static string FamilyName {get{return family.Value;}}
         internal static bool IsPackaged {get{return FamilyName.Length!=0;}}
         internal static string Scope {get{return IsPackaged?"."+FamilyName:"";}}
+        // A hosted persistence probe can bind the portable data root to its own
+        // directory before constructing any viewer. No command line or INI override.
+        static readonly string portableDataRoot=Array.IndexOf(Environment.GetCommandLineArgs(),"--safe-settings")>=0
+            ?Path.Combine(Path.GetTempPath(),"BlinkView-Safe-"+Guid.NewGuid().ToString("N"))
+            :Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlinkView");
         internal static string DataRoot {
-            get {return IsPackaged?cache.Value:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlinkView");}
+            get {return IsPackaged?cache.Value:portableDataRoot;}
         }
         internal static string TempRoot {get{return IsPackaged?temp.Value:Path.GetTempPath();}}
         internal static string SettingsRoot {get{return IsPackaged?DataRoot:AppDomain.CurrentDomain.BaseDirectory;}}
@@ -186,6 +191,54 @@ namespace BlinkView {
     }
 
     static class AppLog {
+        internal enum Fault { Ui, Domain, Terminating, Task }
+        internal enum ActionKind { Startup, Open, Key, Wheel, Navigate }
+        internal static volatile ActionKind LastAction;
+        internal static volatile int DisplayTier=-1;
+        static readonly object crashGate=new object();
+        static string lastFault;
+        static long lastFaultTicks;
+        // Do not accept arbitrary message text, exception metadata, paths, PDBs or file names.
+        // A bounded list of method tokens can be resolved against the matching build offline.
+        internal static void WriteCrash(Fault source,Exception ex,string testDirectory=null) {
+            if(!System.Threading.Monitor.TryEnter(crashGate))return;
+            try {
+                var trace=new StringBuilder();
+                if(ex!=null) {
+                    Type type=ex.GetType();
+                    trace.Append(type.Assembly==typeof(Exception).Assembly?type.Name:"OtherException");
+                    trace.AppendFormat(" HR={0:X8}",ex.HResult);
+                    var frames=new StackTrace(ex,false);
+                    for(int i=0,count=0;i<frames.FrameCount&&count<8;i++) {
+                        var method=frames.GetFrame(i).GetMethod();
+                        if(method==null||method.Module!=typeof(AppLog).Module)continue;
+                        trace.AppendFormat(" {0:X8}+{1:X}",method.MetadataToken,frames.GetFrame(i).GetILOffset());
+                        count++;
+                    }
+                }
+                var signature=source+" "+LastAction+" tier="+DisplayTier+" "+trace;
+                var now=DateTime.UtcNow;
+                if(signature==lastFault&&now.Ticks>=lastFaultTicks&&now.Ticks-lastFaultTicks<TimeSpan.TicksPerMinute)return;
+                string dir=testDirectory??LogDirectory;
+                Directory.CreateDirectory(dir);
+                string path=Path.Combine(dir,"crash.log");
+                var bytes=Encoding.UTF8.GetBytes(now.ToString("o")+" v"+AppVersion.Display+" "+signature+Environment.NewLine);
+                const int maxBytes=256*1024;
+                var file=new FileInfo(path);
+                if(file.Exists&&file.Length+bytes.Length>maxBytes) {
+                    if(File.Exists(path+".1"))File.Replace(path,path+".1",null);
+                    else File.Move(path,path+".1");
+                }
+                using(var stream=new FileStream(path,FileMode.Append,FileAccess.Write,FileShare.Read)) {
+                    if(stream.Length+bytes.Length>maxBytes)return;
+                    stream.Write(bytes,0,bytes.Length);
+                }
+                lastFault=signature;
+                lastFaultTicks=now.Ticks;
+            } catch { /* Reporting must never cause another unhandled exception. */ }
+            finally {System.Threading.Monitor.Exit(crashGate);}
+        }
+
         const long MaxBytes = 512L * 1024;
         static readonly object gate = new object();
 

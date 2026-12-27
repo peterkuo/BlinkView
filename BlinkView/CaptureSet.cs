@@ -18,6 +18,21 @@ namespace BlinkView {
     return other!=null&&!Ambiguous&&!other.Ambiguous&&Raw==other.Raw&&Jpeg==other.Jpeg&&Sidecar==other.Sidecar&&
      stamps.Count==other.stamps.Count&&stamps.All(p=>FileStamp.Same(p.Value,other.Stamp(p.Key)));
    }
+   static string MemberStem(string path,out bool side,out bool raw) {
+    side=String.Equals(Path.GetExtension(path),".xmp",StringComparison.OrdinalIgnoreCase);
+    raw=false;
+    return side?path.Substring(0,path.Length-4):RawPairView.Stem(path,out raw);
+   }
+   public IEnumerable<string> DestinationMembers(string folder) {
+    string leaf=Path.GetFileName(Stem);
+    // Ask for this stem only, then filter wildcard/short-name matches using
+    // precisely the same RAW, JPEG and XMP rules as source discovery.
+    foreach(string p in Directory.EnumerateFileSystemEntries(folder,leaf+".*")) {
+     bool side,raw;
+     string key=MemberStem(p,out side,out raw);
+     if(key!=null&&String.Equals(Path.GetFileName(key),leaf,StringComparison.OrdinalIgnoreCase))yield return p;
+    }
+   }
    void Add(string path,bool side,bool raw,PickSession.LocalPaths local) {
     if(Ambiguous)return;
     if((side?Sidecar:raw?Raw:Jpeg)!=null||!local.Safe(path,false)) {Ambiguous=true;return;}
@@ -54,9 +69,8 @@ namespace BlinkView {
      try {
       foreach(var p in Directory.EnumerateFileSystemEntries(dir.Key)) {
        token.ThrowIfCancellationRequested();
-       bool raw=false;
-       bool side=String.Equals(Path.GetExtension(p),".xmp",StringComparison.OrdinalIgnoreCase);
-       string key=side?p.Substring(0,p.Length-4):RawPairView.Stem(p,out raw);
+       bool side,raw;
+       string key=MemberStem(p,out side,out raw);
        CaptureSet group;
        if(key==null||!byStem.TryGetValue(key,out group))continue;
        try {group.Add(p,side,raw,local);}

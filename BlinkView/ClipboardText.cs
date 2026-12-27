@@ -8,6 +8,9 @@ namespace BlinkView {
         const uint Moveable=0x0002,UnicodeText=13;
 
         public static void Write(IntPtr owner,string text) {
+            WriteIfCurrent(owner,text,null);
+        }
+        internal static void WriteIfCurrent(IntPtr owner,string text,uint? expected) {
             if(owner==IntPtr.Zero)throw new ArgumentException("A clipboard owner window is required.","owner");
             int size=checked((text.Length+1)*sizeof(char));
             IntPtr memory=GlobalAlloc(Moveable,new UIntPtr((uint)size));
@@ -24,6 +27,8 @@ namespace BlinkView {
                 if(!OpenClipboard(owner))
                     throw new ExternalException("OpenClipboard failed (Win32 "+Marshal.GetLastWin32Error()+").",CannotOpen);
                 try {
+                    // Test while we own the clipboard, before replacing any newer copy.
+                    if(expected.HasValue)ClipboardPictureData.CheckSequence(expected.Value,ClipboardPictureData.Sequence(),System.Threading.CancellationToken.None);
                     if(!EmptyClipboard()||SetClipboardData(UnicodeText,memory)==IntPtr.Zero)throw new Win32Exception();
                     memory=IntPtr.Zero; // Windows owns the buffer from here.
                 } finally { CloseClipboard(); }

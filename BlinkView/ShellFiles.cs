@@ -15,7 +15,7 @@ namespace BlinkView {
             File.WriteAllText(a,"BlinkView recycle test A");
             File.WriteAllText(b,"BlinkView recycle test B");
             string[] paths={a,b};
-            var journal=new FileJournal(Recycle,Move,Move);
+            var journal=new FileJournal(Recycle,Move,Move) {CheckedMove=MoveChecked,CheckedRecycle=RecycleChecked,CheckedRestore=RestoreChecked};
             var first=journal.Execute(FileAction.Delete,a,null,paths,0,recordHistory:false);
             FileRecord second=null;
             try {
@@ -78,18 +78,56 @@ namespace BlinkView {
             if(!SupportsRecycleBin(path)) throw new RecycleUnavailableException();
             return Run(path,null,true);
         }
+        internal static string RecycleChecked(string path,FileStamp stamp) {
+            if(stamp==null)throw new FileChangedException(path);
+            if(!SupportsRecycleBin(path))throw new RecycleUnavailableException();
+            // IFileOperation accepts a Shell item, not a handle. Claim the verified
+            // file once. Shell must never look up the old name after that point.
+            string stem=Path.GetFileNameWithoutExtension(path),ext=Path.GetExtension(path);
+            string suffix=".bv-"+Guid.NewGuid().ToString("N")+ext;
+            if(suffix.Length>=255)throw new PathTooLongException();
+            string pending=Path.Combine(Path.GetDirectoryName(path),stem.Substring(0,Math.Min(stem.Length,255-suffix.Length))+suffix);
+            var claimed=VerifiedFile.Move(path,pending,stamp,false);
+            try {
+                var frozen=FileStamp.ReadPhysical(pending);
+                if(claimed==null||!claimed.SameFile(frozen))throw new FileChangedException(pending);
+                return Run(pending,null,true,frozen);
+            } catch(Exception error) {
+                var left=FileStamp.ReadPhysical(pending);
+                if(left!=null) {
+                    try {
+                        if(claimed==null||!claimed.SameFile(left))throw new FileChangedException(pending);
+                        VerifiedFile.Move(pending,path,left,false);
+                    } catch(Exception rollback) {
+                        throw new IOException(I18n.T("檔案操作未完成")+Environment.NewLine+pending+Environment.NewLine+rollback.Message,error);
+                    }
+                }
+                throw;
+            }
+        }
         public static void Move(string source,string destination) { FileJournal.Vacant(destination); Run(source,destination,false); }
-        static string Run(string source,string destination,bool delete) {
+        internal static void RestoreChecked(string source,string destination,FileStamp expected) {
+            if(expected==null)throw new FileChangedException(source);
+            FileJournal.Vacant(destination);
+            Run(source,destination,false,expected);
+        }
+        internal static FileStamp MoveChecked(string source,string destination,FileStamp stamp) {
+            FileJournal.Vacant(destination);
+            if(stamp==null)throw new FileChangedException(source);
+            return VerifiedFile.Move(source,destination,stamp,true);
+        }
+        static string Run(string source,string destination,bool delete,FileStamp expected=null) {
             IFileOperation operation=null; IShellItem item=null,folder=null;
             try {
                 operation=(IFileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("3AD05575-8857-4850-9277-11B85BDB8E09")));
                 // No automatic overwrite, no silent fallback to permanent deletion.
                 operation.SetOperationFlags(0x00080000|0x00100000|0x0400|0x0004|0x2000);
-                item=Item(source); var sink=new Sink { Destination=destination,Deleting=delete };
+                item=Item(source); var sink=new Sink { Destination=destination,Deleting=delete,Source=source,Expected=expected };
                 if(delete) operation.DeleteItem(item,sink);
                 else { folder=Item(Path.GetDirectoryName(destination)); operation.MoveItem(item,folder,Path.GetFileName(destination),sink); }
                 try {operation.PerformOperations();}
-                catch(Exception) {if(sink.RecycleRefused)throw new RecycleUnavailableException();throw;}
+                catch(Exception) {if(sink.Changed)throw new FileChangedException(source);if(sink.RecycleRefused)throw new RecycleUnavailableException();throw;}
+                if(sink.Changed)throw new FileChangedException(source);
                 if(sink.RecycleRefused)throw new RecycleUnavailableException();
                 bool aborted; operation.GetAnyOperationsAborted(out aborted);
                 if(sink.Error<0) Marshal.ThrowExceptionForHR(sink.Error);
@@ -138,15 +176,29 @@ namespace BlinkView {
         }
         [ComVisible(true),ClassInterface(ClassInterfaceType.None)]
         public sealed class Sink : ISink {
+            internal string Source;
+            internal FileStamp Expected;
+            internal bool Changed;
             public string Result,Destination; public bool Deleting,Completed,RecycleRefused; public int Error;
             public int StartOperations() { return 0; } public int FinishOperations(int result) { if(result<0) Error=result; return 0; }
             public int PreRenameItem(uint f,IShellItem i,string n) { return 0; }
             public int PostRenameItem(uint f,IShellItem i,string n,int r,IShellItem c) { return 0; }
-            public int PreMoveItem(uint f,IShellItem i,IShellItem d,string n) { return File.Exists(Destination)||Directory.Exists(Destination)?unchecked((int)0x80070050):0; }
+            public int PreMoveItem(uint f,IShellItem i,IShellItem d,string n) {
+                if(File.Exists(Destination)||Directory.Exists(Destination))return unchecked((int)0x80070050);
+                if(Expected!=null&&!FileStamp.Same(Expected,FileStamp.ReadPhysical(Source))) {
+                    Changed=true;
+                    return unchecked((int)0x80004004);
+                }
+                return 0;
+            }
             public int PostMoveItem(uint f,IShellItem i,IShellItem d,string n,int r,IShellItem c) { Error=r; Completed=r>=0; return 0; }
             public int PreCopyItem(uint f,IShellItem i,IShellItem d,string n) { return 0; }
             public int PostCopyItem(uint f,IShellItem i,IShellItem d,string n,int r,IShellItem c) { return 0; }
-            public int PreDeleteItem(uint f,IShellItem i) { RecycleRefused=(f&0x80)==0;return RecycleRefused?unchecked((int)0x80004004):0; }
+            public int PreDeleteItem(uint f,IShellItem i) {
+                RecycleRefused=(f&0x80)==0;
+                Changed=Expected!=null&&!FileStamp.Same(Expected,FileStamp.ReadPhysical(Source));
+                return RecycleRefused||Changed?unchecked((int)0x80004004):0;
+            }
             public int PostDeleteItem(uint f,IShellItem i,int r,IShellItem c) {
                 Error=r; Completed=r>=0;
                 if(r>=0 && c!=null) try { IntPtr name; c.GetDisplayName(0x80028000,out name); try { Result=Marshal.PtrToStringUni(name); } finally { Marshal.FreeCoTaskMem(name); } } catch(Exception ex) { Error=Marshal.GetHRForException(ex); }

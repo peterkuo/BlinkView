@@ -95,17 +95,16 @@ namespace BlinkView {
                         record.ViewStamp=stamp;
                         return;
                     }
-                    {
-                        before=forward.HasValue?FileFingerprint.Read(physical):FileFingerprint.ReadDisplayed(physical,displayed,restoredImage);
-                        if(forward.HasValue&&(record.RotationStamp==null||!record.RotationStamp.Matches(before)))
-                            throw new FileChangedException(physical);
-                    }
-                    if(!record.ViewOnly) {
-                        if(ArchiveSource.IsEntry(path))throw new FileChangedException(path);
-                        ImageDirectionWriter.SaveChecked(path,step,before.Stamp);
-                        written=true;
-                    }
-                    after=written?FileFingerprint.Read(path):before;
+                    before=forward.HasValue?FileFingerprint.Read(physical):FileFingerprint.ReadDisplayed(physical,displayed,restoredImage);
+                    if(forward.HasValue&&(record.RotationStamp==null||!record.RotationStamp.Matches(before)))
+                        throw new FileChangedException(physical);
+                    if(ArchiveSource.IsEntry(path))throw new FileChangedException(path);
+                    var published=ImageDirectionWriter.SaveRotationChecked(path,step,before.Stamp);
+                    written=true;
+                    after=FileFingerprint.Read(path);
+                    // A competing rename between publication and hashing must never
+                    // inherit this rotation's journal, rating or checked state.
+                    if(!FileStamp.Same(published,after.Stamp))throw new FileChangedException(path);
                 });
                 journal.CommitRotation(record,before,after,forward);
             } catch(Exception ex) {
@@ -114,6 +113,13 @@ namespace BlinkView {
                 return false;
             } finally {fileBusy=savingRotation=false;}
             if(!IsLoaded)return true;
+            if(written) {
+                RefreshRotatedPick(path,before.Stamp,after.Stamp);
+                RefreshRotatedRating(path,before.Stamp,after.Stamp);
+                // A checkpoint stores every catalog identity, even if this
+                // particular image has no rating and is currently unchecked.
+                PicksChanged();
+            }
             bool here=PicturePath.Comparer.Equals(current,path);
             if(record.ViewOnly) {
                 SetTurns(path,ViewTurns(path)+step);

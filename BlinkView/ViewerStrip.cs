@@ -169,6 +169,28 @@ namespace BlinkView {
         int stripLastFirst = -1, stripLastLast = -1, stripLastDirection;
         int stripRefreshQueued;
         string[] stripFilesSnapshot;
+        int stripSession;
+        // Only an explicit menu command may outlive the temporary change of current page.
+        sealed class StripFileTarget {
+            internal int Session,Generation;
+            internal string[] Files;
+            internal string Path;
+            internal FileStamp Stamp;
+        }
+        StripFileTarget CaptureStripTarget(string path) {
+            return !stripMode||path==null?null:new StripFileTarget {
+                Session=stripSession,Generation=openVersion,Files=files,Path=path,Stamp=DisplayedStamp(path)
+            };
+        }
+        bool RequireFileTarget(string path,StripFileTarget target) {
+            if(target==null)return RequirePictureTarget(path)&&RequireDrawnFile(path);
+            if(fileBusy||restoringWork||benchmarking)return false;
+            // DisplayedStamp accepts only visible, painted pages of the current strip snapshot.
+            if(stripMode&&target.Session==stripSession&&target.Generation==openVersion&&
+               target.Files==files&&target.Path==path&&FileStamp.Same(target.Stamp,DisplayedStamp(path)))return true;
+            Notice(I18n.T("圖片尚未顯示，請稍候再操作。"));
+            return false;
+        }
         readonly HashSet<string> stripDrawnPaths=new HashSet<string>(PicturePath.Comparer);
         readonly Dictionary<string,FileStamp> stripDrawnStamps=new Dictionary<string,FileStamp>(PicturePath.Comparer);
         bool RequireDrawnFile(string path) {
@@ -432,6 +454,7 @@ namespace BlinkView {
                 atTop=stripEntryRotation==0&&h>=surface.ActualHeight&&Math.Abs((h-surface.ActualHeight)*0.5-surface.Pan.Y)<0.5;
             }
             surface.ClearHistory();
+            stripSession++;
             stripMode = true;
             pdfPageZoom.Clear();
             stripReturnPath = null;
@@ -563,8 +586,12 @@ namespace BlinkView {
         }
 
         void PlaceStripReadingAnchor(RecentFolders.ReadingPosition anchor) {
-            double vh=StripViewportHeight(),w=stripPlan.WidthOf(index);
-            stripScrollY=stripPlan.ClampScroll(stripPlan.TopOf(index)+anchor.Y*stripPlan.HeightOf(index)-(anchor.Strip?0:vh*0.5),vh);
+            PlaceStripReadingAnchorAt(anchor,index);
+        }
+
+        void PlaceStripReadingAnchorAt(RecentFolders.ReadingPosition anchor,int at) {
+            double vh=StripViewportHeight(),w=stripPlan.WidthOf(at);
+            stripScrollY=stripPlan.ClampScroll(stripPlan.TopOf(at)+anchor.Y*stripPlan.HeightOf(at)-(anchor.Strip?0:vh*0.5),vh);
             stripTargetScrollY=stripScrollY;
             stripPanX=StripPlan.PanForPageCenter(anchor.X,w,StripViewportWidth());
             if(HorizontalDocument()!=null)RememberPdfPan(w,StripViewportWidth(),stripPanX);
@@ -634,6 +661,7 @@ namespace BlinkView {
             stripQualityAction="PageJump";
             if (!stripMode || files.Length == 0) return;
             if((targetIndex<0||targetIndex>=files.Length)&&TryComicJump(targetIndex<0?-1:1))return;
+            if(comicJump!=null&&!readingWholeComic)CancelComicJump();
             int clamped = Math.Max(0, Math.Min(files.Length - 1, targetIndex));
             StopStripAnimation();
             double vh = StripViewportHeight();
@@ -656,6 +684,7 @@ namespace BlinkView {
         void StripScrollBy(double deltaY, bool smooth) {
             if (!stripMode || files.Length == 0) return;
             if (Math.Abs(deltaY) < 0.01) return;
+            CancelOppositeComicJump(Math.Sign(deltaY));
             pdfSearchRevealPath=null;
             stripDirection = deltaY >= 0 ? 1 : -1;
             double vh = StripViewportHeight();
@@ -671,6 +700,7 @@ namespace BlinkView {
 
         void StripScrollTo(double targetY, bool smooth) {
             if (!stripMode || files.Length == 0) return;
+            if(stripQualityAction=="ProgressDrag"&&comicJump!=null&&!readingWholeComic)CancelComicJump();
             stripPdfPageJump = false;
             double vh = StripViewportHeight();
             double clamped = stripPlan.ClampScroll(targetY, vh);
@@ -807,6 +837,7 @@ namespace BlinkView {
             double vh = StripViewportHeight();
             if (Math.Abs(dy) > 0.01) {
                 stripDirection = dy < 0 ? 1 : -1;
+                CancelOppositeComicJump(stripDirection);
                 stripPdfPageJump = false;
             }
             stripScrollY = stripPlan.ClampScroll(stripScrollY - dy, vh);
@@ -946,6 +977,7 @@ namespace BlinkView {
                 current = files[index];
                 presentedPath = current;
                 presentedPosition = (index + 1) + "/" + files.Length;
+                if(pdfSearchDocument!=null&&!IsPdfPageOf(current,pdfSearchDocument))ResetPdfSearch();
                 UpdatePdfTraditional();
                 UpdateInfo();
                 RefreshInspectorIfOpen();
@@ -1052,7 +1084,6 @@ namespace BlinkView {
             }
 
             Picture ready;
-            loader.PreloadNextCloudPhoto = !settings.DisableBackgroundPreload&&settings.PreloadNextCloudPhoto;
             loader.ConfigureNeighbors(ahead+behind,0);
             long screenBytes=0,seamBytes=0;
             string[] history=null;
@@ -1075,7 +1106,7 @@ namespace BlinkView {
                     (activeIdx+1<files.Length&&stripPlan.TopOf(activeIdx+1)<stripScrollY+vh+step))
                     seamBytes=4L*(long)Math.Ceiling(width+PdfSource.RegionPadding)*PdfSource.RegionPadding;
             }
-            var job = loader.Request(activePath, edge, neighbors, edge, out ready, Math.Max(0, files.Length - 1), visible, DirectionalCloudCandidates(), 0,
+            var job = loader.Request(activePath, edge, neighbors, edge, out ready, Math.Max(0, files.Length - 1), visible, 0,
                 PdfReadingPagesAhead(activePath,stripDirection<0?first:last,stripDirection),reserveStripBases:pdfBases,
                 screenRows:pdfBases?0:(int)Math.Ceiling(vh*surface.DeviceScale),
                 stripDemand:new PdfStripDemand{ScreenBytes=screenBytes,SeamBytes=seamBytes,History=history,

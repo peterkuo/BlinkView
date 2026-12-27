@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -10,7 +11,17 @@ namespace BlinkView {
   bool closingAfterExport, batchExportBusy;
   CancellationTokenSource batchExportCancel;
 
-  async void CopyPictures(string[] paths,bool copyBrowseList=false) {
+  Dictionary<string,FileStamp> CaptureCopySources(string[] paths,bool copyBrowseList) {
+   var selected=new Dictionary<string,FileStamp>(PicturePath.Comparer);
+   var containers=new Dictionary<string,FileStamp>(StringComparer.OrdinalIgnoreCase);
+   foreach(string path in paths)selected[path]=copyBrowseList&&!picked.Contains(path)
+    ?SelectionStamp(path,containers):PickedCopyStamp(path);
+   return selected;
+  }
+
+  // The disposable review build supplies a folder without interacting with the shell.
+  partial void SupplyExportFolder(ref string folder);
+  async void CopyPictures(string[] paths,Action closeReview,bool copyBrowseList=false) {
    if(batchExportBusy||fileBusy||restoringWork){Notice(I18n.T("另有檔案工作進行中。"));return;}
    if(paths.Length==0){Notice(NoVisiblePicksMessage());return;}
    batchExportBusy=true;
@@ -18,9 +29,13 @@ namespace BlinkView {
    Window progressWindow=null;
    bool finished=false;
    try {
+    // The review window owns the last shown thumbnail identities.
+    var selected=CaptureCopySources(paths,copyBrowseList);
+    closeReview();
     string caption=copyBrowseList?CopyBrowseListLabel(paths.Length):BatchActionLabel(FileAction.Copy,paths.Length);
-    string folder;
-    using(var picker=new System.Windows.Forms.FolderBrowserDialog {
+    string folder=null;
+    SupplyExportFolder(ref folder);
+    if(folder==null)using(var picker=new System.Windows.Forms.FolderBrowserDialog {
      Description=caption.TrimEnd('…')+I18n.T("（同名檔會另取檔名）"),
      SelectedPath=settings.CopyFolder
     }) {
@@ -57,7 +72,7 @@ namespace BlinkView {
      status.Text=I18n.F("正在複製 {0} / {1} 張",item.Item1.ToString("N0"),item.Item2.ToString("N0"))+"\n"+item.Item3;
      bar.Value=item.Item1;
     });
-    var result=await Task.Run(()=>ExportBatch.Run(paths,folder,token,
+    var result=await Task.Run(()=>ExportBatch.RunChecked(paths,folder,selected,token,
      (done,total,name)=>reporter.Report(Tuple.Create(done,total,name))));
     var batch=journal.AddBatch(result.Completed.ToArray());
     finished=true;

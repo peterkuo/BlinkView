@@ -332,8 +332,15 @@ namespace BlinkView {
             Closed+=delegate {colorTimer.Stop();};
         }
         IntPtr ColorMessage(IntPtr hwnd,int message,IntPtr wp,IntPtr lp,ref bool handled) {
-            if(message==0x7e||message==0x1a){colorDevice=null;colorTimer.Stop();colorTimer.Start();}
+            if(message==0x7e||message==0x1a)QueueMonitorProfileRefresh();
             return IntPtr.Zero;
+        }
+        void QueueMonitorProfileRefresh() {
+            // Recheck the destination even if DIPs, resolution or device name
+            // stay the same. Keep the color transforms if the profile matches.
+            colorDevice=null;
+            colorTimer.Stop();
+            colorTimer.Start();
         }
         void UpdatePhotoDisplay(bool refresh) {
             IntPtr hwnd=new WindowInteropHelper(this).Handle;if(hwnd==IntPtr.Zero)return;
@@ -349,7 +356,7 @@ namespace BlinkView {
             var display=PhotoDisplay.Standard;
             if(!String.IsNullOrEmpty(path)) {
                 try{display=PhotoDisplay.ForMonitor(path);}
-                catch(Exception ex){AppLog.Write("ICC","Could not use monitor profile "+path,ex);}
+                catch(Exception ex){AppLog.Write("ICC","Using sRGB after monitor profile error ("+ex.GetType().Name+")");}
             }
             colorProfilePath=path;colorProfileStamp=stamp;SetPhotoDisplay(display);
         }

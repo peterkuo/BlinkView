@@ -12,6 +12,8 @@ namespace BlinkView {
     sealed partial class Viewer {
         bool cropActive;
         CancellationTokenSource cropRenderJob;
+        string cropPath;
+        FileStamp cropStamp;
         double cropAspect; // 0 = free, >0 = width/height
         bool cropHasSelection;
         Rect cropRect; // in cropOverlay coordinates
@@ -152,6 +154,8 @@ namespace BlinkView {
             if (fileBusy || restoringWork || benchmarking || cropActive || files.Length==0) return;
             string path=FocusedPicture();
             if(path==null) {if(surface.ShowingHistory)RequirePictureTarget(null);return;}
+            cropPath=path;
+            cropStamp=DisplayedStamp(path);
             cropReturnToGrid=gridSide>1;
             cropReturnToStrip=stripMode;
             cropAnchor=CaptureStripReadingPosition();
@@ -166,6 +170,7 @@ namespace BlinkView {
             if(pendingCrop==null||!PicturePath.Comparer.Equals(pendingCrop,current)||!HasPresentedView||stripMode||gridSide!=1)return;
             if(surface.Picture.Direct!=null && surface.Picture.Region==null) { Detail();return; }
             pendingCrop=null;
+            if(cropStamp==null)cropStamp=surface.Picture.SourceStamp;
             cropFlip=surface.FlipHorizontal;
             if (cropFlip) { surface.FlipHorizontal = false; surface.Refresh(); UpdateInfo(); }
             StopSlideshow(); StopSequentialHold(); StopRandomHold(); HideHoverUi(); CloseInspector(); SuspendAnimationForModal();
@@ -191,6 +196,7 @@ namespace BlinkView {
             if (!cropActive) return;
             if(cropRenderJob!=null)cropRenderJob.Cancel();
             cropActive = false;
+            cropPath=null;cropStamp=null;
             cropHasSelection = false;
             cropDragMode = 0;
             if (cropOverlay.IsMouseCaptured) cropOverlay.ReleaseMouseCapture();
@@ -421,14 +427,63 @@ namespace BlinkView {
             el.Width = Math.Max(0, w); el.Height = Math.Max(0, h);
         }
 
-        Int32Rect ComputeCropPixelRect() {
-            var pic = ShowingDevelopedRaw ? surface.Picture : (current != null ? loader.GetExactPreview(current, 0) : null) ?? surface.Picture;
-            if (pic == null || (pic.Bitmap == null && pic.Region==null)) return Int32Rect.Empty;
+        Picture CropPicture(out bool photo) {
+            var shown=surface.Picture;
+            photo=shown!=null && !shown.IsPdf && !shown.RawPreview && !ShowingDevelopedRaw &&
+                !RawPreviewDecoder.IsRawExtension(Path.GetExtension(current));
+            if(shown==null || ShowingDevelopedRaw || shown.Region!=null || current==null)return shown;
+            var cached=loader.GetExactPreview(current,0);
+            if(cached==null || cached.Bitmap==null || !FileStamp.Same(shown.SourceStamp,cached.SourceStamp))return shown;
+            if(photo && (cached.Width!=shown.Width || cached.Height!=shown.Height ||
+                cached.Orientation!=shown.Orientation || !FullCropPixels(cached)))return shown;
+            return cached;
+        }
+
+        static bool FullCropPixels(Picture p) {
+            return p.Bitmap!=null && p.PixelWidth==p.Width && p.PixelHeight==p.Height &&
+                (p.Metrics==null || !p.Metrics.UsedEmbeddedThumbnail);
+        }
+
+        bool TryCropPixelSize(out int outW,out int outH) {
+            bool photo;
+            var pic=CropPicture(out photo);
+            outW=outH=0;
+            if (pic == null || (pic.Bitmap == null && pic.Region==null)) return false;
             int rot = ((surface.Rotation % 360) + 360) % 360;
-            int width=pic.PdfDirectOriginal||pic.Region!=null?pic.Width:pic.PixelWidth;
-            int height=pic.PdfDirectOriginal||pic.Region!=null?pic.Height:pic.PixelHeight;
-            int outW = rot % 180 == 0 ? width : height;
-            int outH = rot % 180 == 0 ? height : width;
+            bool original=photo||pic.PdfDirectOriginal||pic.Region!=null;
+            int width=original?pic.Width:pic.PixelWidth;
+            int height=original?pic.Height:pic.PixelHeight;
+            outW = rot % 180 == 0 ? width : height;
+            outH = rot % 180 == 0 ? height : width;
+            return outW>0&&outH>0;
+        }
+
+#if BLINKVIEW_PMV2
+        Rect CaptureDpiCrop() {
+            if(!cropActive)return Rect.Empty;
+            // A drag anchor belongs to the old overlay coordinates.
+            cropDragMode=0;
+            if(cropOverlay.IsMouseCaptured)cropOverlay.ReleaseMouseCapture();
+            int w,h;
+            if(!cropHasSelection||cropRect.IsEmpty||!TryCropPixelSize(out w,out h))return Rect.Empty;
+            Int32Rect px=ComputeCropPixelRect();
+            return new Rect((double)px.X/w,(double)px.Y/h,(double)px.Width/w,(double)px.Height/h);
+        }
+
+        void RestoreDpiCrop(Rect selection) {
+            if(!cropActive||!cropHasSelection||selection.IsEmpty)return;
+            Rect image=CropImageFullScreenRect();
+            if(image.IsEmpty||image.Width<1||image.Height<1)return;
+            // Preserve the selected source pixels, even if an edge is now off screen.
+            cropRect=new Rect(image.Left+selection.Left*image.Width,image.Top+selection.Top*image.Height,
+                selection.Width*image.Width,selection.Height*image.Height);
+            UpdateCropVisuals();
+        }
+#endif
+
+        Int32Rect ComputeCropPixelRect() {
+            int outW,outH;
+            if(!TryCropPixelSize(out outW,out outH))return Int32Rect.Empty;
             Rect full = CropImageFullScreenRect();
             if (full.Width < 1 || full.Height < 1) return new Int32Rect(0, 0, outW, outH);
             Rect target = cropHasSelection && !cropRect.IsEmpty ? cropRect : CropImageScreenBounds();
@@ -445,23 +500,37 @@ namespace BlinkView {
         }
 
         async Task<BitmapSource> BuildCroppedBitmap() {
-            var pic = ShowingDevelopedRaw ? surface.Picture : (current != null ? loader.GetExactPreview(current, 0) : null) ?? surface.Picture;
+            bool photo;
+            var pic=CropPicture(out photo);
             if (pic == null || (pic.Bitmap == null && pic.Region==null)) return null;
+            if(!PicturePath.Comparer.Equals(cropPath,current) || !FileStamp.Same(cropStamp,pic.SourceStamp))
+                throw new IOException(I18n.T("檔案已變更或無法核對，已略過。"));
             int rot = ((surface.Rotation % 360) + 360) % 360;
             Int32Rect rect = ComputeCropPixelRect();
             if (rect.Width <= 0 || rect.Height <= 0) return null;
-            if(pic.Region!=null || pic.PdfDirectOriginal&&(pic.PixelWidth!=pic.Width||pic.PixelHeight!=pic.Height)) {
+            if(photo || pic.Region!=null || pic.PdfDirectOriginal&&(pic.PixelWidth!=pic.Width||pic.PixelHeight!=pic.Height)) {
                 string path=current;
-                var theme=pic.Region==null?PdfSource.ThemeForPage(!pic.PdfNativeImagePage):null;
-                if(pic.Region!=null && (long)rect.Width*rect.Height>TallImagePolicy.MaxFullPixels)
+                var owner=loader;
+                var theme=pic.PdfDirectOriginal?PdfSource.ThemeForPage(!pic.PdfNativeImagePage):null;
+                if((photo||pic.Region!=null) && (long)rect.Width*rect.Height>TallImagePolicy.MaxFullPixels)
                     throw new InvalidOperationException(I18n.T("無法取得原尺寸圖片。"));
                 var job=new CancellationTokenSource();
                 cropRenderJob=job;
                 try {
-                    var source=await Task.Run(()=>RenderOriginalCrop(path,pic,rect,rot,theme,job.Token),job.Token);
+                    var source=await Task.Run(()=>{
+                        if(photo)return RenderPhotoCrop(owner,path,pic,rect,rot,job.Token);
+                        using(var guard=ExportBatch.GuardSource(path,pic.SourceStamp))
+                            return RenderOriginalCrop(path,pic,rect,rot,theme,job.Token);
+                    },job.Token);
                     job.Token.ThrowIfCancellationRequested();
-                    if(!cropActive||!PicturePath.Comparer.Equals(path,current))throw new OperationCanceledException();
+                    if(!cropActive || !HasPresentedView || owner!=loader || !PicturePath.Comparer.Equals(path,current) ||
+                        !FileStamp.Same(pic.SourceStamp,surface.Picture.SourceStamp) ||
+                        rot!=((surface.Rotation%360)+360)%360 || rect!=ComputeCropPixelRect())
+                        throw new OperationCanceledException();
                     return source;
+                } catch {
+                    job.Token.ThrowIfCancellationRequested();
+                    throw;
                 } finally {cropRenderJob=null;job.Dispose();}
             }
             if (rot == 0 && pic.Slices != null && pic.Slices.Length > 0) {
@@ -474,12 +543,77 @@ namespace BlinkView {
             return cropped;
         }
 
-        static BitmapSource RenderOriginalCrop(string path,Picture picture,Int32Rect rect,int rotation,Action<byte[]> theme,CancellationToken token) {
-            int width=picture.Width,height=picture.Height;
+        static Int32Rect CropSourceRect(Int32Rect rect,int width,int height,int rotation) {
             Int32Rect region=rect;
             if(rotation==90)region=new Int32Rect(rect.Y,height-rect.X-rect.Width,rect.Height,rect.Width);
             else if(rotation==180)region=new Int32Rect(width-rect.X-rect.Width,height-rect.Y-rect.Height,rect.Width,rect.Height);
             else if(rotation==270)region=new Int32Rect(width-rect.Y-rect.Height,rect.X,rect.Height,rect.Width);
+            return region;
+        }
+
+        static BitmapSource RenderPhotoRegion(Loader owner,string path,Picture pic,Int32Rect rect,int rotation,CancellationToken token) {
+            long bytes=(long)rect.Width*rect.Height*4;
+            if(!owner.ChargeAuxiliaryPixels(bytes))throw new IOException(I18n.T("無法取得原尺寸圖片。"));
+            try {
+                var part=RenderOriginalCrop(path,pic,rect,rotation,null,token);
+                return PhotoDisplay.Convert(part,pic.SourceProfile,null);
+            } finally {owner.ChargeAuxiliaryPixels(-bytes);}
+        }
+
+        static BitmapSource RenderPhotoCrop(Loader owner,string path,Picture pic,Int32Rect rect,int rotation,CancellationToken token) {
+            using(var scope=new ArchiveScope(true,token))
+            using(var guard=ExportBatch.GuardSource(path,pic.SourceStamp)) {
+                token.ThrowIfCancellationRequested();
+                if(pic.Region!=null)return RenderPhotoRegion(owner,path,pic,rect,rotation,token);
+                var full=pic;
+                long charge=0;
+                if(!FullCropPixels(pic)) {
+                    long pixels=(long)pic.Width*pic.Height;
+                    if(pixels>TallImagePolicy.MaxFullPixels || !owner.ChargeAuxiliaryPixels(pixels*4)) {
+                        // A small selection may still fit. Probe a private descriptor, never mutate the displayed preview.
+                        var probe=new Picture {Bitmap=pic.Bitmap,Width=pic.Width,Height=pic.Height,Orientation=pic.Orientation,
+                            SourceStamp=pic.SourceStamp,SourceProfile=pic.SourceProfile,Metrics=pic.Metrics};
+                        LongRasterSource.PrepareRegion(path,probe);
+                        token.ThrowIfCancellationRequested();
+                        if(probe.Region!=null)return RenderPhotoRegion(owner,path,probe,rect,rotation,token);
+                        throw new IOException(I18n.T("無法取得原尺寸圖片。"));
+                    }
+                    charge=pixels*4;
+                }
+                try {
+                    if(charge!=0) {
+                        try {full=Decoder.Read(path,0);}
+                        finally {GpuJpeg.ReleaseThread();FastImageDecoder.ReleaseThread();HeicFastDecoder.ReleaseThread();}
+                        token.ThrowIfCancellationRequested();
+                        int angle=JpegDirectionWriter.RotationBetween(full.Orientation,pic.Orientation);
+                        if(!FullCropPixels(full) || (angle%180==0?full.Width:full.Height)!=pic.Width ||
+                            (angle%180==0?full.Height:full.Width)!=pic.Height ||
+                            (angle==0 && full.Orientation!=pic.Orientation))
+                            throw new IOException(I18n.T("無法取得原尺寸圖片。"));
+                        rotation=(rotation+angle)%360;
+                    }
+                    // Crop the source-space samples before rotation, including across slice boundaries.
+                    var region=CropSourceRect(rect,full.Width,full.Height,rotation);
+                    BitmapSource image=full.CropRegion(region);
+                    if(rotation!=0)image=new TransformedBitmap(image,new RotateTransform(rotation));
+                    if(!image.IsFrozen)image.Freeze();
+                    token.ThrowIfCancellationRequested();
+                    // A WPF CroppedBitmap otherwise retains the temporary full decode after its budget is returned.
+                    if(charge!=0 && full.Slices==null && (region.Width!=full.Width || region.Height!=full.Height)) {
+                        int stride=checked((rect.Width*image.Format.BitsPerPixel+7)/8);
+                        byte[] data=new byte[checked(stride*rect.Height)];
+                        image.CopyPixels(data,stride,0);
+                        image=BitmapSource.Create(rect.Width,rect.Height,96,96,image.Format,image.Palette,data,stride);
+                        image.Freeze();
+                    }
+                    return image;
+                } finally {if(charge!=0)owner.ChargeAuxiliaryPixels(-charge);}
+            }
+        }
+
+        static BitmapSource RenderOriginalCrop(string path,Picture picture,Int32Rect rect,int rotation,Action<byte[]> theme,CancellationToken token) {
+            int width=picture.Width,height=picture.Height;
+            Int32Rect region=CropSourceRect(rect,width,height,rotation);
             BitmapSource image;
             if(picture.Region!=null) {
                 // Read original samples, never the scaled or monitor-corrected view.
@@ -502,16 +636,33 @@ namespace BlinkView {
         }
 
         async void ExecuteCropCopy() {
-            if(cropRenderJob!=null)return;
             try {
-                var bmp = await BuildCroppedBitmap();
-                if (bmp == null) { EndCropMode(); return; }
-                CancelClipboardImage();
-                Clipboard.SetImage(bmp);
-                EndCropMode();
-                Notice(I18n.F("已複製截圖到剪貼簿（{0} × {1}）。", bmp.PixelWidth, bmp.PixelHeight));
+                await CopyCropAsync(ClipboardPictureData.Sequence,Clipboard.SetImage);
             } catch (OperationCanceledException) { } catch (Exception ex) {
                 Notice(I18n.T("複製截圖失敗：") + ex.Message);
+            }
+        }
+
+        async Task CopyCropAsync(Func<uint> sequence,Action<BitmapSource> publish) {
+            if(cropRenderJob!=null)return;
+            uint expected=sequence();
+            CancelClipboardImage();
+            int ticket=++inspectorCopyVersion;
+            var job=new CancellationTokenSource();
+            clipboardImageJob=job;
+            try {
+                var bmp = await BuildCroppedBitmap();
+                if(!IsLoaded || ticket!=inspectorCopyVersion || job.IsCancellationRequested)return;
+                if (bmp == null) { EndCropMode(); return; }
+                using(var guard=ExportBatch.GuardSource(cropPath,cropStamp)) {
+                    ClipboardPictureData.CheckSequence(expected,sequence(),job.Token);
+                    publish(bmp);
+                }
+                EndCropMode();
+                Notice(I18n.F("已複製截圖到剪貼簿（{0} × {1}）。", bmp.PixelWidth, bmp.PixelHeight));
+            } finally {
+                if(ReferenceEquals(clipboardImageJob,job))clipboardImageJob=null;
+                job.Dispose();
             }
         }
 
@@ -528,10 +679,15 @@ namespace BlinkView {
                 if (!String.IsNullOrEmpty(dir) && Directory.Exists(dir)) dlg.InitialDirectory = dir;
             }
             string source=current;
+            var stamp=cropStamp;
             FileStamp replace;
             if(!ChooseImageCopyPath(dlg,source,false,out replace))return null;
+            if(!cropActive || !HasPresentedView || !PicturePath.Comparer.Equals(source,current) ||
+                !FileStamp.Same(stamp,surface.Picture.SourceStamp))
+                throw new IOException(I18n.T("檔案已變更或無法核對，已略過。"));
             string destination=dlg.FileName;
-            WriteImageCopy(source,destination,replace,false,s=>EncodeImageCopy(bmp,destination,s),CancellationToken.None);
+            using(var guard=ExportBatch.GuardSource(source,stamp))
+                WriteImageCopy(source,destination,replace,false,s=>EncodeImageCopy(bmp,destination,s),CancellationToken.None);
             return destination;
         }
 

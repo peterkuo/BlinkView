@@ -497,7 +497,7 @@ namespace BlinkView {
         string inspectorCurrentPath;
         BitmapSource inspectorCurrentPicBitmap;
         int inspectorVersion;
-        bool inspectorReadPending;
+        bool inspectorReadPending,inspectorSourceChanged;
         int inspectorCopyVersion;
         PdfTraditional.PagePlan inspectorPdfPlan;
         PdfTextConversion inspectorPdfConversion;
@@ -649,6 +649,7 @@ namespace BlinkView {
             surface.Focus();
         }
 
+        FileStamp inspectorStamp;
         void RefreshInspectorIfOpen() {
             if(!InspectorOpen) return;
             string target=FocusedPicture()??InfoTargetPath();
@@ -667,8 +668,10 @@ namespace BlinkView {
                 return;
             }
             Picture pic=PicturePath.Comparer.Equals(target,InfoTargetPath())?InfoTargetPicture():loader.GetBestCached(target);
-            bool samePath=PicturePath.Comparer.Equals(target,inspectorCurrentPath);
-            if(samePath&&(inspectorCurrentInfo!=null||(inspectorReadPending&&ReferenceEquals(inspectorCurrentPicBitmap,pic==null?null:pic.Bitmap)))&&
+            var stamp=pic==null?DisplayedStamp(target):pic.SourceStamp;
+            bool samePath=PicturePath.Comparer.Equals(target,inspectorCurrentPath)
+                &&(inspectorStamp==stamp||FileStamp.Same(inspectorStamp,stamp));
+            if(samePath&&(inspectorSourceChanged||inspectorCurrentInfo!=null||(inspectorReadPending&&ReferenceEquals(inspectorCurrentPicBitmap,pic==null?null:pic.Bitmap)))&&
                 ReferenceEquals(inspectorPdfPlan,pic==null?null:pic.PdfReadingPlan)&&
                 ReferenceEquals(inspectorPdfConversion,PdfSource.IsEntry(target)?loader.PdfTextConversionFor(target):null))return;
             LoadInspectorAsync(target,pic,!samePath);
@@ -678,8 +681,10 @@ namespace BlinkView {
             CancelInspectorPdfText();
             CancelPhotoInfoRead();inspectorCurrentInfo=null;
             inspectorReadPending=true;
+            inspectorSourceChanged=false;
             int ticket=++inspectorVersion;
             inspectorCurrentPath=target;
+            var expected=inspectorStamp=pic==null?DisplayedStamp(target):pic.SourceStamp;
             inspectorPdfPlan=pic==null?null:pic.PdfReadingPlan;
             inspectorPdfConversion=PdfSource.IsEntry(target)?loader.PdfTextConversionFor(target):null;
             inspectorCurrentPicBitmap=pic!=null?pic.Bitmap:null;
@@ -690,7 +695,11 @@ namespace BlinkView {
             if(resetStatus)inspectorBody.Children.Clear();
 
             Task.Run(delegate {
-                return PhotoInspector.Inspect(target,pic);
+                // Inspect uses the displayed dimensions but opens the path for GPS and EXIF.
+                // Never combine those values across a replacement, including during a read.
+                if(expected==null||!FileStamp.Same(expected,FileStamp.ForPicture(target)))return null;
+                var info=PhotoInspector.Inspect(target,pic);
+                return FileStamp.Same(expected,FileStamp.ForPicture(target))?info:null;
             }).ContinueWith(delegate(Task<InspectedPhotoInfo> t) {
                 var fault=t.IsFaulted?t.Exception:null;
                 if(Dispatcher.HasShutdownStarted) return;
@@ -698,7 +707,9 @@ namespace BlinkView {
                     if(ticket!=inspectorVersion || !InspectorOpen) return;
                     inspectorReadPending=false;
                     if(fault!=null || t.Result==null) {
-                        inspectorStatusMsg.Text=I18n.T("讀取失敗");
+                        inspectorBody.Children.Clear();
+                        inspectorSourceChanged=fault==null;
+                        inspectorStatusMsg.Text=I18n.T(inspectorSourceChanged?"檔案已變更或無法核對":"讀取失敗");
                         return;
                     }
                     inspectorCurrentInfo=t.Result;
@@ -955,6 +966,13 @@ namespace BlinkView {
         }
 
         Action<IntPtr,string> writeClipboardText=ClipboardText.Write;
+        static Action CheckedTextWriter(IntPtr owner,string text,Action<IntPtr,string> write,uint sequence,Func<uint> current) {
+            return delegate {
+                ClipboardPictureData.CheckSequence(sequence,current(),System.Threading.CancellationToken.None);
+                if(write==ClipboardText.Write)ClipboardText.WriteIfCurrent(owner,text,sequence);
+                else write(owner,text);
+            };
+        }
 
         async void CopyInspectorText(string text,string success,bool toast=false) {
             if(String.IsNullOrEmpty(text))return;
@@ -962,8 +980,9 @@ namespace BlinkView {
             Func<bool> isCurrent=()=>InspectorOpen&&ticket==inspectorCopyVersion&&view==inspectorVersion;
             CancelClipboardImage();
             var owner=new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            var error=await WriteInspectorClipboardAsync(()=>writeClipboardText(owner,text),isCurrent);
-            if(!isCurrent())return;
+            var write=CheckedTextWriter(owner,text,writeClipboardText,ClipboardPictureData.Sequence(),ClipboardPictureData.Sequence);
+            var error=await WriteInspectorClipboardAsync(write,isCurrent);
+            if(!isCurrent()||error is OperationCanceledException)return;
             if(error==null) {
                 inspectorStatusMsg.Text=success;
                 if(toast)Notice(success);

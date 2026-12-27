@@ -41,7 +41,7 @@ namespace BlinkView {
         }
         void SupplementScanNeighbors() {
             loader.ConfigureNeighbors(settings.DisableBackgroundPreload?0:files.Length,0);
-            if(detailPath==current || SingleBook || !loader.Supplement(version,current,CurrentPhotoFit(),index,Neighbors(),DirectionalCloudCandidates()))
+            if(detailPath==current || SingleBook || !loader.Supplement(version,current,CurrentPhotoFit(),index,Neighbors()))
                 Request(detailPath==current);
             else if(loader.SingleNext!=null)QueueSingleNext();
         }
@@ -74,7 +74,7 @@ namespace BlinkView {
                 scanNotice.Visibility=HasInfo(6)?Visibility.Visible:Visibility.Collapsed;
             } else scanNotice.Visibility=Visibility.Collapsed;
         }
-        readonly FileJournal journal=new FileJournal(ShellFiles.Recycle,ShellFiles.Move,ShellFiles.Move){CanRecycleCopy=ShellFiles.SupportsRecycleBin};
+        readonly FileJournal journal=new FileJournal(ShellFiles.Recycle,ShellFiles.Move,ShellFiles.Move){CanRecycleCopy=ShellFiles.SupportsRecycleBin,CheckedMove=ShellFiles.MoveChecked,CheckedRecycle=ShellFiles.RecycleChecked,CheckedRestore=ShellFiles.RestoreChecked};
         readonly OverlayText fileNotice=new OverlayText { Foreground=Brushes.LightGray,FontSize=14,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(35,0,35,30),IsHitTestVisible=false,Visibility=Visibility.Collapsed };
         readonly DispatcherTimer noticeTimer=new DispatcherTimer { Interval=TimeSpan.FromSeconds(5) };
         void InitializeFileUi(Grid stage) { stage.Children.Add(fileNotice); stage.Children.Add(scanNotice); scanTimer.Tick+=delegate { PumpScan(); }; scanTimer.Start(); noticeTimer.Tick+=delegate { noticeTimer.Stop(); fileNotice.Visibility=Visibility.Collapsed; }; }
@@ -117,9 +117,10 @@ namespace BlinkView {
             }
             Notice(ex.Message);
         }
-        async void Organize(FileAction action,string source) {
-            if(!RequirePictureTarget(source)||!CanOrganize()||!RequireDrawnFile(source))return;
-            if(gridSide>1&&(!GridFocusActive||idleFocusHidden)) {
+        void Organize(FileAction action,string source) {OrganizeTarget(action,source,null);}
+        async void OrganizeTarget(FileAction action,string source,StripFileTarget stripTarget) {
+            if(!RequireFileTarget(source,stripTarget)||!CanOrganize())return;
+            if(gridSide>1&&(action==FileAction.Copy?!GridFocusActive||idleFocusHidden:!VisibleGridFocus(source))) {
                 int slot=TargetGridSlot();
                 if(slot<0||!PicturePath.Comparer.Equals(source,DisplayedGridPath(slot,true)))return;
                 SetGridFocus(slot);
@@ -133,8 +134,8 @@ namespace BlinkView {
             string destination=action==FileAction.Copy?settings.CopyFolder:settings.MoveFolder;
             if(action!=FileAction.Delete&&String.IsNullOrWhiteSpace(destination)){ChooseFileDestination(action);return;}
             FileFingerprint confirmation=null;
+            var displayed=DisplayedStamp(source);
             if(action!=FileAction.Copy) {
-                var displayed=DisplayedStamp(source);
                 var restoredImage=journal.RestoredImage(source,displayed);
                 int generation=openVersion;
                 preparingFiles=true;
@@ -142,7 +143,7 @@ namespace BlinkView {
                 catch(Exception ex){if(generation==openVersion&&IsLoaded)ReportTargetError(source,ex);return;}
                 finally {preparingFiles=false;}
                 if(!IsLoaded||generation!=openVersion||!CanOrganize()||!CanModifyFiles()||
-                    !RequirePictureTarget(source)||!RequireDrawnFile(source)||!FileStamp.Same(displayed,DisplayedStamp(source)))return;
+                    !RequireFileTarget(source,stripTarget)||!FileStamp.Same(displayed,DisplayedStamp(source)))return;
             }
             int position=Array.IndexOf(files,source);
             if(position<0)position=index;
@@ -155,16 +156,19 @@ namespace BlinkView {
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,
                     MessageBoxResult.No);
-                if(answer!=MessageBoxResult.Yes||!IsLoaded||confirmGen!=openVersion||!CanOrganize()||!CanModifyFiles())return;
+                if(answer!=MessageBoxResult.Yes||!IsLoaded||confirmGen!=openVersion||!CanOrganize()||!CanModifyFiles()||
+                    !RequireFileTarget(source,stripTarget))return;
             }
             bool wasPicked=picked.Contains(source);
             var views=action==FileAction.Copy?null:CaptureFileViews();
             var catalog=catalogFiles;
             await RunFileAction(changed=>{
-                if(confirmation!=null&&!confirmation.Matches(source))throw new FileChangedException(source);
-                var record=permanentDelete
-                    ?journal.ExecutePermanentDelete(source,catalog,position)
-                    :journal.Execute(action,source,destination,catalog,position);
+                if(confirmation!=null&&!confirmation.Matches(FileFingerprint.Read(source)))throw new FileChangedException(source);
+                var record=action==FileAction.Copy
+                    ?ExportBatch.CopySingle(journal,source,destination,catalog,position,displayed)
+                    :permanentDelete
+                        ?journal.ExecutePermanentDelete(source,catalog,position,confirmation)
+                        :journal.ExecuteVerified(action,source,destination,catalog,position,true,confirmation);
                 record.WasPicked=wasPicked;
                 record.Views=views;
                 changed(record);
@@ -200,8 +204,17 @@ namespace BlinkView {
 
             var removed=new HashSet<string>(physical.Where(r=>r.Applied).Select(r=>r.Source),PicturePath.Comparer);
             var restored=new HashSet<string>(physical.Where(r=>!r.Applied).Select(r=>r.Source),PicturePath.Comparer);
-            var restorePicks=physical.Where(r=>!r.Applied&&r.WasPicked).Select(r=>r.Source).ToArray();
             var views=physical[0].Views??new FileView[0];
+            foreach(var moved in physical.Where(r=>r.Applied)) {
+                // Redo may follow a new rating, explicit clear, or deselection.
+                moved.WasPicked=picked.Contains(moved.Source)&&FileStamp.Same(PickedCopyStamp(moved.Source),moved.MoveSource);
+                moved.MovedRating=null;
+                StarMark mark;
+                if(photoStars.TryGetValue(moved.Source,out mark)) {
+                    if(moved.MoveSource!=null&&mark.Identity==moved.MoveSource.SessionIdentity())moved.MovedRating=mark.Value;
+                    photoStars.Remove(moved.Source);starsDirty=true;
+                }
+            }
             picked.ExceptWith(removed);
             rotationFilterHold.ExceptWith(removed);
 
@@ -227,7 +240,18 @@ namespace BlinkView {
             if(restored.Count>0&&(origin!=null||sourceRestored)) {
                 var catalog=origin==null?catalogFiles:origin.Restore(catalogFiles,restored);
                 var available=mother==null?new HashSet<string>(catalog,PicturePath.Comparer):AvailablePickPaths();
-                AddPicks(restorePicks.Where(available.Contains));
+                var verified=new Dictionary<string,FileStamp>(PicturePath.Comparer);
+                foreach(var moved in physical.Where(r=>!r.Applied&&available.Contains(r.Source))) {
+                    if(!moved.WasPicked&&!moved.MovedRating.HasValue)continue;
+                    var stamp=moved.CheckedTarget(moved.Source);
+                    if(stamp==null)continue;
+                    if(moved.WasPicked)verified[moved.Source]=stamp;
+                    if(moved.MovedRating.HasValue) {
+                        photoStars[moved.Source]=new StarMark(moved.MovedRating.Value,stamp.SessionIdentity());
+                        starsDirty=true;
+                    }
+                }
+                AddVerifiedPicks(verified.Keys,verified);
                 if(sourceRestored&&pickBrowseMode==PickBrowseMode.Candidates)
                     catalog=FileJournal.RestorePaths(catalog,pickRound.Candidates.ToArray(),restored);
                 PicksChanged();
@@ -272,7 +296,8 @@ namespace BlinkView {
         async Task<bool> RunFileAction(Func<Action<FileRecord>,FileRecord> action,bool history,bool undoing) {
             fileBusy=true;StopFolderSync();StopSlideshow();StopSequentialHold();StopRandomHold();
             seekTimer.Stop();mainMenu.IsEnabled=false;readingRail.IsEnabled=false;
-            loader.Reset(false);version=-1;Notice(I18n.T("正在處理檔案…"));
+            string busyNotice=I18n.T("正在處理檔案…");
+            loader.Reset(false);version=-1;Notice(busyNotice);
             var changes=new List<FileRecord>();
             FileRecord record=null;
             Exception failure=null;
@@ -304,7 +329,10 @@ namespace BlinkView {
                 if(current!=null)Request(detailPath==current);
                 MessageBox.Show(this,ex.Message,I18n.T("檔案操作未完成"),MessageBoxButton.OK,MessageBoxImage.Information);
                 return false;
-            } finally {fileBusy=false;WatchFolder();mainMenu.IsEnabled=true;UpdateStatus();}
+            } finally {
+                if(fileNotice.Text==busyNotice){noticeTimer.Stop();fileNotice.Visibility=Visibility.Collapsed;}
+                fileBusy=false;WatchFolder();mainMenu.IsEnabled=true;UpdateStatus();
+            }
         }
 
         static string BatchActionLabel(FileAction action,int count) {
@@ -345,11 +373,11 @@ namespace BlinkView {
         bool CanUseFileAction(FileAction action,string path) {
             return path!=null&&(action==FileAction.Copy||!settings.ReadOnlyReview&&!ArchiveSource.IsEntry(path));
         }
-        MenuItem FileActionCommand(FileAction action,string path) {
+        MenuItem FileActionCommand(FileAction action,string path,StripFileTarget stripTarget=null) {
             string name=action==FileAction.Copy?"複製這張":action==FileAction.Move?"移動這張":"將這張移到資源回收桶";
             string key=action==FileAction.Copy?"S":action==FileAction.Move?"F":"D / Delete";
             bool enabled=CanUseFileAction(action,path);
-            return Command(name,()=>Organize(action,path),key,enabled);
+            return Command(name,()=>OrganizeTarget(action,path,stripTarget),key,enabled);
         }
 
         void PerformFileAction(FileAction action) {

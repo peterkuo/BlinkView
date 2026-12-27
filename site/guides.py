@@ -120,7 +120,7 @@ GUIDES = {
                 ),
                 (
                     "Search, translate and annotate PDFs",
-                    "<p>Press <kbd>Ctrl+F</kbd> to search the original text (even after Simplified-to-Traditional conversion), <kbd>J</kbd> to jump to bookmarks, or <kbd>I</kbd> for keyless Google Translate Web. Customize reading colors (including iPhone Dark or custom RGB palettes) under <strong>View options</strong>, or annotate, redact, sign, extract pages and save unlocked copies directly.</p>",
+                    "<p>Press <kbd>Ctrl+F</kbd> to search the original text (even after Simplified-to-Traditional conversion), <kbd>J</kbd> to jump to bookmarks, or <kbd>I</kbd> for keyless Google Translate Web. Customize reading colors (including iPhone Dark or custom RGB palettes) under <strong>View options</strong>, add annotations, extract pages or save unlocked copies. Filled rectangles leave original content recoverable. Never use them to hide sensitive data. Pasted signatures are images without a digital signature.</p>",
                 ),
             ],
         ),
@@ -144,7 +144,7 @@ GUIDES = {
                 ),
                 (
                     "PDF 搜尋、自訂配色、翻譯與標註",
-                    "<p>按 <kbd>Ctrl+F</kbd> 搜尋原文（簡轉繁後照樣搜得到），按 <kbd>J</kbd> 跳書籤目錄，按 <kbd>I</kbd> 一鍵免金鑰網頁翻譯。「顯示選項」內建 iPhone 黑底與自訂 RGB 配色儲存，也能直接在 PDF 塗鴉、加字、遮蔽、簽名、擷取頁數與另存無密碼副本。</p>",
+                    "<p>按 <kbd>Ctrl+F</kbd> 搜尋原文（簡轉繁後照樣搜得到），按 <kbd>J</kbd> 跳書籤目錄，按 <kbd>I</kbd> 一鍵免金鑰網頁翻譯。「顯示選項」內建 iPhone 黑底與自訂 RGB 配色儲存，也能直接標註 PDF、擷取頁面與另存無密碼副本。實心矩形下的文字和影像仍可讀取，請勿用於隱藏敏感資料。貼上的簽名圖沒有數位簽章效力。</p>",
                 ),
             ],
         ),

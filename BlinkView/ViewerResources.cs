@@ -12,18 +12,19 @@ namespace BlinkView {
    if(!settings.JpegHistory || settings.DisableBackgroundPreload || settings.ResourceMode==ResourcePolicy.Economy)
     surface.ClearHistory();
    int state=WindowState==WindowState.Minimized?0:IsActive?2:1;loader.SetResources(settings.ResourceMode,state,ResourcePolicy.PixelCeiling(settings.CacheMiB));
+   RefreshFastResources();
    if(state==0) {
     // SetResources already parks the workers and releases scratch. Keep
     // reusable frames unless the requested mode or actual pressure says otherwise.
     if(settings.ResourceMode==ResourcePolicy.Economy || loader.MemoryPressure)StopSingleGpu();
-    repeatGeneration++;StopSlideshow();surface.CancelFastPending();foreach(var image in cellImages) image.CancelFastPending();gridPoll.Stop();}
+    repeatGeneration++;StopSlideshow();gridPoll.Stop();}
    else if(lastActivity>=0 && lastActivity<2 && state==2) {if(stripMode)RequestStripWindow(true);else if(current!=null)Request(detailPath==current);surface.Refresh();}
    lastActivity=state;
    RefreshPdfQualityResources();
   }
   async void SampleResources() {if(resourceSampling||!IsLoaded) return;resourceSampling=true;try {await Task.Run(()=>{
    loader.SampleResources();if(loader.MemoryPressure)PdfTraditional.ReleaseNativeDocument();
-  });if(IsLoaded){CheckSingleGpuResources();gridGpu.CheckResources();RefreshPdfQualityResources();RefreshAnimationResources();if(HasLongRowViewport())longRows.Refresh();else longRows.Reset();}}catch {}finally {resourceSampling=false;}}
+  });if(IsLoaded){RefreshFastResources();CheckSingleGpuResources();gridGpu.CheckResources();RefreshPdfQualityResources();RefreshAnimationResources();if(HasLongRowViewport())longRows.Refresh();else longRows.Reset();}}catch {}finally {resourceSampling=false;}}
   bool HasLongRowViewport() {return WindowState!=WindowState.Minimized && (stripMode || (gridSide==1 && (LongRasterSource.Active(surface.Picture)||RegionEnabled())));}
   bool CanModifyCurrent() {if(ArchiveSource.IsEntry(current)) {Notice(I18n.T("封存檔內圖片為唯讀；請先複製到資料夾再編輯。"));return false;}return CanModifyFiles();}
   bool CanModifyFiles() {if(!settings.ReadOnlyReview) return true;Notice(I18n.T("唯讀檢閱：禁止改名、移動、刪除與復原／重做；可在偏好設定關閉。"));return false;}
@@ -56,7 +57,7 @@ namespace BlinkView {
   }
   bool PageLoadFailed() {
    if(stripMode)return StripPageLoadFailed(index);
-   return current!=null&&(current==pageLoadErrorPath||gridSide>1&&Array.Exists(cellMessages,item=>item!=null&&item.Text==I18n.T("無法載入 · 可重試")));
+   return current!=null&&(current==pageLoadErrorPath||gridSide>1&&Array.IndexOf(cellFailed,true)>=0);
   }
   void UpdateRetryActions() {
    retryPageButton.Content=I18n.T("重試目前頁載入");

@@ -7,8 +7,8 @@ Windows x64 · .NET Framework 4.8 · 18 languages · Portable
 ## What's new since 0.99.1452 / 自 0.99.1452 以來的新增與修正
 
 ### PDF annotation & practical tools / PDF 簡易標註與五大實用工具
-- **PDF Annotate mode** (**Actions → PDF Annotate (draw / text / redact / sign)...**): draw with pen or translucent highlighter, add Chinese/Unicode vector text notes (click to place, drag to move, optional white backdrop for dark/busy pages, right-click to delete), redact sensitive regions (black/white mask), paste transparent signature/stamp images (drag to move, wheel to resize), `Ctrl+Z` undo, and navigate across multiple pages (`PageUp` / `PageDown`) before saving once. Defaults to **Save As** with overwrite protection for encrypted or read-only files.
-- **PDF 標註模式**（「操作 → PDF 標註（塗鴉／文字／遮蔽／簽名）…」）：支援畫筆、半透明螢光筆、中文向量文字（可開啟「白底」背板、點擊放置、拖曳移動、右鍵刪除）、個資遮蔽框（塗黑／塗白）、貼上透明簽名圖（拖曳移動、滾輪縮放）、`Ctrl+Z` 復原，並可在同一視窗以 `PageUp`／`PageDown` 連續標註多頁後一次存檔。預設另存新檔並提供加密／唯讀防覆寫保護。
+- **PDF Annotate mode** (**Actions → PDF Annotate (draw / text / rectangle / signature image)...**): draw with pen or translucent highlighter, add Chinese/Unicode vector text notes (click to place, drag to move, optional white backdrop for dark/busy pages, right-click to delete), cover a region visually (original content remains recoverable), paste transparent signature/stamp images (drag to move, wheel to resize), `Ctrl+Z` undo, and navigate across multiple pages (`PageUp` / `PageDown`) before saving once. Defaults to **Save As** with overwrite protection for encrypted or read-only files.
+- **PDF 標註模式**（「操作 → PDF 標註（塗鴉／文字／矩形／簽名圖）…」）：支援畫筆、半透明螢光筆、中文向量文字（可開啟「白底」背板、點擊放置、拖曳移動、右鍵刪除）、實心矩形（原內容仍可讀取）、貼上透明簽名圖（拖曳移動、滾輪縮放）、`Ctrl+Z` 復原，並可在同一視窗以 `PageUp`／`PageDown` 連續標註多頁後一次存檔。預設另存新檔並提供加密／唯讀防覆寫保護。
 - **PDF Bookmarks (TOC)** in the `J` jump dialog, plus **Copy all PDF text**, **Extract PDF pages to a new file** (e.g. `1,3-5,8`), and **Save unlocked PDF copy** for already-unlocked encrypted PDFs.
 - `J` 跳頁視窗支援 **PDF 書籤目錄（TOC）** 快速跳章節；「操作」選單新增 **複製 PDF 全文**、**擷取 PDF 頁面另存**（支援單頁與區間如 `1,3-5,8`）與 **另存無密碼 PDF 副本**。
 

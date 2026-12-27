@@ -51,10 +51,11 @@ namespace BlinkView {
    menu.Items.Add(Command("順時針旋轉 90°",()=>{if(gridSide>1&&path!=null){focusPath=path;UpdatePickMarks();}Rotate(1);},"T",path!=null));
    menu.Items.Add(Command("逆時針旋轉 90°",()=>{if(gridSide>1&&path!=null){focusPath=path;UpdatePickMarks();}Rotate(3);},"Shift+T",path!=null));
    bool canModifyFile=path!=null&&!settings.ReadOnlyReview&&!ArchiveSource.IsEntry(path);
-   menu.Items.Add(Command("重新命名…",()=>RenameCurrent(path),"F2",canModifyFile));
+   var stripTarget=canModifyFile?CaptureStripTarget(path):null;
+   menu.Items.Add(Command("重新命名…",()=>RenameCurrent(path,stripTarget),"F2",canModifyFile));
    menu.Items.Add(FileActionCommand(FileAction.Copy,path));
-   menu.Items.Add(FileActionCommand(FileAction.Move,path));
-   menu.Items.Add(FileActionCommand(FileAction.Delete,path));
+   menu.Items.Add(FileActionCommand(FileAction.Move,path,stripTarget));
+   menu.Items.Add(FileActionCommand(FileAction.Delete,path,stripTarget));
    menu.Items.Add(new Separator());
    menu.Items.Add(Command("另存圖片為…",()=>SaveCurrentImageAs(path),"Ctrl+S",path!=null));
    menu.Items.Add(Command("設為桌面背景",()=>SetAsDesktopWallpaper(path),enabled:path!=null));
@@ -163,15 +164,17 @@ namespace BlinkView {
    var message=new TextBlock();panel.Children.Add(message);
    var originalList=files;
    int target=0;
-   var contents=pdf!=null&&!IsSample&&PdfAnnotator.IsAvailable?PdfAnnotator.ReadBookmarks(pdf):
-    pdf==null&&!IsSample?ArchiveSource.Chapters(originalList).ToArray():null;
-   if(contents!=null&&contents.Length>0) {
+   string originalPage=current;
+   KeyValuePair<int,string>[] contents=null;
+   int chapterSlot=panel.Children.Count;
+   Action<KeyValuePair<int,string>[]> showChapters=rows=>{
+    if(rows==null||rows.Length==0)return;
+    contents=rows;
     if(pdf==null)dialog.Title=I18n.T("跳到頁面…");
-    panel.Children.Add(new TextBlock {Text=I18n.T("書內目錄"),Margin=new Thickness(0,4,0,4)});
+    panel.Children.Insert(chapterSlot,new TextBlock {Text=I18n.T("書內目錄"),Margin=new Thickness(0,4,0,4)});
     var chapters=new BookChapterList {Tag="BookChapters",Width=306,MaxHeight=Math.Min(230,Math.Max(78,ActualHeight*0.4)),
      HorizontalContentAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(0,0,0,10),ItemsSource=contents};
     ScrollViewer.SetHorizontalScrollBarVisibility(chapters,ScrollBarVisibility.Disabled);
-    panel.Children.Add(chapters);
     int currentZero=pdf!=null?Math.Max(0,PdfTextSearch.PageNumber(current)-1):index;
     chapters.SelectedIndex=Array.FindLastIndex(contents,pair=>pair.Key<=currentZero);
     chapters.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
@@ -189,8 +192,22 @@ namespace BlinkView {
      target=contents[at].Key+1;
      dialog.DialogResult=true;
     };
-    if(chapters.SelectedIndex>=0)dialog.Loaded+=delegate {chapters.ScrollIntoView(chapters.SelectedItem);};
-   }
+    if(chapters.SelectedIndex>=0)chapters.Loaded+=delegate {chapters.ScrollIntoView(chapters.SelectedItem);};
+    panel.Children.Insert(chapterSlot+1,chapters);
+   };
+   if(pdf==null&&!IsSample)showChapters(ArchiveSource.Chapters(originalList).ToArray());
+   if(pdf!=null&&!IsSample&&PdfAnnotator.IsAvailable)dialog.Loaded+=async delegate {
+    using(var owner=new System.Threading.CancellationTokenSource()) {
+     EventHandler close=delegate {owner.Cancel();};
+     dialog.Closed+=close;
+     try {
+      var token=owner.Token;
+      var rows=await ReadPdfDetails(pdf,DisplayedStamp(originalPage),token,()=>PdfAnnotator.ReadBookmarks(pdf,token));
+      if(!token.IsCancellationRequested&&dialog.IsVisible&&IsLoaded&&files==originalList&&originalPage==current)
+       showChapters(rows);
+     } finally {dialog.Closed-=close;}
+    }
+   };
    var buttons=new WrapPanel();panel.Children.Add(buttons);
    var go=new Button {Content=I18n.T("跳轉"),IsDefault=true,Padding=new Thickness(8)};buttons.Children.Add(go);
    buttons.Children.Add(new Button {Content=I18n.T("取消"),IsCancel=true,Padding=new Thickness(8)});
@@ -202,7 +219,7 @@ namespace BlinkView {
    };
    dialog.Loaded+=delegate {input.Focus();input.SelectAll();};
    if(dialog.ShowDialog()==true) {
-    if(contents!=null&&contents.Length>0&&files!=originalList)return;
+    if(pdf!=null&&(files!=originalList||current!=originalPage)||contents!=null&&files!=originalList)return;
     if(pdf!=null) {JumpToPdfPage(pdf,target);return;}
     if(stripMode&&(EpubJump||contents!=null&&contents.Length>0)) {StripJumpToIndex(target-1);Keyboard.Focus(this);return;}
     JumpTo(target-1,alignPage:true);
@@ -225,7 +242,9 @@ namespace BlinkView {
   }
   async void SaveCurrentImageAs(string explicitTarget=null) {
    string source=explicitTarget??FocusedPicture();
-   if(!RequirePictureTarget(source))return;
+   if(!RequirePictureTarget(source)||!RequireDrawnFile(source))return;
+   var displayed=DisplayedStamp(source);
+   if(displayed==null){Notice(I18n.T("圖片尚未顯示，請稍候再操作。"));return;}
    StopSequentialHold();StopRandomHold();StopSlideshow();
    string arc,entry;
    bool isEntry=ArchiveSource.Split(source,out arc,out entry);
@@ -254,7 +273,7 @@ namespace BlinkView {
    string dest=dlg.FileName;
    fileBusy=true;
    try {
-    await Task.Run(()=>WriteOriginalImageCopy(source,dest,replace));
+    await Task.Run(()=>WriteDisplayedImageCopy(source,dest,replace,displayed));
     Notice(I18n.F("已另存至：{0}",dest));
    } catch(Exception ex) {
     Notice(I18n.F("另存失敗：{0}",ex.GetBaseException().Message));
@@ -326,43 +345,59 @@ namespace BlinkView {
    return dialog.ShowDialog()==true?field.Text:null;
   }
 
-  async void OpenExternalEditor(string path,ExternalProgram program,bool autoTempForArchive=false) {
+  void OpenExternalEditor(string path,ExternalProgram program,bool autoTempForArchive=false) {
+   OpenWithExport(path,program,autoTempForArchive,ChooseEditorCopy);
+  }
+  Tuple<string,FileStamp> ChooseEditorCopy(string path) {
+   var picker=new Microsoft.Win32.SaveFileDialog {Title=I18n.T("匯出圖片並開啟"),
+    FileName=ArchiveSource.IsEntry(path)?Path.GetFileName(ArchiveSource.Label(path)):"Image.png",OverwritePrompt=true};
+   FileStamp replace;
+   return ChooseImageCopyPath(picker,path,true,out replace)?Tuple.Create(picker.FileName,replace):null;
+  }
+  async void OpenWithExport(string path,ExternalProgram program,bool autoTempForArchive,
+                           Func<string,Tuple<string,FileStamp>> chooseCopy) {
    if(!RequirePictureTarget(path)||!CanModifyFiles())return;
+   var shown=DisplayedStamp(path);
+   if(shown==null){Notice(I18n.T("檔案已變更或無法核對，已略過。"));return;}
    string arguments=program.AskArguments?AskExternalArguments(program):program.Arguments;
    if(arguments==null)return;
-   string source=ArchiveSource.IsEntry(path)?null:path;
-   if(source==null) {
-    if(autoTempForArchive) {
-     try {
-      string preparedPath=await System.Threading.Tasks.Task.Run(()=>{
-       using(var scope=new ArchiveScope(true,System.Threading.CancellationToken.None))
+   // Window-owned PNGs are reclaimed on close. Never give an editor that
+   // path, even for the shortcut that normally auto-exports archive pages.
+   bool archive=ArchiveSource.IsEntry(path);
+   string source=archive||ClipboardFile.IsPaste(path)?null:path;
+   if(source!=null){LaunchEditor(path,program,arguments,source,shown);return;}
+   bool temporary=archive&&autoTempForArchive;
+   var choice=temporary?null:chooseCopy(path);
+   if(!temporary&&choice==null)return;
+   // The closing handler must keep our input alive through Process.Start.
+   // It never waits for the external application itself to exit.
+   pendingCopies.Enter();
+   try {
+    var copy=await Task.Run(()=>{
+     using(var scope=new ArchiveScope(true,System.Threading.CancellationToken.None)) {
+      if(temporary) {
+       using(var guard=ExportBatch.GuardSource(path,shown))
        using(var prepared=ClipboardFile.Prepare(path,System.Threading.CancellationToken.None)) {
         prepared.KeepForPaste();
-        return prepared.Path;
+        return Tuple.Create(prepared.Path,FileStamp.ReadPhysical(prepared.Path));
        }
-      });
-      path=preparedPath;
-     } catch(Exception ex){Notice(I18n.T("無法匯出圖片：")+ex.GetBaseException().Message);return;}
-    } else {
-     var picker=new Microsoft.Win32.SaveFileDialog {Title=I18n.T("匯出圖片並開啟"),FileName=Path.GetFileName(ArchiveSource.Label(path)),OverwritePrompt=true};
-     FileStamp replace;
-     if(!ChooseImageCopyPath(picker,path,true,out replace))return;
-     try {
-      string destination=picker.FileName;
-      await System.Threading.Tasks.Task.Run(()=>{
-       using(var scope=new ArchiveScope(true,System.Threading.CancellationToken.None))
-        WriteOriginalImageCopy(path,destination,replace);
-      });
-      path=destination;
-     } catch(Exception ex){Notice(I18n.T("無法匯出圖片：")+ex.GetBaseException().Message);return;}
-    }
-   }
+      }
+      WriteDisplayedImageCopy(path,choice.Item1,choice.Item2,shown);
+      return Tuple.Create(choice.Item1,FileStamp.ReadPhysical(choice.Item1));
+     }
+    });
+    LaunchEditor(copy.Item1,program,arguments,null,copy.Item2);
+   } catch(Exception ex){Notice(I18n.T("無法匯出圖片：")+ex.GetBaseException().Message);}
+   finally {pendingCopies.Leave();}
+  }
+  void LaunchEditor(string path,ExternalProgram program,string arguments,string source,FileStamp shown) {
    try {
     if(!String.Equals(Path.GetExtension(program.Executable),".exe",StringComparison.OrdinalIgnoreCase))
      throw new InvalidOperationException(I18n.T("僅支援 .exe 外部程式。"));
     var info=new ProcessStartInfo(program.Executable,ExternalCommandLine.Build(arguments,path)) {
      UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(program.Executable)
     };
+    FileAccessCheck.Verify(path,shown);
     var process=Process.Start(info);
     if(source!=null)externalTargets.Add(source);
     if(process!=null) {

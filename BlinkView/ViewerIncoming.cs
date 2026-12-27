@@ -23,15 +23,29 @@ namespace BlinkView {
     Directory.Delete(dir,false);
    } catch(IOException) {} catch(UnauthorizedAccessException) {}
   }
-  public string Save(System.Windows.Media.Imaging.BitmapSource bitmap) {
-   if(bitmap==null)return null;
+  string NewPath() {
    if(owner==null) {
     string root=Directory.CreateDirectory(Path.Combine(PackagePaths.TempRoot,"BlinkView-Paste")).FullName;
     foreach(string dir in Directory.GetDirectories(root))Reclaim(dir);
     folder=Directory.CreateDirectory(Path.Combine(root,Guid.NewGuid().ToString("N"))).FullName;
     owner=File.Open(Path.Combine(folder,".owner"),FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None);
    }
-   string path=Path.Combine(folder,"paste-"+Guid.NewGuid().ToString("N")+".png");
+   return Path.Combine(folder,"paste-"+Guid.NewGuid().ToString("N")+".png");
+  }
+  internal string SavePng(Stream png) {
+   // Validate the PNG header with the same reader as Windows, then transfer
+   // compressed bytes without decoding and re-encoding an entire photo.
+   var decoder=new System.Windows.Media.Imaging.PngBitmapDecoder(png,
+    System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation,System.Windows.Media.Imaging.BitmapCacheOption.None);
+   if(decoder.Frames.Count==0||decoder.Frames[0].PixelWidth<=0||decoder.Frames[0].PixelHeight<=0)throw new InvalidDataException();
+   png.Position=0;
+   string path=NewPath();
+   using(var fs=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))png.CopyTo(fs);
+   return path;
+  }
+  public string Save(System.Windows.Media.Imaging.BitmapSource bitmap) {
+   if(bitmap==null)return null;
+   string path=NewPath();
    var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();
    enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
    using(var fs=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))enc.Save(fs);
@@ -43,6 +57,11 @@ namespace BlinkView {
   }
  }
  sealed partial class Viewer {
+  // Only the final continuation may ask the modal question. Its nested
+  // dispatcher would otherwise let completion race the first batch.
+  static bool CanPumpIncoming(bool committed,int picks,bool dirty,bool pending) {
+   return committed||(picks==0&&!dirty&&!pending);
+  }
   CancellationTokenSource incomingCancel;int incomingVersion;bool incomingBusy;readonly Queue<LaunchRequest> launchQueue=new Queue<LaunchRequest>();
   readonly DispatcherTimer launchTimer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(200)};
   bool launchScheduled,launchClosed;
@@ -76,19 +95,23 @@ namespace BlinkView {
   readonly PastedImages pastedImages=new PastedImages();
   void PasteIncoming(bool append) {
    if(fileBusy||restoringWork) return;
-   try {
+   try {PasteData(Clipboard.GetDataObject(),append);}
+   catch(Exception ex) {Notice(I18n.T("無法讀取剪貼簿：")+ex.Message);}
+  }
+  void PasteData(IDataObject data,bool append) {
     string[] paths=new string[0];
     bool fromBitmap=false;
-    if(Clipboard.ContainsFileDropList()) paths=Clipboard.GetFileDropList().Cast<string>().ToArray();
-    else if(Clipboard.ContainsImage()) {
-     string staged=pastedImages.Save(Clipboard.GetImage());
+    string snapshot=ClipboardPictureData.Snapshot(data,pastedImages);
+    if(snapshot!=null) {paths=new[]{snapshot};fromBitmap=true;}
+    else if(data!=null&&data.GetDataPresent(DataFormats.FileDrop)) paths=data.GetData(DataFormats.FileDrop) as string[]??new string[0];
+    else if(data!=null&&data.GetDataPresent(DataFormats.Bitmap)) {
+     string staged=pastedImages.Save(data.GetData(DataFormats.Bitmap) as System.Windows.Media.Imaging.BitmapSource);
      if(!String.IsNullOrEmpty(staged)) { paths=new[]{staged}; fromBitmap=true; }
-    } else if(Clipboard.ContainsText()) paths=Incoming.TextPaths(Clipboard.GetText(),Environment.CurrentDirectory);
+    } else if(data!=null&&data.GetDataPresent(DataFormats.UnicodeText)) paths=Incoming.TextPaths(data.GetData(DataFormats.UnicodeText) as string??"",Environment.CurrentDirectory);
     if(paths.Length==0) {Notice(I18n.T("剪貼簿沒有圖片、檔案或路徑清單。"));return;}
     paths=paths.Select(Incoming.ResolveShortcut).ToArray();
     if(!append && !fromBitmap && paths.Length==1 && !ListReader.Supports(paths[0]) && !ArchiveSource.Supports(paths[0])) OpenPath(paths[0]);
     else StartIncoming(paths,append,clipboardBitmap:fromBitmap);
-   }catch(Exception ex) {Notice(I18n.T("無法讀取剪貼簿：")+ex.Message);}
   }
   void DropIncoming(DragEventArgs e) {
    if(EditingText()) return;e.Handled=true;if(fileBusy||restoringWork) return;
@@ -110,10 +133,16 @@ namespace BlinkView {
     var result=await Task.Run(()=>{using(new ArchiveSource.RefreshScope()) {
      if(comicScan) {
       var part=Incoming.ReadForViewer(paths,scans[0].Options,token,null,false,refreshPage);
-      if(part.Failures>0)throw new IOException(part.Errors.FirstOrDefault());
+      if(part.Failures>0||part.Files.Length==0)throw new IOException(part.Errors.FirstOrDefault()??I18n.T("沒有可用圖片，保留原清單。"));
       return part;
      }
      var fresh=scans==null?Incoming.Stage(paths,options,token):Incoming.Rescan(scans,token);
+     // Stored CBCs bypass the lazy window. Empty folders may legitimately
+     // clear the view, but an unreadable replacement book must not.
+     if(fresh.Files.Length==0&&before!=null&&before.Length!=0&&paths.Length==1&&
+        paths[0].EndsWith(".cbc",StringComparison.OrdinalIgnoreCase)&&
+        ArchiveSource.IsEntry(before[0])&&String.Equals(ArchiveSource.Container(before[0]),paths[0],StringComparison.OrdinalIgnoreCase))
+       throw new IOException(I18n.T("沒有可用圖片，保留原清單。"));
      // A temporarily unreadable TIFF must not turn a virtual book into one writable photo.
      if(before!=null&&ArchiveSource.LostTiffPages(before,fresh.Files,token))throw new InvalidDataException("TIFF");
      return fresh;
@@ -131,6 +160,8 @@ namespace BlinkView {
     var stripAnchor=CaptureStripReadingPosition();
     var point=CaptureBrowse();if(awaitingPicture){point.Fit=true;point.Fill=false;point.Rotation=0;}bool selectedFrame=gridSelectionVisible;
     bool paired=ordering.Pairing!=RawPairMode.Separate;
+    string remembered=HiddenTargetOnPage(hiddenGridTarget);
+    if(paired)remembered=view.ForDisplay(remembered);
     string selected=RenamePolicy.NextSurvivor(files,paired?view.ForDisplay(PairTarget(current)):current,arranged);
     if(paired){point.First=view.ForDisplay(point.First);MapPairFocus(view,selected);}
     CancelActiveWork();rotationFilterHold.Clear();oldFilterResults=false;loader.Reset(true);catalogFiles=result.Files;files=arranged;lastImportErrors=result.Errors;if(scans==null)lastListOptions=options;unknownDates=missing;holdRenamedOrder=false;
@@ -145,6 +176,7 @@ namespace BlinkView {
      else Navigate();
      if(!stripMode&&point!=null&&PicturePath.Comparer.Equals(point.Path,current)){pendingView=point;if(!awaitingPicture)RestorePendingView();}
     }
+    hiddenGridTarget=HiddenTargetOnPage(remembered);
     WatchFolder();Notice(BookWarning(result)??I18n.F("重新讀取完成：{0} 張，略過 {1} 筆。",files.Length.ToString("N0"),result.Skipped)+(result.Errors.Length>0?" "+I18n.T("偏好設定 → Log 記錄可查看原因。"):""));
    }catch(OperationCanceledException){}catch(Exception ex){failure=ex;}
    finally{if(ticket==incomingVersion){incomingBusy=false;UpdateStatus();}}
@@ -180,7 +212,7 @@ namespace BlinkView {
        if(!proceed){CancelIncoming();return;}
       }
       RememberFolder();
-      CancelWorkForBook(comics==null?null:comics.Identity);ForgetSelectionWork();ClearBrowseHistory();ClearGridReturn();if(stripMode)ExitStripMode(false,false);LeaveMarksContext();
+      CancelWorkForBook(comics==null?null:comics.Identity,true);ForgetSelectionWork();ClearBrowseHistory();ClearGridReturn();if(stripMode)ExitStripMode(false,false);LeaveMarksContext();
       files=catalogFiles=new string[0];index=-1;current=detailPath=presentedPath=presentedPosition=null;
       surface.Picture=null;surface.ReleaseFastView();
       catalogOptions=new CatalogOptions {GroupDirectories=false};holdRenamedOrder=false;
@@ -218,9 +250,9 @@ namespace BlinkView {
    };
    Action pump=delegate {if(!deciding&&ticket==incomingVersion&&IsLoaded&&!fileBusy)accept(feed.Take().Added);};
    var timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(100)};
-   timer.Tick+=delegate{if(picked.Count==0)pump();};timer.Start();
+   timer.Tick+=delegate{if(CanPumpIncoming(committed,picked.Count,starsDirty,autoPending))pump();};timer.Start();
    Notice(I18n.T("正在接收圖片，找到有效圖片後切換…"));
-   Action earlyPump=()=>{if(picked.Count==0)pump();};
+   Action earlyPump=()=>{if(CanPumpIncoming(committed,picked.Count,starsDirty,autoPending))pump();};
    Exception failure=null;
    try {
     var result=await Task.Run(()=> {
@@ -229,7 +261,10 @@ namespace BlinkView {
       if(update.Found==1&&update.Added.Length>0)Dispatcher.BeginInvoke(DispatcherPriority.Background,earlyPump);
      },imagesContinuous!=otherContinuous,savedPage);
     },token);
-    if(ticket!=incomingVersion||!IsLoaded)return;
+    // A save can start after the first batch. Do not drop the tail while
+    // fileBusy prevents the dispatcher from accepting it.
+    while(fileBusy&&ticket==incomingVersion&&IsLoaded)await Task.Delay(timer.Interval,token);
+    if(ticket!=incomingVersion||!IsLoaded||token.IsCancellationRequested)return;
     comics=result.Comics;
     openingImageBook=result.OpeningImageBook;
     if(openingImageBook.HasValue)accept(result.Files);else pump();

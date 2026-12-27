@@ -108,7 +108,7 @@ namespace BlinkView {
     try {
      if(task.IsCanceled || Dispatcher.HasShutdownStarted) return;
      Dispatcher.BeginInvoke(new Action(()=> {
-      if(!PicturePath.Comparer.Equals(InfoTargetPath(),path) || infoDataFields!=wanted) return;
+      if(infoDataCts!=cts||infoDataPath!=path||!PicturePath.Comparer.Equals(InfoTargetPath(),path)||infoDataFields!=wanted)return;
       if(task.IsFaulted) {infoSize=infoDate=I18n.T("資料讀取失敗");infoExif="";}
       else {infoSize=task.Result[0];infoDate=task.Result[1];infoExif=task.Result[2];}
       if(gridSide>1)UpdateInfo();else UpdateStatus();

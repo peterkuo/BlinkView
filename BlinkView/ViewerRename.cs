@@ -2,10 +2,10 @@ using System;using System.IO;using System.Linq;using System.Threading.Tasks;usin
 namespace BlinkView {
  sealed partial class Viewer {
   bool holdRenamedOrder,renameDialogOpen;string[] refreshOrder;string refreshSelected;
-  async void RenameCurrent(string explicitTarget=null) {
+  async void RenameCurrent(string explicitTarget=null,StripFileTarget stripTarget=null) {
    if(!CanModifyFiles()||!CanOrganize())return;
    string source=explicitTarget??FocusedPicture();
-   if(!RequirePictureTarget(source)||!RequireDrawnFile(source))return;
+   if(!RequireFileTarget(source,stripTarget))return;
    if(ArchiveSource.IsEntry(source)){Notice(I18n.T("封存檔內圖片為唯讀。"));return;}
    StopSlideshow();ActivateDeferredOrder();
    var displayed=DisplayedStamp(source);
@@ -17,7 +17,7 @@ namespace BlinkView {
    catch(Exception ex) {if(generation==openVersion&&IsLoaded)ReportTargetError(source,ex);return;}
    finally {preparingFiles=false;}
    if(generation!=openVersion||!IsLoaded||!CanModifyFiles()||!CanOrganize()||
-      !RequirePictureTarget(source)||!RequireDrawnFile(source)||!FileStamp.Same(displayed,DisplayedStamp(source)))return;
+      !RequireFileTarget(source,stripTarget)||!FileStamp.Same(displayed,DisplayedStamp(source)))return;
    int sourceIndex=Array.IndexOf(files,source);
    var dialog=new Window {Owner=this,Title=I18n.T("重新命名"),FlowDirection=UiFlowDirection,Width=560,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground};
    var panel=new StackPanel {Margin=new Thickness(22)};dialog.Content=panel;panel.Children.Add(new TextBlock {Text=I18n.F("主檔名（保留副檔名 {0}）",Path.GetExtension(source)),Margin=new Thickness(0,0,0,10)});
@@ -25,6 +25,7 @@ namespace BlinkView {
    var row=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(row);var save=new Button {Content=I18n.T("重新命名"),IsDefault=true,Padding=new Thickness(14,6,14,6),Margin=new Thickness(0,10,10,0)};row.Children.Add(save);var cancel=new Button {Content=I18n.T("取消"),IsCancel=true,Padding=new Thickness(14,6,14,6),Margin=new Thickness(0,10,0,0)};row.Children.Add(cancel);bool running=false;
    save.Click+=async delegate {
     if(running) return;
+    if(stripTarget!=null&&!RequireFileTarget(source,stripTarget)){dialog.DialogResult=false;return;}
     string target;try {target=RenamePolicy.Target(source,field.Text);if(target==source) {dialog.DialogResult=true;return;}if(!String.Equals(source,target,StringComparison.OrdinalIgnoreCase)) FileJournal.Vacant(target);}catch(Exception ex) {error.Text=ex.Message;field.Focus();return;}
     running=true;save.IsEnabled=cancel.IsEnabled=field.IsEnabled=false;
     bool success=await RunFileAction(changed=> {var record=journal.RenameVerified(source,target,catalogFiles,sourceIndex,confirmed);record.Root=recursiveRoot;record.Folder=openedFolder;record.ListPath=listSource;return record;},false,false);
@@ -36,8 +37,15 @@ namespace BlinkView {
   }
   void RemapPoint(BrowsePoint point,string from,string to) {if(point==null) return;point.Path=RenamePolicy.Replace(point.Path,from,to);point.First=RenamePolicy.Replace(point.First,from,to);point.Sample=RenamePolicy.Replace(point.Sample,from,to);}
   void RemapView(string from,string to) {
+   bool remapStrip=stripMode&&stripFilesSnapshot==files;
+   hiddenGridTarget=RenamePolicy.Replace(hiddenGridTarget,from,to);
    files=RenamePolicy.Replace(files,from,to);catalogFiles=RenamePolicy.Replace(catalogFiles,from,to);deferredFiles=RenamePolicy.Replace(deferredFiles,from,to);samplePage=RenamePolicy.Replace(samplePage,from,to);returnSample=RenamePolicy.Replace(returnSample,from,to);refreshOrder=RenamePolicy.Replace(refreshOrder,from,to);refreshSelected=RenamePolicy.Replace(refreshSelected,from,to);
    current=RenamePolicy.Replace(current,from,to);presentedPath=RenamePolicy.Replace(presentedPath,from,to);detailPath=RenamePolicy.Replace(detailPath,from,to);returnGridFirst=RenamePolicy.Replace(returnGridFirst,from,to);returnGridSelected=RenamePolicy.Replace(returnGridSelected,from,to);
+   // A rename preserves page order and geometry. Rebind the list, then wait for fresh paint.
+   if(remapStrip) {
+    stripFilesSnapshot=files;stripDrawnPaths.Clear();stripDrawnStamps.Clear();
+    stripSurface.Redraw(false);
+   }
    if(rotationFilterHold.Remove(from))rotationFilterHold.Add(to);
    returnGridFocus=RenamePolicy.Replace(returnGridFocus,from,to);
    if(returnGridViewport!=null)returnGridViewport=returnGridViewport.Remap(from,to);
@@ -54,8 +62,21 @@ namespace BlinkView {
    string from=undoing?record.Destination:record.Source,to=undoing?record.Source:record.Destination;
    bool wasVisible=files.Contains(from,StringComparer.OrdinalIgnoreCase);
    if(openingSource!=null)openingSource.RemapFile(from,to);
-   if(picked.Remove(from))picked.Add(to);
-   RemapRatings(p=>PicturePath.Comparer.Equals(p,from)?to:p);pickRound.Remap(from,to);RemapSnapshot(mother,from,to);PicksChanged();
+   if(picked.Contains(from)||photoStars.ContainsKey(from)) {
+    var delivered=record.CheckedTarget(to);
+    if(picked.Remove(from)) {
+     var previous=PickedCopyStamp(from);
+     pickedCopyStamps.Remove(from);picked.Add(to);
+     pickedCopyStamps[to]=FileStamp.Same(previous,record.MoveSource)?delivered:null;
+    }
+    StarMark mark;
+    if(photoStars.TryGetValue(from,out mark)) {
+     photoStars.Remove(from);starsDirty=true;
+     if(delivered!=null&&mark.Identity==record.MoveSource.SessionIdentity())
+      photoStars[to]=new StarMark(mark.Value,delivered.SessionIdentity());
+    }
+   }
+   pickRound.Remap(from,to);RemapSnapshot(mother,from,to);PicksChanged();
    focusPath=RenamePolicy.Replace(focusPath,from,to);anchor=RenamePolicy.Replace(anchor,from,to);
    if(pickedWindowPlacement!=null)pickedWindowPlacement.SelectedPath=RenamePolicy.Replace(pickedWindowPlacement.SelectedPath,from,to);
    // Renaming changes NTFS ChangeTime and long-image row sources still refer to the old path.
