@@ -18,14 +18,14 @@ li{margin-bottom:.85em}ul{padding-inline-start:1.35em}nav{display:flex;gap:2rem}
 <body>
 <header>
 <h1>BlinkView</h1>
-<p>商店版 0.99.1449 · <span lang="en">Microsoft Store edition</span></p>
+<p>商店版 0.99.1449 / 0.99.1473 · <span lang="en">Microsoft Store edition</span></p>
 <nav aria-label="語言 Language"><a href="#zh">繁體中文</a><a href="#en" lang="en">English</a></nav>
 </header>
 <main>
 <section id="zh">
 <h2>BlinkView 商店版隱私權政策</h2>
-<p>發行者為 TaiOne。本政策自 2026 年 12 月 20 日生效。</p>
-<p>適用於 Windows 版 BlinkView 0.99.1449。基本看圖與搜尋 PDF 在電腦上執行，無須建立 BlinkView 帳號。開啟本機檔案時，BlinkView 不會自動把內容傳給開發者。</p>
+<p>發行者為 TaiOne。原政策自 2026 年 12 月 20 日生效。新增的檔名復原說明適用於使用 0.99.1473 的情形。</p>
+<p>適用於 Windows 版 BlinkView 0.99.1449 和 0.99.1473。基本看圖與搜尋 PDF 在電腦上執行，無須建立 BlinkView 帳號。開啟本機檔案時，BlinkView 不會自動把內容傳給開發者。</p>
 <h3>開啟檔案時會讀取什麼</h3>
 <p>為了顯示、翻頁、預載和搜尋，程式會讀取你選的檔案、資料夾、鄰近檔案、名稱、路徑、文字及中繼資料，包括相機設定和照片內的 GPS 座標。依設定也可能掃描子資料夾和封存檔。座標來自照片。</p>
 <p>網路磁碟或同步資料夾可能讓 Windows 或儲存服務連線取檔。預設可預先下載瀏覽方向的下一張雲端照片。可在「偏好設定 → 一般常用」關閉這項預載及調整掃描範圍。開啟雲端檔案仍可能用到網路。</p>
@@ -35,6 +35,8 @@ li{margin-bottom:.85em}ul{padding-inline-start:1.35em}nav{display:flex;gap:2rem}
 <li>「說明 → 開啟診斷紀錄檔」可找到含版本、時間及錯誤資訊的本機紀錄。超過 512 KiB 後，下次寫入時通常會輪替，保留上一份。關閉程式後可刪除 blinkview.log 和 blinkview.prev.log。</li>
 <li>PDF 和壓縮檔密碼預設只在本次程式中使用。若選擇記住或加入常用清單，可在「偏好設定 → 圖片格式與來源 → 檔案密碼管理」移除、清空或停用自動嘗試常用密碼。清除後，已解鎖的內容仍可用到程式關閉。另行匯入的明文清單須自行保管。</li>
 <li>儲存的密碼和你指定儲存或自動儲存的挑片進度檔（.bvpicks）受 Windows 目前帳戶的資料保護機制保護。同帳戶程式仍可能讀取。挑片進度含路徑、選擇和評星。可停止自動儲存，再刪除自己儲存的檔案。</li></ul>
+<p>在 0.99.1473 貼上圖片時，程式可能會在本機暫存資料夾建立 PNG 副本。關閉視窗時會嘗試清除，若程式中斷或檔案被占用，副本可能留存。交給外部編輯器前另存的檔案由你保管。</p>
+<p>商店版 0.99.1473 的檔名復原功能會在資源回收失敗且無法立即恢復原名時，嘗試在本機儲存原路徑、暫用路徑和用來核對檔案身分及內容的識別資訊。紀錄受目前 Windows 帳戶的資料保護機制保護，同一帳戶下的程式仍可能讀取。紀錄不含圖片副本，也不會傳給開發者。暫存設定模式不會儲存這些紀錄。請在重設或解除安裝前，先到「檔案 → 恢復原檔名…」處理待復原檔案。復原成功後程式會嘗試刪除對應紀錄。未處理或清理失敗的紀錄可能保留到重設或解除安裝。移除紀錄不會替原檔改回原名。</p>
 <p>解壓縮及交給其他程式處理時可能產生暫存副本，清理失敗時可能留存。重設或解除安裝前請先備份所需資料。正常解除安裝會移除商店版專屬資料夾，包括額外加入的元件。你修改的原檔、另存檔案、備份、免安裝版資料及外部程式紀錄須另行管理。</p>
 <h3>選用的網路及其他程式</h3>
 <ul><li>確認用 Google 翻譯開啟 PDF 選取文字，瀏覽器會把文字與目標語言放在網址中。較長的文字會先複製到剪貼簿，待你貼上。確認開啟 Google Maps 時，會把照片座標放在網址中。每次都可以取消。可在偏好設定停用 Google 翻譯外掛後重新啟動。請勿傳送敏感資訊或他人個資。取消後續操作無法收回已送出的資料。Google 的處理方式見 <a href="https://policies.google.com/privacy">Google 隱私權政策</a>。</li>
@@ -48,8 +50,8 @@ li{margin-bottom:.85em}ul{padding-inline-start:1.35em}nav{display:flex;gap:2rem}
 </section>
 <section id="en" lang="en-US">
 <h2>BlinkView Store edition privacy policy</h2>
-<p>TaiOne publishes BlinkView. This policy takes effect on December 20, 2026.</p>
-<p>This policy covers BlinkView 0.99.1449 for Windows. Basic viewing and PDF search run on your PC without a BlinkView account. Opening a local file does not automatically send its contents to the developer.</p>
+<p>TaiOne publishes BlinkView. The original policy took effect on December 20, 2026. The new file name recovery section applies when you use version 0.99.1473.</p>
+<p>This policy covers BlinkView 0.99.1449 and 0.99.1473 for Windows. Basic viewing and PDF search run on your PC without a BlinkView account. Opening a local file does not automatically send its contents to the developer.</p>
 <h3>What the viewer reads</h3>
 <p>For display, navigation, preloading and search, BlinkView reads selected files and folders, nearby files, names, paths, text and metadata such as camera settings and GPS coordinates embedded in photos. It may scan subfolders and archives depending on your settings. Location information comes from photos.</p>
 <p>Windows or your storage provider may retrieve files from network drives or synced folders. By default, BlinkView may preload the next cloud photo in your browsing direction. You can turn this off and adjust scanning in Preferences → General. Opening a cloud file may still use the network.</p>
@@ -59,6 +61,8 @@ li{margin-bottom:.85em}ul{padding-inline-start:1.35em}nav{display:flex;gap:2rem}
 <li>Help → Open Diagnostic Log locates local records of version, time and errors. Logs normally rotate on the next write after exceeding 512 KiB, retaining the previous file. After closing BlinkView, you can delete blinkview.log and blinkview.prev.log.</li>
 <li>PDF and archive passwords are used for the current session unless you choose to save them for a file or add them to a common list. Use Preferences → Formats &amp; Sources → File Password Manager to remove passwords, clear the vault or turn off automatic attempts with common passwords. Unlocked content can remain available until exit. Manage any original plain-text import lists separately.</li>
 <li>Windows data protection for your current account protects saved passwords and selection sessions (.bvpicks) you save or choose to autosave. Programs under the same account may still read them. Sessions contain paths, selections and ratings. You can stop autosaving and delete the files you saved.</li></ul>
+<p>When you paste an image in 0.99.1473, BlinkView may create a temporary PNG copy on your PC. It tries to remove the copy when you close the window. A crash or file lock may leave the copy behind. You manage any files you export to open in another editor.</p>
+<p>In Store version 0.99.1473, if moving a file to the Recycle Bin fails and BlinkView cannot immediately restore its name, the app tries to save a local record of the original and temporary paths, file identity and a digest used to verify the contents. Windows protects the record for your current account. Other programs running under the same account may still read it. The record contains no image copy and is not sent to the developer. Temporary settings mode does not save these records. Before resetting or uninstalling the app, use File → Restore original names… to resolve pending files. After a successful restore, BlinkView tries to remove the corresponding record. Pending records and records that could not be removed may remain until reset or uninstall. Removing a record does not rename the file.</p>
 <p>Extraction and handoff to other apps may create temporary copies that can remain if cleanup fails. Back up what you need before reset or removal. Normal uninstall removes the Store app's data folder, including extra components you added. You manage changes to original files, saved outputs, backups, portable settings and records kept by other apps separately.</p>
 <h3>Optional connections and other programs</h3>
 <ul><li>When you confirm Google Translate for selected PDF text, the browser URL includes the text and target language. Long selections go to the clipboard for you to paste. Confirming Google Maps puts the photo coordinates in the URL. You can cancel each request. You can also disable the Google Translate plug-in in Preferences and restart. Avoid sending sensitive or other people's personal information. Canceling future requests cannot recall past disclosures. See <a href="https://policies.google.com/privacy">Google's Privacy Policy</a>.</li>
