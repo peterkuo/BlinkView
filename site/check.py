@@ -84,13 +84,17 @@ def check(folder):
         assert [urljoin(url,e["href"]) for e in doc.attrs("a") if "hreflang" in e] == [expected_alts[next(k for k in LANGS if k!=lang)]]
         assert all("alt" in img for img in doc.attrs("img"))
         assert tag in text and size in text and sums in text
-        assert [a["href"] for a in doc.attrs("a") if a.get("class")=="cta"] == [zip_url]*(1 if slug else 2)
+        store_url = "https://apps.microsoft.com/detail/9p1bl5lctqqz?hl=" + ("zh-TW" if lang == "zh-TW" else "en-US")
+        downloads = [a["href"] for a in doc.attrs("a") if a.get("class") in ("cta", "portable")]
+        assert downloads == [store_url, zip_url] * (1 if slug else 2), url
+        assert "Microsoft Store" in text and "TaiOne" in text
         if not slug:
             check_recordings(doc, lang, url, folder)
             assert ("翻頁快到<br><em>像在看影片。" if lang == "zh-TW" else
                     "Flip through photos<br> <em>like watching a video.") in text
             schema = json.loads(text.split('<script type="application/ld+json">')[1].split('</script>')[0])
             assert schema["downloadUrl"] == zip_url and schema["url"] == url
+            assert schema["installUrl"] == store_url
             assert len([b for b in doc.attrs("button") if "data-shot" in b]) == 4
         else:
             assert not doc.attrs("video") and not doc.attrs("template")
@@ -103,7 +107,7 @@ def check(folder):
                         if dest.startswith(SITE):
                             targets.append(urldefrag(dest))
                         else:
-                            assert dest.startswith(("https://github.com/peterkuo/BlinkView", "https://commons.wikimedia.org/wiki/File:", "https://creativecommons.org/publicdomain/zero/")), dest
+                            assert dest == store_url or dest.startswith(("https://github.com/peterkuo/BlinkView", "https://commons.wikimedia.org/wiki/File:", "https://creativecommons.org/publicdomain/zero/")), dest
     for dest, section in targets:
         assert dest in ids or dest in {SITE + a for a in assets}, dest
         if section:

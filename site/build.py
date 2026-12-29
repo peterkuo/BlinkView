@@ -15,6 +15,7 @@ from guides import GUIDES
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = "https://peterkuo.github.io/BlinkView/"
+STORE = "https://apps.microsoft.com/detail/9p1bl5lctqqz"
 REPO = "https://github.com/peterkuo/BlinkView"
 DOCS = REPO + "/blob/main/docs/"
 TRACE = "adaptive-1375-steps.csv"
@@ -147,8 +148,11 @@ def page(lang, slug, info):
     state = t("Public Beta", "公開測試版") if beta else t("Release", "正式版")
     brand = f'<a class="brand" href="{href("")}"><img src="{base}BlinkView.ico" width="36" height="36" alt="">BlinkView</a>'
     down = '<svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-    download = f"""<div class="download"><a class="cta" href="{zip_url}">{down}{t("Download for Windows", "下載 Windows 免安裝版")}</a>
-      <div class="version"><a href="{release}">{tag} {state}</a> · x64 ZIP · {size}</div></div>"""
+    store_url = STORE + "?hl=" + t("en-US", "zh-TW")
+    bag = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7h16l1 14H3L4 7ZM8 9V6a4 4 0 0 1 8 0v3M12 11v6m-3-3 3 3 3-3"/></svg>'
+    store_button = f'<a class="cta" href="{store_url}">{bag}{t("Get it on Microsoft Store", "從 Microsoft Store 免費下載")}</a>'
+    zip_button = f'<a class="portable" href="{zip_url}">{down}{t("Download portable ZIP", "下載免安裝版 ZIP")}</a>'
+    release_info = f'<a href="{release}">{tag} {state}</a> · {size}'
     footer = f"""<footer><div class="wrap bottom">{brand}
       <div><a href="{story}">{t("The story", "開發故事")}</a><a href="{REPO}/issues">{t("Report a bug", "回報問題")}</a>
       <a href="{REPO}/blob/main/LICENSE">{t("License", "授權")}</a>
@@ -159,17 +163,28 @@ def page(lang, slug, info):
       <nav aria-label="{t("Guides","使用指南")}">{''.join(nav(k) for k in LABELS if k)}</nav>
       <div class="tools"><a lang="{alt}" hreflang="{alt}" href="{base + route(alt, slug)}">{t("繁體中文", "English")}</a>
       <a class="git" href="{REPO}">GitHub <span aria-hidden="true">↗</span></a></div></header>"""
-    install = f"""<section class="install wrap" id="download"><div>
+    install = f"""<section class="install wrap" id="download">
       <p class="eyebrow">WINDOWS x64 &nbsp; / &nbsp; .NET FRAMEWORK 4.8</p>
-      <h2>{t("Try it on a folder you know.", "挑個你最熟的資料夾試試。")}</h2>
+      <h2>{t("Get BlinkView for Windows", "下載 Windows 版閃視")}</h2>
+      <p>{t("Free and open source · 18 languages", "免費開源 · 支援 18 種語言")}</p>
+      <div class="editions"><div>
+      <h3>Microsoft Store</h3>
+      <p>{t("Look for BlinkView by TaiOne in the Microsoft Store. Install it for free and let the Store handle updates.", "在 Microsoft Store 找到 BlinkView，確認發行者是 TaiOne，就能免費安裝。後續更新交給商店自動處理。")}</p>
+      {store_button}
+      <p>{t("The Store and portable editions keep their settings separate.", "商店版與免安裝版各自保留設定。")} <a href="{base}privacy/#{t("en","zh")}">{t("Store privacy policy", "商店版隱私權政策")}</a></p>
+      </div><div>
+      <h3>{t("Portable ZIP", "免安裝版 ZIP")}</h3>
       <p>{t("Extract the entire ZIP to a writable folder. Run", "把 ZIP 完整解壓縮到可寫入的資料夾，執行")} <code>BlinkView&#92;BlinkView.exe</code>{t(" and drop in a folder. Press", "，拖入照片資料夾。按")} <kbd>F1</kbd> {t("for shortcuts.", "看快捷鍵。")}</p>
-      <p>{t("This beta is unsigned. " if beta else "", "測試版未簽章。" if beta else "")}{t("Check the", "下載後先核對")} <a href="{sums}">SHA-256</a>{t(" against the file from the ", "，詳見")}<a href="{release}">{t("release page","版本說明")}</a>{t(". Try file operations on copies first.", "。第一次測試檔案操作請用副本。")}</p>
+      {zip_button}
+      <div class="version">{release_info}</div>
+      <p>{t("This portable beta is unsigned. " if beta else "", "免安裝測試版未簽章。" if beta else "")}{t("Verify the ZIP with the", "下載後先核對 ZIP 的")} <a href="{sums}">SHA-256</a>{t(" checksum. Try file operations on copies first.", "。第一次測試檔案操作請用副本。")}</p>
+      </div></div>
       <details><summary>{t("File formats and optional components","支援格式與選用元件")}</summary>
       <p>{t("All six official plug-ins, FlashRaw GPU/AVX2 RAW acceleration (NVIDIA, AMD and Intel), built-in BSD libwebp (static & animated WebP) and BSD libavif+dav1d (8/10/12-bit AVIF) are included out of the box. JPEG XL works via Windows 11 WIC or optional FFmpeg. Some HEIC files require Microsoft Store HEIF/HEVC extensions. OpenCC and fallback LibRaw paths require Visual C++ x64.", "內含六個官方外掛、FlashRaw 全顯卡 GPU／AVX2 RAW 加速（NVIDIA／AMD／Intel 免 CUDA）、原生 BSD libwebp（靜態與動畫 WebP）與 BSD libavif+dav1d（8/10/12-bit AVIF）開箱即用；支援 JPEG XL（Windows 11 WIC 或選用 FFmpeg）。部分 HEIC 需要 Microsoft Store 的 HEIF／HEVC 擴充，OpenCC 與備援 LibRaw 需要 Visual C++ x64。")}</p></details>
-      </div>{download}</section>"""
+      </section>"""
     if not slug:
         title = t("BlinkView — Fast Windows Image Viewer & Free RAW Photo Culling", "閃視 BlinkView｜Windows 高速看圖軟體與免費 RAW 挑片工具")
-        desc = t("Flip through photos like watching a video. Hold the right arrow to browse a folder, compare up to 36 shots and check RAW focus. Free, open source and portable for Windows x64.", "翻頁快到像在看影片。閃視是免費開源的 Windows 免安裝看圖軟體。按住方向鍵連翻，最多 36 張並排比較、同步放大、RAW 判焦和鍵盤評星，也能讀漫畫與 PDF。")
+        desc = t("Get BlinkView free from the Microsoft Store or download the portable ZIP for Windows x64. Flip through photos, compare up to 36 shots, check RAW focus and read comics and PDFs.", "從 Microsoft Store 免費下載閃視 BlinkView，或選用 Windows x64 免安裝版。按住方向鍵連翻，最多 36 張並排比較、同步放大、RAW 判焦和鍵盤評星，也能讀漫畫與 PDF。")
         shots = "".join(f"""<button type="button" data-shot="{n}" aria-label="{t(en,tw)}" aria-pressed="{str(n==1).lower()}">
             <img src="{base}bird-{j}.jpg" alt="" width="116" height="66"></button>"""
             for n,(j,(_,__,en,tw)) in enumerate(zip((1,3,2,4),PHOTOS),1))
@@ -197,9 +212,10 @@ def page(lang, slug, info):
           </figure>
           <div class="pitch">
           <p class="lead">{t("Hold <kbd>→</kbd> to fly through a folder.<br>Let go when a photo catches your eye.", "按住 <kbd>→</kbd>，讓照片一張張飛過。<br>放開，慢慢欣賞你喜歡的那一張。")}</p>
-          {download}
-          <p class="terms">{t("Free &amp; open source · Portable · 18 languages", "免費開源 · 免安裝 · 支援 18 種語言")}</p>
-          <div class="shortcuts"><a class="safe" href="#download">{t("Setup &amp; checksum", "啟動方式與檔案驗證")} ↓</a>
+          <div class="download">{store_button}
+          <p class="terms">{t("Free · Published by TaiOne · Automatic Store updates", "發行者 TaiOne · 由 Microsoft Store 自動更新")}</p>
+          <div class="version">{zip_button}<span>{release_info}</span></div></div>
+          <div class="shortcuts"><a class="safe" href="#download">{t("Installation options", "安裝方式與檔案驗證")} ↓</a>
           <a class="safe" href="#videos">▶ {t("Watch 6 demos", "看 6 支操作短片")}</a></div>
           </div></div>
           <aside class="wrap story"><div><p class="eyebrow">TAIONE &nbsp; / &nbsp; {t("FROM THE AUTHOR","作者的話")}</p>
@@ -255,6 +271,7 @@ def page(lang, slug, info):
             "description": desc,
             "image": SITE + "bird-1.jpg",
             "downloadUrl": zip_url,
+            "installUrl": store_url,
             "isAccessibleForFree": True,
             "license": REPO + "/blob/main/LICENSE",
             "inLanguage": ["en", "zh-TW", "zh-CN", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "tr", "ar", "hi", "bn", "id", "vi", "th"],

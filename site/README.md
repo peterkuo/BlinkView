@@ -4,6 +4,8 @@
 
 These pages document the Windows desktop viewer. The four-photo illustration runs locally in the browser, with no image uploads or analytics. It demonstrates choices, magnification and marking with sample photos. It measures no application performance.
 
+The primary download opens BlinkView by TaiOne on Microsoft Store. The link sets the page language and leaves the market to the Store. Keep the secondary portable ZIP, version, size, signing notice and checksum together. Those details refer to the GitHub release and can differ from the Store package. Check both links on each homepage and guide. The Store link must work without JavaScript.
+
 ## Preview from the repository root
 
 Use Python 3.10+ with an unused destination. Only serve the generated files.
